@@ -1,0 +1,3 @@
+# Embedding dentro do processo com ONNX Runtime, não no Ollama
+
+A Pergunta precisa virar vetor com exatamente o mesmo modelo, formato e runtime usados nos Trechos: quantizações diferentes (o GGUF do Ollama contra um ONNX na demo) geram vetores ligeiramente diferentes e pioram a busca sem erro visível. Como a demo pública roda em CPU com cerca de 512 MB, onde nem Ollama nem PyTorch cabem, o embedding roda dentro do processo Python com ONNX Runtime e o EmbeddingGemma em ONNX int8, idêntico no PC e na demo; o Ollama fica só para o LLM. A Indexação registra runtime, arquivo e hash do modelo e os prompts de tarefa, e um teste compara embeddings de frases fixas com vetores de referência versionados.

@@ -1,0 +1,3 @@
+# Indexações lado a lado numa coluna `vector` sem dimensão
+
+Para comparar modelos de embedding e estratégias de chunking com o Conjunto de avaliação sem apagar nada, cada Trecho pertence a uma Indexação (modelo, dimensão, estratégia e parâmetros), e só uma Indexação fica ativa para responder. Como modelos diferentes têm dimensões diferentes, a coluna `trecho.embedding` é `vector` sem dimensão fixa e cada Indexação recebe um índice parcial com cast (`(embedding::vector(N)) ... WHERE indexacao_id = X`), padrão documentado pelo pgvector. A alternativa de uma tabela por modelo foi descartada porque espalharia as consultas de busca e de avaliação por várias tabelas.

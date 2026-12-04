@@ -1,0 +1,91 @@
+# ArtigoCerto
+
+Responde perguntas em linguagem natural sobre a legislação federal brasileira citando o dispositivo exato e a fonte oficial.
+
+## Linguagem
+
+### Normas
+
+**Norma**:
+Ato normativo federal que o ArtigoCerto conhece (Constituição, lei, lei complementar, decreto-lei, decreto), identificado pela sua URN LexML.
+_Evitar_: lei (como termo genérico), legislação, documento
+
+**Acervo**:
+O conjunto de Normas que o ArtigoCerto conhece e sobre as quais pode responder.
+_Evitar_: base, corpus, base de conhecimento
+
+**Tipo de norma**:
+A espécie da Norma (constituição, lei, lei complementar, decreto-lei, decreto). "Lei" só nomeia uma Norma cujo tipo é lei.
+_Evitar_: categoria, classe
+
+**Nome oficial**:
+Como a fonte oficial identifica a Norma (ex.: "Lei nº 8.078, de 11 de setembro de 1990"). Citações usam o nome oficial, nunca o apelido.
+_Evitar_: título
+
+**Apelido**:
+Nome popular da Norma (ex.: "CDC", "Lei do SAC"), usado apenas na interface para ajudar o usuário a reconhecê-la.
+_Evitar_: nome curto, alias
+
+**Dispositivo**:
+Unidade da estrutura de uma Norma (artigo, parágrafo, inciso, alínea, item), identificada por um rótulo oficial como "art. 49, parágrafo único".
+_Evitar_: cláusula, item (como termo genérico), chunk
+
+**Situação**:
+Se um Dispositivo está vigente, revogado ou vetado hoje. Só Dispositivos vigentes podem ser encontrados pela busca.
+_Evitar_: status, vigência (sozinha)
+
+**Texto vigente**:
+A redação de um Dispositivo em vigor hoje, sem as notas de alteração. O ArtigoCerto não responde sobre redações passadas.
+_Evitar_: texto atual, texto compilado
+
+**Nota de alteração**:
+Anotação da fonte oficial dizendo qual Norma incluiu, alterou ou revogou um Dispositivo (ex.: "Redação dada pela Lei nº 14.181, de 2021").
+_Evitar_: observação, histórico
+
+**Correção de fonte**:
+Ajuste curado à mão na Situação ou no Texto vigente de Dispositivos quando a fonte oficial ainda não refletiu uma alteração, sempre registrando a Norma que causou a mudança e a referência consultada.
+_Evitar_: patch, override, errata
+
+**Divergência**:
+Diferença, apontada por comparação com outra fonte oficial, entre o que o ArtigoCerto tem e o que essa fonte publica para um Dispositivo. Só vira Correção de fonte depois de revisada.
+_Evitar_: inconsistência, erro de fonte
+
+### Busca e resposta
+
+**Indexação**:
+Um conjunto completo de Trechos do Acervo produzido com um modelo de embedding e uma estratégia de chunking específicos. Várias Indexações podem coexistir para comparação; só uma responde às Perguntas.
+_Evitar_: índice (reservado ao índice do banco), versão do índice, coleção
+
+**Trecho**:
+Texto de um ou mais Dispositivos recortado e indexado para a busca por similaridade; é o que a busca devolve.
+_Evitar_: pedaço, bloco, documento, chunk (fora de conversa técnica)
+
+**Citação**:
+Referência a um artigo de uma Norma que acompanha a resposta, podendo destacar Dispositivos internos dele (ex.: "CF, art. 5º, inciso LXVIII"): nome oficial da Norma, rótulos, texto e link da fonte oficial. Sempre aponta para Dispositivos que existem, nunca para um Trecho.
+_Evitar_: referência, fonte (sozinha)
+
+**Pergunta**:
+O que a pessoa escreve em linguagem natural sobre a legislação federal.
+_Evitar_: consulta, query, prompt
+
+**Resposta**:
+Texto curto em linguagem simples que responde a uma Pergunta apoiado em pelo menos uma Citação válida.
+_Evitar_: parecer, orientação, consultoria
+
+**Recusa**:
+O que o ArtigoCerto devolve quando não há Citação válida para a Pergunta, em vez de uma Resposta. Nunca é um erro: é o comportamento correto quando falta base.
+_Evitar_: erro, falha, resposta vazia
+
+**Contribuição**:
+Pergunta que a pessoa autorizou explicitamente guardar, sem identificação e por prazo limitado, para melhorar o ArtigoCerto. Sem essa autorização, nenhuma Pergunta é guardada.
+_Evitar_: log de perguntas, histórico, feedback
+
+### Avaliação
+
+**Conjunto de avaliação**:
+Lista versionada de Perguntas escritas na linguagem de quem pergunta, cada uma com seu tipo e, quando respondível, os artigos esperados; mede a qualidade do ArtigoCerto com números.
+_Evitar_: benchmark, dataset de teste, gabarito
+
+**Tipo de pergunta**:
+Classificação de uma Pergunta do Conjunto de avaliação: respondível, fora do assunto, não federal, norma não ingerida ou manipulação. Só as respondíveis devem gerar Resposta; as demais devem gerar Recusa.
+_Evitar_: categoria, label
