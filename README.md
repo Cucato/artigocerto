@@ -1,0 +1,51 @@
+# ArtigoCerto
+
+Perguntas sobre leis federais brasileiras com resposta citando o artigo e a fonte oficial (RAG com pgvector).
+
+> Em construção: a fase 1 está descrita na [issue #1](https://github.com/Cucato/artigocerto/issues/1). Vocabulário em [GLOSSARY.md](GLOSSARY.md) e decisões em [docs/adr/](docs/adr/).
+
+## Como rodar
+
+Requisitos: Docker com Docker Compose.
+
+```sh
+cp .env.example .env   # opcional: só para mudar portas
+docker compose up -d --build
+```
+
+Abra http://127.0.0.1:8080. A API fica na mesma origem, sob `/api` (ex.: `/api/saude`).
+
+O PostgreSQL usa a porta 5433 no host, para não colidir com outro PostgreSQL local. O Ollama roda nativo no Windows (fora do Compose) e a API o encontra em `host.docker.internal:11434`.
+
+## Desenvolvimento
+
+Requisitos: [uv](https://docs.astral.sh/uv/), Node 24 e pnpm 10. Os testes da API usam o PostgreSQL do Compose (`docker compose up -d db`).
+
+API:
+
+```sh
+cd api
+uv sync
+uv run python -m pytest
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+```
+
+Front:
+
+```sh
+cd web
+pnpm install
+pnpm dev     # http://127.0.0.1:5173, com /api encaminhado para a API em 127.0.0.1:8000
+pnpm test && pnpm lint && pnpm build
+```
+
+Para rodar a API fora do Compose: `uv run uvicorn --factory artigocerto.web.app:criar_app --reload`.
+
+### Notas para Windows
+
+- Use `127.0.0.1` em vez de `localhost` nas URLs de banco: `localhost` tenta IPv6 primeiro e a conexão fica pendurada até o timeout.
+- Se o Controle de Aplicativo do Windows bloquear executáveis do `.venv` (como `pytest.exe`), chame os módulos pelo Python: `uv run python -m pytest`.
+
+## Licença
+
+Código sob [licença MIT](LICENSE).

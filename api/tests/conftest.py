@@ -1,0 +1,50 @@
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from psycopg import sql
+
+from artigocerto.config import Configuracao
+from artigocerto.web.app import criar_app
+
+# Mesmo servidor da configuração, num banco separado que os testes recriam a cada sessão.
+URL_TESTE = os.environ.get(
+    "TEST_DATABASE_URL",
+    urlsplit(Configuracao().database_url)._replace(path="/artigocerto_teste").geturl(),
+)
+RAIZ_API = Path(__file__).resolve().parents[1]
+
+
+def _recriar_banco(url: str) -> None:
+    info = psycopg.conninfo.conninfo_to_dict(url)
+    nome = str(info["dbname"])
+    with psycopg.connect(
+        psycopg.conninfo.make_conninfo(url, dbname="postgres"), autocommit=True
+    ) as conexao:
+        conexao.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(nome))
+        )
+        conexao.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(nome)))
+
+
+@pytest.fixture(scope="session")
+def url_banco() -> str:
+    _recriar_banco(URL_TESTE)
+    alembic = Config(str(RAIZ_API / "alembic.ini"))
+    alembic.set_main_option("script_location", str(RAIZ_API / "migrations"))
+    alembic.attributes["database_url"] = URL_TESTE
+    command.upgrade(alembic, "head")
+    return URL_TESTE
+
+
+@pytest.fixture
+def cliente(url_banco: str) -> Iterator[TestClient]:
+    app = criar_app(Configuracao(database_url=url_banco))
+    with TestClient(app) as cliente:
+        yield cliente
