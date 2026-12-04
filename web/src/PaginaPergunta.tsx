@@ -31,17 +31,27 @@ export default function PaginaPergunta() {
         <label htmlFor="pergunta" className={estilos.rotulo}>
           Sua pergunta
         </label>
+        <p id="pergunta-dica" className={estilos.dica}>
+          Não escreva nomes, CPF ou outros dados pessoais: eles não são necessários para encontrar o
+          artigo da norma.
+        </p>
         <textarea
           id="pergunta"
           className={estilos.campo}
           rows={4}
           maxLength={TAMANHO_MAXIMO_PERGUNTA}
+          aria-describedby="pergunta-dica pergunta-contador"
           value={pergunta}
           onChange={(evento) => setPergunta(evento.target.value)}
         />
-        <button type="submit" className={estilos.botao} disabled={estado.fase === 'carregando'}>
-          Perguntar
-        </button>
+        <div className={estilos.acoes}>
+          <button type="submit" className={estilos.botao} disabled={estado.fase === 'carregando'}>
+            Perguntar
+          </button>
+          <span id="pergunta-contador" className={estilos.contador}>
+            {pergunta.length}/{TAMANHO_MAXIMO_PERGUNTA} caracteres
+          </span>
+        </div>
       </form>
 
       <section aria-live="polite" className={estilos.resultado}>

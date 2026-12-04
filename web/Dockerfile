@@ -4,6 +4,10 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+# Contato e Pix do rodapé entram no build; vazios, o rodapé não os mostra.
+ARG VITE_EMAIL_CONTATO=""
+ARG VITE_CHAVE_PIX=""
+ENV VITE_EMAIL_CONTATO=$VITE_EMAIL_CONTATO VITE_CHAVE_PIX=$VITE_CHAVE_PIX
 RUN pnpm build
 
 FROM nginx:1.29-alpine

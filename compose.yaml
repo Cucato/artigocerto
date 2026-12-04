@@ -42,7 +42,11 @@ services:
         condition: service_healthy
 
   web:
-    build: ./web
+    build:
+      context: ./web
+      args:
+        VITE_EMAIL_CONTATO: ${EMAIL_CONTATO:-}
+        VITE_CHAVE_PIX: ${CHAVE_PIX:-}
     ports:
       - "${PORTA_WEB:-8080}:80"
     depends_on:
