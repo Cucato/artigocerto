@@ -6,11 +6,11 @@ import pytest
 
 from artigocerto.config import Configuracao
 from artigocerto.resposta.llm import (
-    ESQUEMA_RESPOSTA,
+    ESQUEMA_SAIDA_LLM,
     LLMRoteirizado,
     Mensagem,
     OllamaLLM,
-    RespostaInvalidaDoLLM,
+    SaidaInvalidaDoLLM,
     criar_llm,
 )
 
@@ -47,13 +47,13 @@ async def test_pedido_ao_ollama_leva_num_ctx_e_o_esquema() -> None:
     pedidos: list[dict[str, Any]] = []
     llm = ollama_falso(json.dumps(SAIDA), pedidos)
 
-    saida = await llm.gerar_json(MENSAGENS, ESQUEMA_RESPOSTA)
+    saida = await llm.gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
 
     assert saida == SAIDA
     pedido = pedidos[0]
-    assert pedido["model"] == "qwen3:8b"
+    assert pedido["model"] == "qwen3:8b-q4_K_M"
     assert pedido["options"]["num_ctx"] == 8192
-    assert pedido["format"] == ESQUEMA_RESPOSTA
+    assert pedido["format"] == ESQUEMA_SAIDA_LLM
     assert pedido["think"] is False
     assert pedido["stream"] is False
     assert pedido["messages"] == [
@@ -65,31 +65,45 @@ async def test_pedido_ao_ollama_leva_num_ctx_e_o_esquema() -> None:
 async def test_saida_que_nao_e_json_vira_erro_explicito() -> None:
     llm = ollama_falso("Claro! Segundo o CDC...", [])
 
-    with pytest.raises(RespostaInvalidaDoLLM):
-        await llm.gerar_json(MENSAGENS, ESQUEMA_RESPOSTA)
+    with pytest.raises(SaidaInvalidaDoLLM):
+        await llm.gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
 
 
-async def test_modelo_e_num_ctx_vem_do_ambiente(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_modelo_num_ctx_e_raciocinio_vem_do_ambiente(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("MODELO_LLM", "llama3.1:8b")
     monkeypatch.setenv("NUM_CTX_LLM", "16384")
+    monkeypatch.setenv("PENSAR_LLM", "true")
     pedidos: list[dict[str, Any]] = []
 
-    await ollama_falso(json.dumps(SAIDA), pedidos).gerar_json(MENSAGENS, ESQUEMA_RESPOSTA)
+    await ollama_falso(json.dumps(SAIDA), pedidos).gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
 
     assert pedidos[0]["model"] == "llama3.1:8b"
     assert pedidos[0]["options"]["num_ctx"] == 16384
+    assert pedidos[0]["think"] is True
 
 
 async def test_llm_roteirizado_devolve_o_roteiro_e_registra_os_pedidos() -> None:
     llm = LLMRoteirizado(roteiro=[SAIDA, {"encontrou": False, "resposta": "", "citacoes": []}])
 
-    primeira = await llm.gerar_json(MENSAGENS, ESQUEMA_RESPOSTA)
-    segunda = await llm.gerar_json(MENSAGENS, ESQUEMA_RESPOSTA)
-    terceira = await llm.gerar_json(MENSAGENS, ESQUEMA_RESPOSTA)
+    primeira = await llm.gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
+    segunda = await llm.gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
+    terceira = await llm.gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
 
     assert primeira == SAIDA
     assert segunda["encontrou"] is False
     assert terceira == segunda
     assert len(llm.pedidos) == 3
     assert llm.pedidos[0].mensagens == MENSAGENS
-    assert llm.pedidos[0].esquema == ESQUEMA_RESPOSTA
+    assert llm.pedidos[0].esquema == ESQUEMA_SAIDA_LLM
+
+
+async def test_alterar_a_saida_nao_muda_o_roteiro() -> None:
+    llm = LLMRoteirizado(roteiro=[SAIDA])
+
+    primeira = await llm.gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
+    primeira["citacoes"].clear()
+    segunda = await llm.gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
+
+    assert segunda == SAIDA

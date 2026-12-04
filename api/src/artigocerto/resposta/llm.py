@@ -1,5 +1,6 @@
 """A conversa com o LLM, atrás de uma interface trocável (Ollama hoje, APIs na fase 3)."""
 
+import copy
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -9,9 +10,9 @@ import httpx2
 
 from artigocerto.config import Configuracao
 
-Papel = Literal["system", "user", "assistant"]
+Papel = Literal["system", "user"]
 
-ESQUEMA_RESPOSTA: dict[str, Any] = {
+ESQUEMA_SAIDA_LLM: dict[str, Any] = {
     "type": "object",
     "properties": {
         # Primeiro a decisão: o modelo se compromete com "há base?" antes de escrever o texto.
@@ -45,7 +46,7 @@ class Mensagem:
     conteudo: str
 
 
-class RespostaInvalidaDoLLM(Exception):
+class SaidaInvalidaDoLLM(Exception):
     """O LLM devolveu algo que não é um objeto JSON."""
 
 
@@ -62,11 +63,13 @@ class OllamaLLM:
         modelo: str,
         num_ctx: int,
         temperatura: float,
+        pensar: bool,
         transporte: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         self._modelo = modelo
         self._num_ctx = num_ctx
         self._temperatura = temperatura
+        self._pensar = pensar
         self._http = httpx2.AsyncClient(base_url=url, timeout=180.0, transport=transporte)
 
     async def gerar_json(
@@ -78,8 +81,8 @@ class OllamaLLM:
             # Structured outputs: o Ollama restringe a geração ao esquema.
             "format": esquema,
             "stream": False,
-            # Modo de raciocínio do Qwen3 desligado: multiplica a latência sem ganho aqui.
-            "think": False,
+            # Modo de raciocínio do Qwen3 (desligado por padrão: multiplica a latência).
+            "think": self._pensar,
             "options": {
                 # Sem num_ctx explícito o Ollama usa uma janela pequena e corta o prompt
                 # em silêncio, levando junto os Trechos.
@@ -93,9 +96,9 @@ class OllamaLLM:
         try:
             dados = json.loads(conteudo)
         except json.JSONDecodeError as erro:
-            raise RespostaInvalidaDoLLM(conteudo[:200]) from erro
+            raise SaidaInvalidaDoLLM(conteudo[:200]) from erro
         if not isinstance(dados, dict):
-            raise RespostaInvalidaDoLLM(conteudo[:200])
+            raise SaidaInvalidaDoLLM(conteudo[:200])
         return dados
 
     async def fechar(self) -> None:
@@ -110,9 +113,10 @@ class PedidoAoLLM:
 
 @dataclass
 class LLMRoteirizado:
-    """LLM falso para testes: devolve as respostas do roteiro, em ordem, e registra os pedidos.
+    """LLM falso: devolve as respostas do roteiro, em ordem, e registra os pedidos.
 
-    Depois da última resposta do roteiro, repete a última.
+    Fica no código de produção porque o teste de ponta a ponta com a stack do Compose (#15)
+    também o usa. Depois da última resposta do roteiro, repete a última.
     """
 
     roteiro: list[dict[str, Any]]
@@ -123,7 +127,7 @@ class LLMRoteirizado:
     ) -> dict[str, Any]:
         self.pedidos.append(PedidoAoLLM(list(mensagens), esquema))
         indice = min(len(self.pedidos), len(self.roteiro)) - 1
-        return self.roteiro[indice]
+        return copy.deepcopy(self.roteiro[indice])
 
 
 def criar_llm(
@@ -134,5 +138,6 @@ def criar_llm(
         modelo=configuracao.modelo_llm,
         num_ctx=configuracao.num_ctx_llm,
         temperatura=configuracao.temperatura_llm,
+        pensar=configuracao.pensar_llm,
         transporte=transporte,
     )

@@ -22,20 +22,18 @@ Num RAG, o LLM não responde com o que "sabe": ele reescreve, em linguagem simpl
 2. **Contexto**: os Trechos recuperados, agrupados por artigo, com cada Dispositivo rotulado pelo seu `id_citavel`.
 3. **Pergunta**: delimitada, separada do contexto.
 
-Um formato que funciona bem com modelos de 7-8B (tags tipo XML são fáceis para o modelo distinguir do texto):
+Princípios do formato (o desenho é seu):
 
-```text
-<contexto>
-<norma nome="Lei nº 8.078, de 11 de setembro de 1990 (CDC)">
-<artigo id="cdc:art49" rotulo="Art. 49." contexto="TÍTULO I › CAPÍTULO VI - DA PROTEÇÃO CONTRATUAL › Seção I">
-<d id="cdc:art49_cpt">O consumidor pode desistir do contrato, no prazo de 7 dias...</d>
-<d id="cdc:art49_par1u">Parágrafo único. Se o consumidor exercitar o direito de arrependimento...</d>
-</artigo>
-</norma>
-</contexto>
+- **Delimitadores que o modelo não confunde com o texto da lei.** Tags tipo XML funcionam bem com modelos de 7-8B; Markdown também funciona, mas o texto legal às vezes tem coisas parecidas com marcação.
+- **O id visível ao lado de cada Dispositivo**, no formato exato que o LLM deve devolver. Um pedaço da ideia, só para o art. 49 do CDC:
 
-<pergunta>comprei um celular pelo site e me arrependi, o que faço?</pergunta>
-```
+  ```text
+  <d id="cdc:art49_par1u">Parágrafo único. Se o consumidor exercitar o direito de arrependimento...</d>
+  ```
+
+- **Nome oficial, não apelido.** O glossário reserva o Apelido ("CDC") à interface. Se o contexto disser "CDC", o modelo tende a escrever "CDC" na Resposta; com o nome oficial, ele escreve "Lei nº 8.078/1990".
+- **O artigo como unidade.** A Citação aponta para um artigo (com Dispositivos destacados), então o contexto também deve se organizar por artigo, com o rótulo dele ("Art. 49.") e a hierarquia da Norma, que ajuda o modelo a entender do que o artigo trata.
+- **A Pergunta separada do contexto**, no fim, delimitada.
 
 O formato exato é decisão sua. O que importa é que o modelo consiga ligar cada frase da Resposta a um `id` do contexto.
 
@@ -58,12 +56,12 @@ O Qwen3-8B roda com `num_ctx` de 8192 tokens. Esse espaço é dividido entre o p
 - **Token** é o pedaço de texto que o modelo enxerga: em português, uma palavra costuma virar 1 a 2 tokens. `estimar_tokens` faz a aproximação grosseira de 4 caracteres por token; a contagem real depende do tokenizer de cada modelo.
 - **Por que orçamento em tokens e não "k Trechos"?** Porque os artigos têm tamanhos muito diferentes: o art. 47 do CDC tem uma linha, o art. 5º da CF tem 79 incisos. Cinco Trechos podem ser 300 tokens ou 6.000.
 - **Do mais relevante para o menos relevante.** Os Trechos chegam ordenados por distância. Quando o orçamento acaba, quem fica de fora é o menos parecido com a Pergunta.
-- **Agrupar por artigo.** O chunking corta artigos longos em janelas que repetem o caput. Se três janelas do art. 5º vieram, mandar o caput três vezes gasta orçamento à toa e confunde o modelo. Junte as janelas: caput uma vez, Dispositivos em ordem, sem repetir.
+- **Agrupar por artigo.** O chunking corta artigos longos em janelas que repetem o caput. Se três janelas do art. 5º vieram, mandar o caput três vezes gasta orçamento à toa e confunde o modelo. Junte as janelas: caput uma vez, Dispositivos em ordem, sem repetir. Os Trechos chegam ordenados por distância, não por posição na lei; o campo `ordem` de cada `DispositivoRecuperado` diz a posição de leitura.
 - **Perdido no meio** (*lost in the middle*): modelos prestam mais atenção ao começo e ao fim do contexto. Mais um motivo para o mais relevante vir primeiro.
 
 ## 5. Structured outputs
 
-Pedir "responda em JSON" no texto do prompt funciona *quase* sempre, e "quase" quebra o sistema. Com **structured outputs**, passamos um JSON Schema (`ESQUEMA_RESPOSTA` em `resposta/llm.py`) e o Ollama **restringe a geração**: a cada token, só são permitidos os tokens que mantêm a saída válida para o esquema (*constrained decoding*).
+Pedir "responda em JSON" no texto do prompt funciona *quase* sempre, e "quase" quebra o sistema. Com **structured outputs**, passamos um JSON Schema (`ESQUEMA_SAIDA_LLM` em `resposta/llm.py`) e o Ollama **restringe a geração**: a cada token, só são permitidos os tokens que mantêm a saída válida para o esquema (*constrained decoding*).
 
 O que o esquema garante: a saída é um objeto com `encontrou` (booleano), `resposta` (texto) e `citacoes` (lista de `{marcador, dispositivos}`).
 
