@@ -15,6 +15,14 @@
 }
 
 .subtitulo {
-  margin: 0.5rem 0 2rem;
+  margin: 0.5rem 0 1rem;
   color: var(--cor-texto-secundario);
+}
+
+.aviso {
+  margin: 0 0 2rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--cor-destaque);
+  background: var(--cor-fundo-aviso);
+  font-size: 0.9rem;
 }

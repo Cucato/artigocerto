@@ -1,0 +1,24 @@
+.rodape {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--cor-borda);
+  font-size: 0.875rem;
+  color: var(--cor-texto-secundario);
+}
+
+.rodape a {
+  color: inherit;
+}
+
+.links {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+.apoio code {
+  word-break: break-all;
+}

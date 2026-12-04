@@ -48,6 +48,7 @@ function renderizar(caminho = '/') {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 test('envia a Pergunta e mostra a Recusa com link para o Acervo', async () => {
@@ -114,4 +115,72 @@ test('o Acervo avisa quando a lista não carrega', async () => {
   renderizar('/acervo')
 
   expect(await screen.findByText(/Não foi possível carregar a lista agora/)).toBeInTheDocument()
+})
+
+test('mostra o aviso fixo de ferramenta informativa em todas as páginas', () => {
+  vi.stubGlobal('fetch', apiFalsa())
+  renderizar('/termos')
+
+  expect(screen.getByRole('note')).toHaveTextContent(
+    'Ferramenta informativa: não substitui a orientação de um advogado ou da Defensoria Pública.',
+  )
+})
+
+test('campo de Pergunta avisa sobre dados pessoais e conta os caracteres', async () => {
+  vi.stubGlobal('fetch', apiFalsa())
+  const usuario = userEvent.setup()
+  renderizar()
+  const campo = screen.getByLabelText('Sua pergunta')
+
+  await usuario.type(campo, 'posso devolver?')
+
+  expect(campo).toHaveAccessibleDescription(
+    expect.stringContaining('Não escreva nomes, CPF ou outros dados pessoais'),
+  )
+  expect(screen.getByText('15/500 caracteres')).toBeInTheDocument()
+  expect(campo).toHaveAttribute('maxLength', '500')
+})
+
+test('rodapé leva às páginas de fontes, termos e privacidade', async () => {
+  vi.stubGlobal('fetch', apiFalsa())
+  const usuario = userEvent.setup()
+  renderizar()
+
+  await usuario.click(screen.getByRole('link', { name: 'Sobre as fontes' }))
+  expect(screen.getByRole('heading', { name: 'Sobre as fontes' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /CC BY 4.0/ })).toBeInTheDocument()
+
+  await usuario.click(screen.getByRole('link', { name: 'Termos de uso' }))
+  expect(screen.getByRole('heading', { name: 'Não é consultoria jurídica' })).toBeInTheDocument()
+
+  await usuario.click(screen.getByRole('link', { name: 'Privacidade' }))
+  expect(screen.getByRole('heading', { name: 'Sua pergunta não é guardada' })).toBeInTheDocument()
+})
+
+test('rodapé sem e-mail configurado aponta o contato para as issues e não mostra Pix', () => {
+  vi.stubGlobal('fetch', apiFalsa())
+  vi.stubEnv('VITE_EMAIL_CONTATO', '')
+  vi.stubEnv('VITE_CHAVE_PIX', '')
+  renderizar()
+
+  expect(screen.getByText(/Projeto pessoal de Luan Cucato/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'issues do repositório do projeto' })).toHaveAttribute(
+    'href',
+    'https://github.com/Cucato/artigocerto/issues',
+  )
+  expect(screen.queryByText(/Pix/)).not.toBeInTheDocument()
+})
+
+test('rodapé com e-mail e Pix configurados', () => {
+  vi.stubGlobal('fetch', apiFalsa())
+  vi.stubEnv('VITE_EMAIL_CONTATO', 'contato@exemplo.com')
+  vi.stubEnv('VITE_CHAVE_PIX', '123e4567-e89b-12d3-a456-426614174000')
+  renderizar()
+
+  expect(screen.getByRole('link', { name: 'contato@exemplo.com' })).toHaveAttribute(
+    'href',
+    'mailto:contato@exemplo.com',
+  )
+  expect(screen.getByText(/Apoio voluntário por Pix, sem contrapartida/)).toBeInTheDocument()
+  expect(screen.getByText('123e4567-e89b-12d3-a456-426614174000')).toBeInTheDocument()
 })
