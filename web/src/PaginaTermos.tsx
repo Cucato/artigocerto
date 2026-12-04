@@ -1,3 +1,5 @@
+import { Link } from 'react-router'
+import { URL_REPOSITORIO } from './contato.ts'
 import estilos from './PaginaTexto.module.css'
 
 export default function PaginaTermos() {
@@ -22,7 +24,11 @@ export default function PaginaTermos() {
       <p>
         As respostas são geradas automaticamente e podem estar erradas ou incompletas. O texto das
         normas vem de fonte oficial, mas pode estar desatualizado. Os resultados medidos da
-        ferramenta são publicados no repositório do projeto, em vez de promessas de acerto.
+        ferramenta serão publicados no{' '}
+        <a href={URL_REPOSITORIO} target="_blank" rel="noopener noreferrer">
+          repositório do projeto
+        </a>
+        , em vez de promessas de acerto.
       </p>
 
       <h3>A fonte oficial prevalece</h3>
@@ -39,8 +45,16 @@ export default function PaginaTermos() {
 
       <h3>Conteúdo e código</h3>
       <p>
-        O texto das normas vem do normas.leg.br, sob a licença CC BY 4.0. O código do ArtigoCerto
-        é aberto, sob a licença MIT.
+        O texto das normas vem do normas.leg.br, do Congresso Nacional, sob a licença{' '}
+        <a
+          href="https://creativecommons.org/licenses/by/4.0/deed.pt_BR"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          CC BY 4.0
+        </a>
+        , e é adaptado pelo ArtigoCerto (detalhes em <Link to="/fontes">Sobre as fontes</Link>). O
+        código do ArtigoCerto é aberto, sob a licença MIT.
       </p>
     </article>
   )

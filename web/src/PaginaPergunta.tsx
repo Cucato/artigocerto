@@ -36,7 +36,7 @@ export default function PaginaPergunta() {
         </label>
         <p id="pergunta-dica" className={estilos.dica}>
           Não escreva nomes, CPF ou outros dados pessoais: eles não são necessários para encontrar o
-          artigo da lei.
+          artigo da norma.
         </p>
         <textarea
           id="pergunta"

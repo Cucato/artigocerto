@@ -1,20 +1,14 @@
 import { Link } from 'react-router'
-import { chavePix, emailContato } from './contato.ts'
+import { chavePix } from './contato.ts'
+import LinkDeContato from './LinkDeContato.tsx'
 import estilos from './Rodape.module.css'
 
 export default function Rodape() {
-  const email = emailContato()
   const pix = chavePix()
   return (
     <footer className={estilos.rodape}>
       <p>
-        Projeto pessoal de Luan Cucato
-        {email && (
-          <>
-            {' · '}
-            <a href={`mailto:${email}`}>{email}</a>
-          </>
-        )}
+        Projeto pessoal de Luan Cucato · Contato: <LinkDeContato />
       </p>
       <nav aria-label="Informações">
         <ul className={estilos.links}>

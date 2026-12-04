@@ -157,13 +157,17 @@ test('rodapé leva às páginas de fontes, termos e privacidade', async () => {
   expect(screen.getByRole('heading', { name: 'Sua pergunta não é guardada' })).toBeInTheDocument()
 })
 
-test('rodapé sem e-mail nem Pix configurados mostra só a autoria', () => {
+test('rodapé sem e-mail configurado aponta o contato para as issues e não mostra Pix', () => {
   vi.stubGlobal('fetch', apiFalsa())
   vi.stubEnv('VITE_EMAIL_CONTATO', '')
   vi.stubEnv('VITE_CHAVE_PIX', '')
   renderizar()
 
-  expect(screen.getByText('Projeto pessoal de Luan Cucato')).toBeInTheDocument()
+  expect(screen.getByText(/Projeto pessoal de Luan Cucato/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'issues do repositório do projeto' })).toHaveAttribute(
+    'href',
+    'https://github.com/Cucato/artigocerto/issues',
+  )
   expect(screen.queryByText(/Pix/)).not.toBeInTheDocument()
 })
 
