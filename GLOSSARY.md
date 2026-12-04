@@ -76,6 +76,10 @@ _Evitar_: parecer, orientação, consultoria
 O que o ArtigoCerto devolve quando não há Citação válida para a Pergunta, em vez de uma Resposta. Nunca é um erro: é o comportamento correto quando falta base.
 _Evitar_: erro, falha, resposta vazia
 
+**Bloqueio**:
+O que o ArtigoCerto devolve quando não pode processar a Pergunta agora (limite de uso estourado, verificação anti-robô recusada ou Pergunta longa demais). Não diz nada sobre a base nas Normas; isso é a Recusa.
+_Evitar_: erro, recusa (para este caso), rate limit
+
 **Contribuição**:
 Pergunta que a pessoa autorizou explicitamente guardar, sem identificação e por prazo limitado, para melhorar o ArtigoCerto. Sem essa autorização, nenhuma Pergunta é guardada.
 _Evitar_: log de perguntas, histórico, feedback

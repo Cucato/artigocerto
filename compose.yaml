@@ -24,6 +24,14 @@ services:
       # O Ollama roda nativo no Windows, fora do Compose, para usar a GPU sem atrito.
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       DIRETORIO_MODELO: /modelos/embeddinggemma-300m-int8
+      # Segredo mestre dos limites contra abuso; vazio = aleatório a cada reinício.
+      SEGREDO_LIMITES: ${SEGREDO_LIMITES:-}
+      LIMITE_POR_MINUTO: ${LIMITE_POR_MINUTO:-5}
+      LIMITE_POR_DIA: ${LIMITE_POR_DIA:-50}
+      TETO_DIARIO_GLOBAL: ${TETO_DIARIO_GLOBAL:-1000}
+      # Só com o widget no front (fase 5); ligado antes disso, bloqueia todas as Perguntas.
+      TURNSTILE_ATIVO: ${TURNSTILE_ATIVO:-false}
+      TURNSTILE_SEGREDO: ${TURNSTILE_SEGREDO:-}
     volumes:
       # Baixado com `python -m artigocerto baixar-modelo`; sem ele, /api/pronto responde 503.
       - ./dados/modelos:/modelos:ro

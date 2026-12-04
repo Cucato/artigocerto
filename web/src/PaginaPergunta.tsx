@@ -1,15 +1,12 @@
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
-import { perguntar, type Recusa } from './api.ts'
+import { perguntar, type ResultadoPergunta, TAMANHO_MAXIMO_PERGUNTA } from './api.ts'
 import estilos from './PaginaPergunta.module.css'
-
-// O mesmo limite que a API aplica (issue #12).
-const TAMANHO_MAXIMO = 500
 
 type Estado =
   | { fase: 'inicial' }
   | { fase: 'carregando' }
-  | { fase: 'resultado'; resultado: Recusa }
+  | { fase: 'resultado'; resultado: ResultadoPergunta }
   | { fase: 'erro' }
 
 export default function PaginaPergunta() {
@@ -42,7 +39,7 @@ export default function PaginaPergunta() {
           id="pergunta"
           className={estilos.campo}
           rows={4}
-          maxLength={TAMANHO_MAXIMO}
+          maxLength={TAMANHO_MAXIMO_PERGUNTA}
           aria-describedby="pergunta-dica pergunta-contador"
           value={pergunta}
           onChange={(evento) => setPergunta(evento.target.value)}
@@ -52,7 +49,7 @@ export default function PaginaPergunta() {
             Perguntar
           </button>
           <span id="pergunta-contador" className={estilos.contador}>
-            {pergunta.length}/{TAMANHO_MAXIMO} caracteres
+            {pergunta.length}/{TAMANHO_MAXIMO_PERGUNTA} caracteres
           </span>
         </div>
       </form>
@@ -62,7 +59,10 @@ export default function PaginaPergunta() {
         {estado.fase === 'erro' && (
           <p>Algo deu errado do nosso lado. Tente de novo em alguns instantes.</p>
         )}
-        {estado.fase === 'resultado' && (
+        {estado.fase === 'resultado' && estado.resultado.tipo === 'bloqueio' && (
+          <p>{estado.resultado.mensagem}</p>
+        )}
+        {estado.fase === 'resultado' && estado.resultado.tipo === 'recusa' && (
           <>
             <p>{estado.resultado.mensagem}</p>
             <Link to={estado.resultado.link_acervo}>Ver as normas que o ArtigoCerto conhece</Link>

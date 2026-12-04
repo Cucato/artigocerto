@@ -52,6 +52,9 @@ def url_banco() -> str:
 
 @pytest.fixture
 def cliente(url_banco: str) -> Iterator[TestClient]:
+    # Contadores zerados: os limites contra abuso não podem vazar de um teste para outro.
+    with psycopg.connect(url_banco, autocommit=True) as conexao:
+        conexao.execute("DELETE FROM contador")
     app = criar_app(Configuracao(database_url=url_banco), carregar_vetorizador=VetorizadorFalso)
     with TestClient(app) as cliente:
         yield cliente
