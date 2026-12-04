@@ -9,11 +9,13 @@ from artigocerto.normas.modelos import Dispositivo, Norma
 from artigocerto.normas.snapshot import ler_snapshot
 
 _UPSERT_NORMA = """
-INSERT INTO norma (urn, tipo, nome_oficial, apelido, ementa, data_assinatura, estruturada,
+INSERT INTO norma (urn, slug, tipo, nome_oficial, apelido, ementa, data_assinatura, estruturada,
                    planalto_url, consultada_em, hash_resposta_bruta)
-VALUES (%(urn)s, %(tipo)s, %(nome_oficial)s, %(apelido)s, %(ementa)s, %(data_assinatura)s,
-        %(estruturada)s, %(planalto_url)s, %(consultada_em)s, %(hash_resposta_bruta)s)
+VALUES (%(urn)s, %(slug)s, %(tipo)s, %(nome_oficial)s, %(apelido)s, %(ementa)s,
+        %(data_assinatura)s, %(estruturada)s, %(planalto_url)s, %(consultada_em)s,
+        %(hash_resposta_bruta)s)
 ON CONFLICT (urn) DO UPDATE SET
+    slug = EXCLUDED.slug,
     tipo = EXCLUDED.tipo,
     nome_oficial = EXCLUDED.nome_oficial,
     apelido = EXCLUDED.apelido,

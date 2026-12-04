@@ -13,3 +13,6 @@ dist/
 
 # Respostas brutas do normas.leg.br (o snapshot em dados/snapshot/ é versionado)
 dados/brutos/
+
+# Modelo de embedding baixado do Hugging Face (python -m artigocerto baixar-modelo)
+dados/modelos/

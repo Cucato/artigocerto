@@ -7,6 +7,8 @@ from typing import Annotated
 import psycopg
 import typer
 
+from artigocerto.busca.embedding import Embedder, ModeloAusente, baixar_modelo
+from artigocerto.busca.indexacao import TrechoInvalido, indexar
 from artigocerto.config import Configuracao
 from artigocerto.normas.carga import carregar_acervo
 from artigocerto.normas.cliente import ClienteNormasLegBr, UrnInexistente
@@ -75,6 +77,38 @@ def carregar(dados: OpcaoDados = None) -> None:
     with psycopg.connect(configuracao.database_url) as conexao:
         carregadas = carregar_acervo(conexao, diretorio / "snapshot")
     typer.echo(f"Acervo carregado: {', '.join(carregadas) or 'nenhuma Norma'}")
+    typer.echo("Lembrete: recarregar o Acervo apaga os Trechos; rode `indexar` de novo.")
+
+
+@app.command("baixar-modelo")
+def baixar_modelo_de_embedding() -> None:
+    """Baixa o EmbeddingGemma ONNX int8 na revisão fixada e confere os hashes."""
+    destino = Configuracao().diretorio_modelo
+    baixados = baixar_modelo(destino)
+    typer.echo(f"Modelo em {destino}: {', '.join(baixados) or 'já estava completo'}")
+
+
+@app.command("indexar")
+def indexar_acervo() -> None:
+    """Gera os Trechos do Acervo, calcula os embeddings e ativa a nova Indexação."""
+    configuracao = Configuracao()
+    try:
+        embedder = Embedder(configuracao.diretorio_modelo)
+        with psycopg.connect(configuracao.database_url) as conexao:
+            relatorio = indexar(conexao, embedder)
+    except ModeloAusente as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    except NotImplementedError as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    except TrechoInvalido as erro:
+        typer.echo(f"erro: o chunking devolveu um Trecho inválido: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    typer.echo(
+        f"Indexação {relatorio.indexacao_id} ativa: "
+        f"{relatorio.trechos} Trechos de {relatorio.artigos} artigos"
+    )
 
 
 if __name__ == "__main__":

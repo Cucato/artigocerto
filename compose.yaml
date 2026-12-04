@@ -23,6 +23,10 @@ services:
       DATABASE_URL: postgresql://artigocerto:artigocerto@db:5432/artigocerto
       # O Ollama roda nativo no Windows, fora do Compose, para usar a GPU sem atrito.
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      DIRETORIO_MODELO: /modelos/embeddinggemma-300m-int8
+    volumes:
+      # Baixado com `python -m artigocerto baixar-modelo`; sem ele, /api/pronto responde 503.
+      - ./dados/modelos:/modelos:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

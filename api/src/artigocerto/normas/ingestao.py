@@ -60,6 +60,7 @@ def ingerir_norma(
     hash_bruto = hashlib.sha256(bruto_norma + bruto_texto).hexdigest()
     norma = Norma(
         urn=metadados.urn,
+        slug=entrada.slug,
         tipo=metadados.tipo,
         nome_oficial=metadados.nome_oficial,
         apelido=entrada.apelido,
