@@ -1,0 +1,54 @@
+import asyncio
+import os
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from psycopg import sql
+
+from artigocerto.config import Configuracao
+from artigocerto.web.app import criar_app
+
+if sys.platform == "win32":
+    # psycopg assíncrono não funciona com o ProactorEventLoop padrão do Windows.
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+URL_TESTE = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql://artigocerto:artigocerto@127.0.0.1:5433/artigocerto_teste",
+)
+RAIZ_API = Path(__file__).resolve().parents[1]
+
+
+def _recriar_banco(url: str) -> None:
+    info = psycopg.conninfo.conninfo_to_dict(url)
+    nome = str(info["dbname"])
+    with psycopg.connect(
+        psycopg.conninfo.make_conninfo(url, dbname="postgres"), autocommit=True
+    ) as conexao:
+        conexao.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(nome))
+        )
+        conexao.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(nome)))
+
+
+@pytest.fixture(scope="session")
+def url_banco() -> str:
+    _recriar_banco(URL_TESTE)
+    alembic = Config(str(RAIZ_API / "alembic.ini"))
+    alembic.set_main_option("script_location", str(RAIZ_API / "migrations"))
+    alembic.attributes["database_url"] = URL_TESTE
+    command.upgrade(alembic, "head")
+    return URL_TESTE
+
+
+@pytest.fixture
+def cliente(url_banco: str) -> Iterator[TestClient]:
+    app = criar_app(Configuracao(database_url=url_banco))
+    with TestClient(app) as cliente:
+        yield cliente

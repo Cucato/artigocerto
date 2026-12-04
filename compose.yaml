@@ -1,0 +1,40 @@
+name: artigocerto
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_USER: artigocerto
+      POSTGRES_PASSWORD: artigocerto
+      POSTGRES_DB: artigocerto
+    ports:
+      - "127.0.0.1:${PORTA_POSTGRES:-5433}:5432"
+    volumes:
+      - dados-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U artigocerto -d artigocerto"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql://artigocerto:artigocerto@db:5432/artigocerto
+      # O Ollama roda nativo no Windows para usar a GPU sem atrito (Q23).
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./web
+    ports:
+      - "${PORTA_WEB:-8080}:80"
+    depends_on:
+      - api
+
+volumes:
+  dados-postgres:
