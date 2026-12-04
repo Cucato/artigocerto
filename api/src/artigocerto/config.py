@@ -13,3 +13,7 @@ class Configuracao(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     diretorio_dados: Path = _RAIZ_REPOSITORIO / "dados"
     pausa_normas_leg_br: float = 2.0
+    modelo_llm: str = "qwen3:8b-q4_K_M"
+    num_ctx_llm: int = 8192
+    temperatura_llm: float = 0.0
+    pensar_llm: bool = False
