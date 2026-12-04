@@ -36,6 +36,11 @@ normas:
     apelido: Lei do Inquilinato
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8245.htm
+  - slug: lgpd
+    urn: urn:lex:br:federal:lei:2018-08-14;13709
+    apelido: LGPD
+    fase: 1
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
 """
 
 

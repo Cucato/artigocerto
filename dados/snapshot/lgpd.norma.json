@@ -1,0 +1,13 @@
+{
+  "urn": "urn:lex:br:federal:lei:2018-08-14;13709",
+  "slug": "lgpd",
+  "tipo": "lei",
+  "nome_oficial": "Lei nº 13.709, de 14 de agosto de 2018",
+  "apelido": "LGPD",
+  "ementa": "Lei Geral de Proteção de Dados Pessoais (LGPD).",
+  "data_assinatura": "2018-08-14",
+  "estruturada": true,
+  "planalto_url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm",
+  "consultada_em": "2026-12-03",
+  "hash_resposta_bruta": "e3fa4a59ed016242007424e8f87eb9978bd842600e05d8f7336127b9974f4c6a"
+}
