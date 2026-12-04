@@ -7,7 +7,7 @@ from typing import Annotated
 import psycopg
 import typer
 
-from artigocerto.busca.embedding import Embedder, ModeloAusente, baixar_modelo
+from artigocerto.busca.embedding import Embedder, ModeloAusente, ModeloCorrompido, baixar_modelo
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
 from artigocerto.config import Configuracao
 from artigocerto.normas.carga import carregar_acervo
@@ -74,17 +74,28 @@ def carregar(dados: OpcaoDados = None) -> None:
     """Monta o Acervo no banco a partir do snapshot, sem rede."""
     configuracao = Configuracao()
     diretorio = dados or configuracao.diretorio_dados
-    with psycopg.connect(configuracao.database_url) as conexao:
-        carregadas = carregar_acervo(conexao, diretorio / "snapshot")
-    typer.echo(f"Acervo carregado: {', '.join(carregadas) or 'nenhuma Norma'}")
-    typer.echo("Lembrete: recarregar o Acervo apaga os Trechos; rode `indexar` de novo.")
+    with psycopg.connect(configuracao.database_url, autocommit=True) as conexao:
+        relatorios = carregar_acervo(conexao, diretorio / "snapshot")
+    if not relatorios:
+        typer.echo("Acervo carregado: nenhuma Norma no snapshot")
+    for r in relatorios:
+        typer.echo(
+            f"{r.apelido}: {r.dispositivos} Dispositivos "
+            f"({r.alterados} alterados, {r.removidos} removidos)"
+        )
+        if r.indexacoes_desatualizadas:
+            typer.echo(f"  aviso: a Indexação ficou desatualizada para {r.apelido}; rode `indexar`")
 
 
 @app.command("baixar-modelo")
 def baixar_modelo_de_embedding() -> None:
     """Baixa o EmbeddingGemma ONNX int8 na revisão fixada e confere os hashes."""
     destino = Configuracao().diretorio_modelo
-    baixados = baixar_modelo(destino)
+    try:
+        baixados = baixar_modelo(destino)
+    except ModeloCorrompido as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
     typer.echo(f"Modelo em {destino}: {', '.join(baixados) or 'já estava completo'}")
 
 
@@ -94,12 +105,14 @@ def indexar_acervo() -> None:
     configuracao = Configuracao()
     try:
         embedder = Embedder(configuracao.diretorio_modelo)
-        with psycopg.connect(configuracao.database_url) as conexao:
-            relatorio = indexar(conexao, embedder)
-    except ModeloAusente as erro:
-        typer.echo(f"erro: {erro}", err=True)
-        raise typer.Exit(1) from erro
-    except NotImplementedError as erro:
+        with psycopg.connect(configuracao.database_url, autocommit=True) as conexao:
+            relatorio = indexar(
+                conexao,
+                embedder,
+                limite_artigo=configuracao.limite_artigo_tokens,
+                tamanho_janela=configuracao.tamanho_janela_tokens,
+            )
+    except (ModeloAusente, ModeloCorrompido, NotImplementedError) as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro
     except TrechoInvalido as erro:

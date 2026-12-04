@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from pgvector.psycopg import register_vector_async
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, StringConstraints
 
@@ -41,7 +42,10 @@ def criar_app(
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
         carregamento.iniciar()
-        async with AsyncConnectionPool(configuracao.database_url, open=False) as pool:
+        # Cada conexão do pool já sai com o adaptador do pgvector: vetores numpy viram `vector`.
+        async with AsyncConnectionPool(
+            configuracao.database_url, open=False, configure=register_vector_async
+        ) as pool:
             app.state.pool = pool
             yield
 
@@ -57,7 +61,8 @@ def criar_app(
         if carregamento.pronto:
             return JSONResponse({"status": "pronto"})
         if carregamento.erro:
-            return JSONResponse({"status": "erro", "detalhe": carregamento.erro}, status_code=503)
+            # O motivo (com caminhos internos) fica no log, não na resposta pública.
+            return JSONResponse({"status": "erro"}, status_code=503)
         return JSONResponse({"status": "carregando"}, status_code=503)
 
     @app.post("/perguntas")

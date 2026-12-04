@@ -18,10 +18,11 @@ from tokenizers import Tokenizer
 
 REPOSITORIO = "onnx-community/embeddinggemma-300m-ONNX"
 REVISAO = "5090578d9565bb06545b4552f76e6bc2c93e4a66"
-ARQUIVO_PESOS = "onnx/model_quantized.onnx_data"
 ARQUIVOS = {
     "onnx/model_quantized.onnx": "172efde319fe1542dc41f31be6154910b05b78f7a861c265c4600eec906bd6d8",
-    ARQUIVO_PESOS: "705626e28e4c23c82ade34566b4197d97f534c12275fa406dfb71e9937d388c0",
+    "onnx/model_quantized.onnx_data": (
+        "705626e28e4c23c82ade34566b4197d97f534c12275fa406dfb71e9937d388c0"
+    ),
     "tokenizer.json": "4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47",
 }
 NOME_MODELO = "embeddinggemma-300m"
@@ -82,10 +83,10 @@ def _sha256(caminho: Path) -> str:
     return resumo.hexdigest()
 
 
-def baixar_modelo(destino: Path, transporte: httpx2.BaseTransport | None = None) -> list[str]:
+def baixar_modelo(destino: Path) -> list[str]:
     """Baixa os arquivos que faltam ou estão corrompidos; devolve os que foram baixados."""
     baixados = []
-    with httpx2.Client(timeout=600.0, follow_redirects=True, transport=transporte) as http:
+    with httpx2.Client(timeout=600.0, follow_redirects=True) as http:
         for nome, esperado in ARQUIVOS.items():
             caminho = destino / nome
             if caminho.exists() and _sha256(caminho) == esperado:
@@ -106,25 +107,31 @@ def baixar_modelo(destino: Path, transporte: httpx2.BaseTransport | None = None)
 
 
 class Embedder:
-    def __init__(self, diretorio: Path, verificar_hash: bool = True) -> None:
+    def __init__(self, diretorio: Path) -> None:
         for nome, esperado in ARQUIVOS.items():
             caminho = diretorio / nome
             if not caminho.exists():
                 raise ModeloAusente(diretorio)
-            if verificar_hash and _sha256(caminho) != esperado:
+            if _sha256(caminho) != esperado:
                 raise ModeloCorrompido(nome)
-        self._tokenizer = Tokenizer.from_file(str(diretorio / "tokenizer.json"))
+        arquivo_tokenizer = str(diretorio / "tokenizer.json")
+        self._tokenizer = Tokenizer.from_file(arquivo_tokenizer)
         self._tokenizer.enable_truncation(MAXIMO_TOKENS)
         self._tokenizer.enable_padding()
+        # Para contar, sem truncamento: um artigo de 3.000 tokens precisa aparecer como 3.000.
+        self._contador = Tokenizer.from_file(arquivo_tokenizer)
         self._sessao = ort.InferenceSession(
             str(diretorio / "onnx" / "model_quantized.onnx"),
             providers=["CPUExecutionProvider"],
         )
         self.identidade = IdentidadeDoModelo(
-            modelo=f"{REPOSITORIO}@{REVISAO[:7]}",
+            modelo=f"{REPOSITORIO}@{REVISAO}",
             runtime=f"onnxruntime {ort.__version__}",
-            arquivo=ARQUIVO_PESOS,
-            hash=ARQUIVOS[ARQUIVO_PESOS],
+            arquivo="onnx/model_quantized.onnx",
+            # Grafo, pesos e tokenizer definem juntos os vetores: o hash cobre os três.
+            hash=hashlib.sha256(
+                "".join(ARQUIVOS[n] for n in sorted(ARQUIVOS)).encode()
+            ).hexdigest(),
             prompt_pergunta=PROMPT_PERGUNTA,
             prompt_trecho=PROMPT_TRECHO,
             dimensao=DIMENSAO,
@@ -132,7 +139,7 @@ class Embedder:
 
     def contar_tokens(self, texto: str) -> int:
         """Tokens do texto no tokenizer do modelo, sem prompt nem tokens especiais."""
-        return len(self._tokenizer.encode(texto, add_special_tokens=False).ids)
+        return len(self._contador.encode(texto, add_special_tokens=False).ids)
 
     def vetorizar_perguntas(self, perguntas: list[str]) -> Vetores:
         return self._vetorizar([PROMPT_PERGUNTA + p for p in perguntas])
@@ -155,5 +162,5 @@ class Embedder:
             }
             (embeddings,) = self._sessao.run(["sentence_embedding"], entradas)
             vetores[indices] = embeddings
-        normas = np.linalg.norm(vetores, axis=1, keepdims=True)
-        return (vetores / normas).astype(np.float32)
+        comprimentos = np.linalg.norm(vetores, axis=1, keepdims=True)
+        return (vetores / comprimentos).astype(np.float32)

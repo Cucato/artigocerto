@@ -17,6 +17,8 @@ TAMANHO_JANELA_TOKENS = 400
 @dataclass(frozen=True)
 class ArtigoParaChunking:
     norma_nome_oficial: str
+    norma_apelido: str
+    """Ex.: "CDC". Só para o cabeçalho do Trecho, que ajuda a busca a casar o nome popular."""
     artigo: Dispositivo
     """O Dispositivo do tipo artigo (rótulo "Art. 49.", contexto hierárquico)."""
     dispositivos: tuple[Dispositivo, ...]

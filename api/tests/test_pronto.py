@@ -3,6 +3,7 @@
 import threading
 from collections.abc import Callable
 
+import numpy as np
 from fastapi.testclient import TestClient
 
 from artigocerto.busca.embedding import Vetorizador
@@ -47,4 +48,17 @@ def test_pronto_mostra_o_erro_quando_o_modelo_nao_carrega(url_banco: str) -> Non
         retorno = cliente.get("/pronto")
 
     assert retorno.status_code == 503
-    assert retorno.json() == {"status": "erro", "detalhe": "modelo de embedding não encontrado"}
+    assert retorno.json() == {"status": "erro"}
+
+
+def test_conexoes_do_pool_aceitam_vetores_numpy(cliente: TestClient) -> None:
+    async def dimensoes() -> int:
+        pool = cliente.app.state.pool  # type: ignore[attr-defined]
+        async with pool.connection() as conexao:
+            cursor = await conexao.execute(
+                "SELECT vector_dims(%s)", (np.array([0.1, 0.2, 0.3], dtype=np.float32),)
+            )
+            linha = await cursor.fetchone()
+            return int(linha[0])
+
+    assert cliente.portal.call(dimensoes) == 3  # type: ignore[union-attr]
