@@ -166,3 +166,41 @@ def test_sem_rede_e_sem_resposta_bruta_falha_com_mensagem_clara(tmp_path: Path) 
 
     assert resultado.exit_code == 1
     assert "erro: cdc: rode a ingestão com rede primeiro" in resultado.output
+
+
+def test_decreto_com_texto_original(dados: Path) -> None:
+    norma, d = ler(dados, "comercio-eletronico")
+
+    assert norma["tipo"] == "decreto"
+    assert norma["nome_oficial"] == "Decreto nº 7.962, de 15 de março de 2013"
+    assert [x for x in d if d[x]["tipo"] == "artigo"] == [f"art{n}" for n in range(1, 10)]
+    assert d["art1"]["rotulo"] == "Art. 1°"
+    assert d["art1_cpt"]["texto_vigente"].startswith("Este Decreto regulamenta a Lei n° 8.078")
+    assert d["art1_cpt_inc1"]["texto_vigente"] == (
+        "informações claras a respeito do produto, serviço e do fornecedor;"
+    )
+    assert d["art9_cpt"]["texto_vigente"] == (
+        "Este Decreto entra em vigor sessenta dias após a data de sua publicação."
+    )
+
+
+def test_inquilinato_alineas_itens_e_bom(dados: Path) -> None:
+    norma, d = ler(dados, "inquilinato")
+
+    assert norma["tipo"] == "lei"
+    assert d["art1"]["rotulo"] == "Art. 1º"
+    assert d["art1_par1u_ali1"]["texto_vigente"] == "as locações:"
+    assert d["art1_par1u_ali1_ite3"]["rotulo"] == "3."
+    assert d["art1_par1u_ali1_ite3"]["pai"] == "art1_par1u_ali1"
+    assert d["art1_par1u"]["contexto"].startswith("TÍTULO I - DA LOCAÇÃO › CAPÍTULO I")
+
+
+def test_inquilinato_notas_da_lei_12744(dados: Path) -> None:
+    _, d = ler(dados, "inquilinato")
+
+    assert d["art4_cpt"]["notas_alteracao"] == [
+        '"Caput" do artigo com redação dada pela Lei nº 12.744, de 19/12/2012'
+    ]
+    assert d["art54-1"]["notas_alteracao"] == ["Artigo acrescido pela Lei nº 12.744, de 19/12/2012"]
+    assert d["art54-1_par3"]["situacao"] == "vetado"
+    assert d["art54-1_par3"]["texto_vigente"] == ""

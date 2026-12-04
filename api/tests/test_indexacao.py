@@ -220,3 +220,18 @@ def test_texto_alterado_na_recarga_avisa_que_a_indexacao_ficou_desatualizada(
     assert cdc.alterados == 1
     assert cdc.indexacoes_desatualizadas
     assert trechos == (relatorio.trechos,)
+
+
+def test_indexacao_inclui_todas_as_normas_do_acervo(banco_com_acervo: str) -> None:
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        relatorio = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        normas = conexao.execute(
+            """
+            SELECT DISTINCT n.slug FROM trecho t
+            JOIN dispositivo a ON a.id = t.artigo_id JOIN norma n ON n.id = a.norma_id
+            WHERE t.indexacao_id = %s ORDER BY n.slug
+            """,
+            (relatorio.indexacao_id,),
+        ).fetchall()
+
+    assert normas == [("cdc",), ("clt",), ("comercio-eletronico",), ("inquilinato",)]

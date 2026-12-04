@@ -11,3 +11,23 @@ normas:
     observacao: >-
       Compilação da Câmara conferida com o Planalto em 03/12/2026. Inclui a MP 1.393/2026
       (art. 57), que pode caducar ou ser convertida com outra redação.
+
+  - slug: comercio-eletronico
+    urn: urn:lex:br:federal:decreto:2013-03-15;7962
+    apelido: Decreto do Comércio Eletrônico
+    fase: 1
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm
+    texto: original
+    observacao: >-
+      O normas.leg.br só tem o texto original. Conferido no Planalto em 03/12/2026: o decreto
+      nunca foi alterado, então o original é o texto vigente.
+
+  - slug: inquilinato
+    urn: urn:lex:br:federal:lei:1991-10-18;8245
+    apelido: Lei do Inquilinato
+    fase: 1
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8245.htm
+    observacao: >-
+      Compilação conferida com o Planalto em 03/12/2026: inclui a Lei 12.744/2012, a última
+      alteração. Erro de digitação conhecido na fonte: art. 5º, parágrafo único, "missão" onde o
+      Planalto diz "imissão".

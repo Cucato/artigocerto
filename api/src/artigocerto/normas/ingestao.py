@@ -8,7 +8,12 @@ from pathlib import Path
 
 from artigocerto.normas.cliente import ClienteNormasLegBr
 from artigocerto.normas.manifesto import EntradaManifesto
-from artigocerto.normas.metadados import ler_metadados, url_texto_vigente
+from artigocerto.normas.metadados import (
+    MetadadosInvalidos,
+    ler_metadados,
+    tem_compilacao,
+    url_do_texto,
+)
 from artigocerto.normas.modelos import Norma
 from artigocerto.normas.parser_html import ler_html
 from artigocerto.normas.snapshot import escrever_snapshot
@@ -29,13 +34,27 @@ class RelatorioIngestao:
     avisos: list[str] = field(default_factory=list)
 
 
+def _conferir_entrada(entrada: EntradaManifesto, dados: dict[str, object]) -> None:
+    if dados.get("legislationIdentifier") != entrada.urn:
+        raise MetadadosInvalidos(f"{entrada.slug}: a resposta da fonte é de outra URN")
+    # `texto: original` só vale para Norma sem compilação: se a fonte passou a ter uma (a Norma
+    # foi alterada), usar o original citaria redação revogada.
+    if entrada.texto == "original" and tem_compilacao(dados):
+        raise MetadadosInvalidos(
+            f"{entrada.slug}: marcada `texto: original`, mas a fonte tem compilação vigente; "
+            "confira se a Norma foi alterada e tire a marcação do manifesto"
+        )
+
+
 def baixar_respostas_brutas(
     entrada: EntradaManifesto, diretorio_brutos: Path, cliente: ClienteNormasLegBr, hoje: date
 ) -> None:
     destino = diretorio_brutos / entrada.slug
     destino.mkdir(parents=True, exist_ok=True)
     bruto_norma = cliente.baixar_norma(entrada.urn)
-    bruto_texto = cliente.baixar(url_texto_vigente(json.loads(bruto_norma)))
+    dados = json.loads(bruto_norma)
+    _conferir_entrada(entrada, dados)
+    bruto_texto = cliente.baixar(url_do_texto(dados, entrada.texto))
     (destino / ARQUIVO_NORMA).write_bytes(bruto_norma)
     (destino / ARQUIVO_TEXTO).write_bytes(bruto_texto)
     (destino / ARQUIVO_CONSULTA).write_text(
@@ -50,7 +69,9 @@ def ingerir_norma(
     if not (origem / ARQUIVO_NORMA).exists():
         raise RespostaBrutaAusente(f"{entrada.slug}: rode a ingestão com rede primeiro")
     bruto_norma = (origem / ARQUIVO_NORMA).read_bytes()
-    metadados = ler_metadados(json.loads(bruto_norma))
+    dados = json.loads(bruto_norma)
+    _conferir_entrada(entrada, dados)
+    metadados = ler_metadados(dados)
     if metadados.estruturada:
         raise NotImplementedError(f"{entrada.slug}: Normas estruturadas chegam na issue #11")
     consulta = json.loads((origem / ARQUIVO_CONSULTA).read_text(encoding="utf-8"))

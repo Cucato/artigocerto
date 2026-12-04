@@ -1,0 +1,13 @@
+{
+  "urn": "urn:lex:br:federal:lei:1991-10-18;8245",
+  "slug": "inquilinato",
+  "tipo": "lei",
+  "nome_oficial": "Lei nº 8.245, de 18 de outubro de 1991",
+  "apelido": "Lei do Inquilinato",
+  "ementa": "Dispõe sobre as locações dos imóveis urbanos e os procedimentos a elas pertinentes.",
+  "data_assinatura": "1991-10-18",
+  "estruturada": false,
+  "planalto_url": "https://www.planalto.gov.br/ccivil_03/leis/l8245.htm",
+  "consultada_em": "2026-12-03",
+  "hash_resposta_bruta": "04109abe0d1c0e2247c0acaf31f0870a2818c2a1225313c05577b367667c316d"
+}
