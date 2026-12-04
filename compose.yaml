@@ -21,7 +21,7 @@ services:
     build: ./api
     environment:
       DATABASE_URL: postgresql://artigocerto:artigocerto@db:5432/artigocerto
-      # O Ollama roda nativo no Windows para usar a GPU sem atrito (Q23).
+      # O Ollama roda nativo no Windows, fora do Compose, para usar a GPU sem atrito.
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -3,12 +3,12 @@ from fastapi.testclient import TestClient
 
 
 def test_pergunta_recebe_recusa_com_link_para_o_acervo(cliente: TestClient) -> None:
-    resposta = cliente.post(
+    retorno = cliente.post(
         "/perguntas", json={"pergunta": "comprei pela internet e me arrependi, o que faço?"}
     )
 
-    assert resposta.status_code == 200
-    corpo = resposta.json()
+    assert retorno.status_code == 200
+    corpo = retorno.json()
     assert corpo["tipo"] == "recusa"
     assert corpo["mensagem"].startswith("Não encontrei base nas normas que o ArtigoCerto conhece")
     assert "estaduais ou municipais" in corpo["mensagem"]
@@ -16,16 +16,16 @@ def test_pergunta_recebe_recusa_com_link_para_o_acervo(cliente: TestClient) -> N
 
 
 def test_pergunta_vazia_e_rejeitada(cliente: TestClient) -> None:
-    resposta = cliente.post("/perguntas", json={"pergunta": "   "})
+    retorno = cliente.post("/perguntas", json={"pergunta": "   "})
 
-    assert resposta.status_code == 422
+    assert retorno.status_code == 422
 
 
 def test_saude_responde(cliente: TestClient) -> None:
-    resposta = cliente.get("/saude")
+    retorno = cliente.get("/saude")
 
-    assert resposta.status_code == 200
-    assert resposta.json() == {"status": "ok"}
+    assert retorno.status_code == 200
+    assert retorno.json() == {"status": "ok"}
 
 
 def test_migracoes_habilitam_pgvector(url_banco: str) -> None:

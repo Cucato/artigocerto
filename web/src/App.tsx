@@ -1,11 +1,11 @@
 import { type FormEvent, useState } from 'react'
-import { perguntar, type ResultadoPergunta } from './api.ts'
+import { perguntar, type Recusa } from './api.ts'
 import estilos from './App.module.css'
 
 type Estado =
   | { fase: 'inicial' }
   | { fase: 'carregando' }
-  | { fase: 'resultado'; resultado: ResultadoPergunta }
+  | { fase: 'resultado'; resultado: Recusa }
   | { fase: 'erro' }
 
 function App() {

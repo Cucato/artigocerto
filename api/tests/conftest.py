@@ -1,8 +1,7 @@
-import asyncio
 import os
-import sys
 from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
 import pytest
@@ -14,13 +13,10 @@ from psycopg import sql
 from artigocerto.config import Configuracao
 from artigocerto.web.app import criar_app
 
-if sys.platform == "win32":
-    # psycopg assíncrono não funciona com o ProactorEventLoop padrão do Windows.
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-
+# Mesmo servidor da configuração, num banco separado que os testes recriam a cada sessão.
 URL_TESTE = os.environ.get(
     "TEST_DATABASE_URL",
-    "postgresql://artigocerto:artigocerto@127.0.0.1:5433/artigocerto_teste",
+    urlsplit(Configuracao().database_url)._replace(path="/artigocerto_teste").geturl(),
 )
 RAIZ_API = Path(__file__).resolve().parents[1]
 
