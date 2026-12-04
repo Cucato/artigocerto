@@ -1,0 +1,74 @@
+"""Ingestão: normas.leg.br → respostas brutas em disco → Dispositivos → snapshot."""
+
+import hashlib
+import json
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from artigocerto.normas.cliente import ClienteNormasLegBr
+from artigocerto.normas.manifesto import EntradaManifesto
+from artigocerto.normas.metadados import ler_metadados, url_texto_vigente
+from artigocerto.normas.modelos import Norma
+from artigocerto.normas.parser_html import ler_html
+from artigocerto.normas.snapshot import escrever_snapshot
+
+ARQUIVO_NORMA = "norma.json"
+ARQUIVO_TEXTO = "texto-vigente.html"
+ARQUIVO_CONSULTA = "consulta.json"
+
+
+class RespostaBrutaAusente(Exception):
+    """Sem rede, a ingestão precisa das respostas brutas já baixadas."""
+
+
+@dataclass
+class RelatorioIngestao:
+    slug: str
+    total_dispositivos: int
+    avisos: list[str] = field(default_factory=list)
+
+
+def baixar_respostas_brutas(
+    entrada: EntradaManifesto, diretorio_brutos: Path, cliente: ClienteNormasLegBr, hoje: date
+) -> None:
+    destino = diretorio_brutos / entrada.slug
+    destino.mkdir(parents=True, exist_ok=True)
+    bruto_norma = cliente.baixar_norma(entrada.urn)
+    bruto_texto = cliente.baixar(url_texto_vigente(json.loads(bruto_norma)))
+    (destino / ARQUIVO_NORMA).write_bytes(bruto_norma)
+    (destino / ARQUIVO_TEXTO).write_bytes(bruto_texto)
+    (destino / ARQUIVO_CONSULTA).write_text(
+        json.dumps({"consultada_em": hoje.isoformat()}) + "\n", encoding="utf-8"
+    )
+
+
+def ingerir_norma(
+    entrada: EntradaManifesto, diretorio_brutos: Path, diretorio_snapshot: Path
+) -> RelatorioIngestao:
+    origem = diretorio_brutos / entrada.slug
+    if not (origem / ARQUIVO_NORMA).exists():
+        raise RespostaBrutaAusente(f"{entrada.slug}: rode a ingestão com rede primeiro")
+    bruto_norma = (origem / ARQUIVO_NORMA).read_bytes()
+    metadados = ler_metadados(json.loads(bruto_norma))
+    if metadados.estruturada:
+        raise NotImplementedError(f"{entrada.slug}: Normas estruturadas chegam na issue #11")
+    consulta = json.loads((origem / ARQUIVO_CONSULTA).read_text(encoding="utf-8"))
+    bruto_texto = (origem / ARQUIVO_TEXTO).read_bytes()
+    resultado = ler_html(bruto_texto.decode("utf-8-sig"))
+    # O hash cobre as duas respostas: o texto pode mudar sem que o JSON mude.
+    hash_bruto = hashlib.sha256(bruto_norma + bruto_texto).hexdigest()
+    norma = Norma(
+        urn=metadados.urn,
+        tipo=metadados.tipo,
+        nome_oficial=metadados.nome_oficial,
+        apelido=entrada.apelido,
+        ementa=metadados.ementa,
+        data_assinatura=metadados.data_assinatura,
+        estruturada=metadados.estruturada,
+        planalto_url=entrada.planalto_url,
+        consultada_em=date.fromisoformat(consulta["consultada_em"]),
+        hash_resposta_bruta=hash_bruto,
+    )
+    escrever_snapshot(diretorio_snapshot, entrada.slug, norma, resultado.dispositivos)
+    return RelatorioIngestao(entrada.slug, len(resultado.dispositivos), resultado.avisos)

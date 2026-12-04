@@ -6,9 +6,13 @@ license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.14",
+    "beautifulsoup4>=4.15.0",
     "fastapi>=0.115",
+    "httpx2>=2.17.1",
     "psycopg[binary,pool]>=3.2",
     "pydantic-settings>=2.6",
+    "pyyaml>=6.0.4",
+    "typer>=0.29.3",
     "uvicorn[standard]>=0.32",
 ]
 
@@ -18,6 +22,7 @@ dev = [
     "mypy>=1.13",
     "pytest>=8.3",
     "ruff>=0.8",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [build-system]
@@ -33,6 +38,8 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+# Travessões aparecem no texto legal ("I – ...") e "›" separa a hierarquia no contexto.
+allowed-confusables = ["–", "—", "›"]
 
 [tool.mypy]
 strict = true

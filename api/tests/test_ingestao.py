@@ -1,0 +1,167 @@
+"""Costura B: `ingerir --sem-rede` lê respostas brutas reais (recortes) e gera o snapshot."""
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from artigocerto.__main__ import app
+from tests.apoio import FIXTURES, MANIFESTO, ingerir_sem_rede, preparar_dados
+
+
+def ler(dados: Path, slug: str) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    norma = json.loads((dados / "snapshot" / f"{slug}.norma.json").read_text("utf-8"))
+    linhas = (dados / "snapshot" / f"{slug}.dispositivos.jsonl").read_text("utf-8").splitlines()
+    dispositivos = {d["id_local"]: d for d in map(json.loads, linhas)}
+    return norma, dispositivos
+
+
+@pytest.fixture(scope="module")
+def dados(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    dados = preparar_dados(tmp_path_factory.mktemp("dados"))
+    ingerir_sem_rede(dados)
+    return dados
+
+
+def test_snapshot_traz_os_metadados_da_norma(dados: Path) -> None:
+    norma, _ = ler(dados, "cdc")
+
+    assert norma == {
+        "urn": "urn:lex:br:federal:lei:1990-09-11;8078",
+        "tipo": "lei",
+        "nome_oficial": "Lei nº 8.078, de 11 de setembro de 1990",
+        "apelido": "CDC",
+        "ementa": "Dispõe sobre a proteção do consumidor e dá outras providências.",
+        "data_assinatura": "1990-09-11",
+        "estruturada": False,
+        "planalto_url": "https://www.planalto.gov.br/ccivil_03/leis/l8078.htm",
+        "consultada_em": "2026-12-03",
+        "hash_resposta_bruta": hashlib.sha256(
+            (FIXTURES / "cdc" / "norma.json").read_bytes()
+            + (FIXTURES / "cdc" / "texto-vigente.html").read_bytes()
+        ).hexdigest(),
+    }
+
+
+def test_art_49_com_paragrafo_unico_e_contexto(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert d["art49"]["tipo"] == "artigo"
+    assert d["art49"]["rotulo"] == "Art. 49."
+    assert d["art49_cpt"]["pai"] == "art49"
+    assert d["art49_cpt"]["texto_vigente"].startswith("O consumidor pode desistir do contrato")
+    assert d["art49_par1u"]["rotulo"] == "Parágrafo único."
+    assert d["art49_par1u"]["texto_vigente"].startswith("Se o consumidor exercitar o direito")
+    assert d["art49_par1u"]["artigo"] == "art49"
+    assert d["art49_par1u"]["contexto"] == (
+        "TÍTULO I - DOS DIREITOS DO CONSUMIDOR › CAPÍTULO VI - DA PROTEÇÃO CONTRATUAL"
+        " › Seção I - Disposições Gerais"
+    )
+
+
+def test_inciso_acrescido_tem_nota_separada_do_texto(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+    inciso = d["art4_cpt_inc9"]
+
+    assert inciso["rotulo"] == "IX -"
+    assert inciso["situacao"] == "vigente"
+    assert inciso["texto_vigente"] == (
+        "fomento de ações direcionadas à educação financeira e ambiental dos consumidores;"
+    )
+    assert inciso["notas_alteracao"] == ["Inciso acrescido pela Lei nº 14.181, de 1º/7/2021"]
+
+
+def test_alinea_pendura_no_inciso_e_inciso_no_caput(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert d["art4_cpt_inc2"]["pai"] == "art4_cpt"
+    assert d["art4_cpt_inc2_ali1"]["rotulo"] == "a)"
+    assert d["art4_cpt_inc2_ali1"]["pai"] == "art4_cpt_inc2"
+
+
+def test_dispositivos_vetados(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert d["art5_par1"]["situacao"] == "vetado"
+    assert d["art5_par1"]["texto_vigente"] == ""
+    assert d["art5_par1"]["notas_alteracao"] == ["VETADO"]
+    assert d["art6_cpt_inc9"]["situacao"] == "vetado"
+    assert d["art108"]["situacao"] == "vetado"
+    assert d["art6"]["situacao"] == "vigente"
+
+
+def test_veto_seguido_de_pontuacao_vira_nota(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    for id_local in ("art54-3_cpt_inc1", "art54-3_par1u"):
+        assert d[id_local]["situacao"] == "vetado"
+        assert d[id_local]["texto_vigente"] == ""
+        assert d[id_local]["notas_alteracao"] == ["VETADO na Lei nº 14.181, de 1º/7/2021"]
+
+
+def test_nota_em_italico_sem_parenteses_e_reconhecida_pela_marcacao(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+    inciso = d["art39_cpt_inc11"]
+
+    assert inciso["texto_vigente"] == ""
+    assert inciso["situacao"] == "revogado"
+    assert inciso["notas_alteracao"][0].startswith(
+        "Dispositivo acrescido pela Medida Provisória nº 1.890-67"
+    )
+    assert "transformado em inciso XIII" in inciso["notas_alteracao"][0]
+
+
+def test_italico_no_meio_do_texto_nao_vira_nota(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert "constituir o caput , com a seguinte redação:" in d["art115_cpt"]["texto_vigente"]
+
+
+def test_nota_no_texto_citado_entre_aspas_e_separada(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert "Retificado" not in d["art115_cpt"]["texto_vigente"]
+    assert d["art115_cpt"]["notas_alteracao"] == ["Retificado no DOU de 10/1/2007"]
+
+
+def test_texto_de_outra_lei_entre_aspas_nao_vira_dispositivo(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert "art15" not in d
+    assert "art113_par4" not in d
+    assert '"Art. 15. Decorridos sessenta dias' in d["art114_cpt"]["texto_vigente"]
+
+
+def test_articulado_termina_antes_das_assinaturas(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert d["art119_cpt"]["texto_vigente"] == "Revogam-se as disposições em contrário."
+
+
+def test_nota_de_artigo_acrescido_fica_no_artigo(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert d["art104-1"]["notas_alteracao"] == ["Artigo acrescido pela Lei nº 14.181, de 1º/7/2021"]
+    assert d["art104-1_par5"]["notas_alteracao"] == []
+    assert not any(nota.startswith("Capítulo") for x in d.values() for nota in x["notas_alteracao"])
+
+
+def test_incisos_revogados_ficam_com_situacao_revogado(dados: Path) -> None:
+    _, d = ler(dados, "clt")
+
+    assert d["art11_cpt_inc1"]["situacao"] == "revogado"
+    assert d["art11_cpt_inc1"]["texto_vigente"] == ""
+    assert "revogado pela Lei nº 13.467" in d["art11_cpt_inc1"]["notas_alteracao"][0]
+    assert d["art11_par1"]["situacao"] == "vigente"
+
+
+def test_sem_rede_e_sem_resposta_bruta_falha_com_mensagem_clara(tmp_path: Path) -> None:
+    (tmp_path / "normas.yaml").write_text(MANIFESTO, encoding="utf-8")
+
+    resultado = CliRunner().invoke(app, ["ingerir", "--sem-rede", "--dados", str(tmp_path)])
+
+    assert resultado.exit_code == 1
+    assert "erro: cdc: rode a ingestão com rede primeiro" in resultado.output

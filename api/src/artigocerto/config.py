@@ -1,4 +1,9 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings
+
+# config.py → artigocerto → src → api → raiz do repositório
+_RAIZ_REPOSITORIO = Path(__file__).resolve().parents[3]
 
 
 class Configuracao(BaseSettings):
@@ -6,3 +11,5 @@ class Configuracao(BaseSettings):
 
     database_url: str = "postgresql://artigocerto:artigocerto@127.0.0.1:5433/artigocerto"
     ollama_url: str = "http://127.0.0.1:11434"
+    diretorio_dados: Path = _RAIZ_REPOSITORIO / "dados"
+    pausa_normas_leg_br: float = 2.0

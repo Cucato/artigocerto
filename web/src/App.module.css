@@ -9,48 +9,12 @@
   font-size: 2rem;
 }
 
+.marca {
+  color: inherit;
+  text-decoration: none;
+}
+
 .subtitulo {
   margin: 0.5rem 0 2rem;
   color: var(--cor-texto-secundario);
-}
-
-.formulario {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.rotulo {
-  font-weight: 600;
-}
-
-.campo {
-  font: inherit;
-  padding: 0.75rem;
-  border: 1px solid var(--cor-borda);
-  border-radius: 0.5rem;
-  background: var(--cor-fundo);
-  color: var(--cor-texto);
-  resize: vertical;
-}
-
-.botao {
-  align-self: flex-start;
-  font: inherit;
-  font-weight: 600;
-  padding: 0.6rem 1.5rem;
-  border: none;
-  border-radius: 0.5rem;
-  background: var(--cor-destaque);
-  color: var(--cor-sobre-destaque);
-  cursor: pointer;
-}
-
-.botao:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-.resultado {
-  margin-top: 2rem;
 }

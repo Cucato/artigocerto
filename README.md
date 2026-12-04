@@ -17,6 +17,26 @@ Abra http://127.0.0.1:8080. A API fica na mesma origem, sob `/api` (ex.: `/api/s
 
 O PostgreSQL usa a porta 5433 no host, para não colidir com outro PostgreSQL local. O Ollama roda nativo no Windows (fora do Compose) e a API o encontra em `host.docker.internal:11434`.
 
+Para carregar o Acervo no banco a partir do snapshot versionado (sem rede):
+
+```sh
+cd api
+uv run python -m artigocerto carregar
+```
+
+## Acervo
+
+As Normas do Acervo estão listadas em [`dados/normas.yaml`](dados/normas.yaml). O texto vigente vem da API pública do [normas.leg.br](https://normas.leg.br) e vira um snapshot versionado em [`dados/snapshot/`](dados/snapshot/): um JSON com a Norma e um JSONL com um Dispositivo por linha.
+
+```sh
+cd api
+uv run python -m artigocerto ingerir              # baixa do normas.leg.br e regenera o snapshot
+uv run python -m artigocerto ingerir --sem-rede   # reprocessa as respostas brutas já baixadas
+uv run python -m artigocerto carregar             # snapshot → banco
+```
+
+As respostas brutas ficam em `dados/brutos/`, fora do git.
+
 ## Desenvolvimento
 
 Requisitos: [uv](https://docs.astral.sh/uv/), Node 24 e pnpm 10. Os testes da API usam o PostgreSQL do Compose (`docker compose up -d db`).
@@ -46,6 +66,8 @@ Para rodar a API fora do Compose: `uv run uvicorn --factory artigocerto.web.app:
 - Use `127.0.0.1` em vez de `localhost` nas URLs de banco: `localhost` tenta IPv6 primeiro e a conexão fica pendurada até o timeout.
 - Se o Controle de Aplicativo do Windows bloquear executáveis do `.venv` (como `pytest.exe`), chame os módulos pelo Python: `uv run python -m pytest`.
 
-## Licença
+## Licença e fontes
 
 Código sob [licença MIT](LICENSE).
+
+O texto das Normas vem do [normas.leg.br](https://normas.leg.br), portal do Congresso Nacional, sob a licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.pt_BR). O snapshot em `dados/snapshot/` é uma adaptação: separa cada Dispositivo, sua situação e suas notas de alteração. A fonte oficial prevalece.
