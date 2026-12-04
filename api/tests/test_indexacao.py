@@ -1,0 +1,222 @@
+"""Fiação do `indexar` com chunking e vetorizador falsos; a hidratação dos Trechos recuperados."""
+
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from artigocerto.busca.chunking import ArtigoParaChunking, TrechoNovo
+from artigocerto.busca.consultas import (
+    TrechoSimilar,
+    hidratar_trechos,
+    obter_indexacao_ativa,
+)
+from artigocerto.busca.indexacao import TrechoInvalido, indexar
+from artigocerto.normas.carga import carregar_acervo
+from tests.apoio import VetorizadorFalso, ingerir_sem_rede, preparar_dados
+
+
+def um_trecho_por_artigo(
+    artigo: ArtigoParaChunking, contar_tokens: object, limite: int, janela: int
+) -> list[TrechoNovo]:
+    texto = " ".join(d.texto_vigente for d in artigo.dispositivos)
+    return [
+        TrechoNovo(
+            texto=f"{artigo.artigo.rotulo} {texto}",
+            dispositivos=tuple(d.id_local for d in artigo.dispositivos),
+        )
+    ]
+
+
+@pytest.fixture
+def banco_com_acervo(url_banco: str, tmp_path: Path) -> str:
+    dados = preparar_dados(tmp_path)
+    ingerir_sem_rede(dados)
+    with psycopg.connect(url_banco) as conexao:
+        carregar_acervo(conexao, dados / "snapshot")
+    return url_banco
+
+
+def test_indexar_cria_indexacao_ativa_com_identidade_do_modelo(banco_com_acervo: str) -> None:
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        relatorio = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        linha = conexao.execute(
+            "SELECT modelo, runtime, hash_modelo, prompt_pergunta, prompt_trecho, dimensao,"
+            " estrategia_chunking, parametros, ativa FROM indexacao WHERE id = %s",
+            (relatorio.indexacao_id,),
+        ).fetchone()
+
+    assert linha == (
+        "falso",
+        "nenhum",
+        "0" * 64,
+        "pergunta: ",
+        "trecho: ",
+        4,
+        "v1",
+        {"limite_artigo": 800, "tamanho_janela": 400},
+        True,
+    )
+
+
+def test_indexar_gera_um_trecho_por_artigo_vigente_ligado_aos_dispositivos(
+    banco_com_acervo: str,
+) -> None:
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        relatorio = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        artigos_vigentes = conexao.execute(
+            "SELECT count(*) FROM dispositivo WHERE tipo = 'artigo' AND situacao = 'vigente'"
+        ).fetchone()
+        ligacoes_do_49 = conexao.execute(
+            """
+            SELECT array_agg(d.id_local ORDER BY d.ordem)
+            FROM trecho t
+            JOIN trecho_dispositivo td ON td.trecho_id = t.id
+            JOIN dispositivo d ON d.id = td.dispositivo_id
+            JOIN dispositivo a ON a.id = t.artigo_id
+            WHERE t.indexacao_id = %s AND a.id_local = 'art49'
+            """,
+            (relatorio.indexacao_id,),
+        ).fetchone()
+        dimensoes = conexao.execute(
+            "SELECT DISTINCT vector_dims(embedding) FROM trecho WHERE indexacao_id = %s",
+            (relatorio.indexacao_id,),
+        ).fetchall()
+
+    assert (relatorio.trechos,) == artigos_vigentes
+    assert ligacoes_do_49 == (["art49_cpt", "art49_par1u"],)
+    assert dimensoes == [(4,)]
+
+
+def test_nova_indexacao_desativa_a_anterior(banco_com_acervo: str) -> None:
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        primeira = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        segunda = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        ativas = conexao.execute("SELECT id FROM indexacao WHERE ativa").fetchall()
+        trechos_da_primeira = conexao.execute(
+            "SELECT count(*) FROM trecho WHERE indexacao_id = %s", (primeira.indexacao_id,)
+        ).fetchone()
+
+    assert ativas == [(segunda.indexacao_id,)]
+    assert trechos_da_primeira == (primeira.trechos,)
+
+
+def test_trecho_com_dispositivo_de_outro_artigo_e_rejeitado(banco_com_acervo: str) -> None:
+    def invasor(artigo: ArtigoParaChunking, *_: object) -> list[TrechoNovo]:
+        return [TrechoNovo("texto", ("art999_cpt",))]
+
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        antes = conexao.execute("SELECT count(*) FROM indexacao").fetchone()
+        with pytest.raises(TrechoInvalido, match="Dispositivos de fora"):
+            indexar(conexao, VetorizadorFalso(), invasor)
+        depois = conexao.execute("SELECT count(*) FROM indexacao").fetchone()
+
+    assert depois == antes
+
+
+@pytest.mark.anyio
+async def test_hidratar_monta_trechos_com_ids_citaveis_e_ordem(banco_com_acervo: str) -> None:
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        relatorio = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        (trecho_id,) = conexao.execute(  # type: ignore[misc]
+            "SELECT t.id FROM trecho t JOIN dispositivo a ON a.id = t.artigo_id"
+            " WHERE t.indexacao_id = %s AND a.id_local = 'art49'",
+            (relatorio.indexacao_id,),
+        ).fetchone()
+
+    async with await psycopg.AsyncConnection.connect(banco_com_acervo) as conexao_async:
+        ativa = await obter_indexacao_ativa(conexao_async)
+        (trecho,) = await hidratar_trechos(conexao_async, [TrechoSimilar(trecho_id, 0.25)])
+
+    assert ativa is not None and ativa.id == relatorio.indexacao_id and ativa.dimensao == 4
+    assert trecho.norma_nome_oficial == "Lei nº 8.078, de 11 de setembro de 1990"
+    assert trecho.artigo_id_citavel == "cdc:art49"
+    assert trecho.artigo_rotulo == "Art. 49."
+    assert trecho.distancia == 0.25
+    assert [(d.id_citavel, d.tipo, d.rotulo) for d in trecho.dispositivos] == [
+        ("cdc:art49_cpt", "caput", "caput"),
+        ("cdc:art49_par1u", "paragrafo", "Parágrafo único."),
+    ]
+    assert trecho.dispositivos[0].ordem < trecho.dispositivos[1].ordem
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+def test_indexar_exige_conexao_em_autocommit(banco_com_acervo: str) -> None:
+    with (
+        psycopg.connect(banco_com_acervo) as conexao,
+        pytest.raises(ValueError, match="autocommit"),
+    ):
+        indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+
+
+def test_artigo_nao_pode_ser_dispositivo_coberto(banco_com_acervo: str) -> None:
+    def cobre_o_artigo(artigo: ArtigoParaChunking, *_: object) -> list[TrechoNovo]:
+        return [TrechoNovo("texto", (artigo.artigo.id_local,))]
+
+    with (
+        psycopg.connect(banco_com_acervo, autocommit=True) as conexao,
+        pytest.raises(TrechoInvalido, match="Dispositivos de fora"),
+    ):
+        indexar(conexao, VetorizadorFalso(), cobre_o_artigo)
+
+
+def test_chunking_recebe_apelido_nome_oficial_e_dispositivos_em_ordem(
+    banco_com_acervo: str,
+) -> None:
+    recebidos: list[ArtigoParaChunking] = []
+
+    def espiao(artigo: ArtigoParaChunking, *args: object) -> list[TrechoNovo]:
+        recebidos.append(artigo)
+        return um_trecho_por_artigo(artigo, *args)  # type: ignore[arg-type]
+
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        indexar(conexao, VetorizadorFalso(), espiao)
+
+    art49 = next(a for a in recebidos if a.artigo.id_local == "art49")
+    assert art49.norma_apelido == "CDC"
+    assert art49.norma_nome_oficial == "Lei nº 8.078, de 11 de setembro de 1990"
+    assert [d.id_local for d in art49.dispositivos] == ["art49_cpt", "art49_par1u"]
+    assert all(d.situacao.value == "vigente" for a in recebidos for d in a.dispositivos)
+
+
+def test_recarregar_o_acervo_preserva_os_trechos(banco_com_acervo: str, tmp_path: Path) -> None:
+    (tmp_path / "de-novo").mkdir()
+    dados = preparar_dados(tmp_path / "de-novo")
+    ingerir_sem_rede(dados)
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        relatorio = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        recargas = carregar_acervo(conexao, dados / "snapshot")
+        trechos = conexao.execute(
+            "SELECT count(*) FROM trecho WHERE indexacao_id = %s", (relatorio.indexacao_id,)
+        ).fetchone()
+
+    assert trechos == (relatorio.trechos,)
+    assert all(r.alterados == 0 and not r.indexacoes_desatualizadas for r in recargas)
+
+
+def test_texto_alterado_na_recarga_avisa_que_a_indexacao_ficou_desatualizada(
+    banco_com_acervo: str, tmp_path: Path
+) -> None:
+    (tmp_path / "alterado").mkdir()
+    dados = preparar_dados(tmp_path / "alterado")
+    ingerir_sem_rede(dados)
+    arquivo = dados / "snapshot" / "cdc.dispositivos.jsonl"
+    arquivo.write_text(
+        arquivo.read_text("utf-8").replace("no prazo de 7 dias", "no prazo de 14 dias"),
+        encoding="utf-8",
+    )
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        relatorio = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        recargas = carregar_acervo(conexao, dados / "snapshot")
+        trechos = conexao.execute(
+            "SELECT count(*) FROM trecho WHERE indexacao_id = %s", (relatorio.indexacao_id,)
+        ).fetchone()
+
+    cdc = next(r for r in recargas if r.apelido == "CDC")
+    assert cdc.alterados == 1
+    assert cdc.indexacoes_desatualizadas
+    assert trechos == (relatorio.trechos,)

@@ -14,6 +14,7 @@ from psycopg import sql
 
 from artigocerto.config import Configuracao
 from artigocerto.web.app import criar_app
+from tests.apoio import VetorizadorFalso
 
 if sys.platform == "win32":
     # psycopg assíncrono não funciona com o ProactorEventLoop padrão do Windows.
@@ -51,6 +52,6 @@ def url_banco() -> str:
 
 @pytest.fixture
 def cliente(url_banco: str) -> Iterator[TestClient]:
-    app = criar_app(Configuracao(database_url=url_banco))
+    app = criar_app(Configuracao(database_url=url_banco), carregar_vetorizador=VetorizadorFalso)
     with TestClient(app) as cliente:
         yield cliente

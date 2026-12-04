@@ -31,6 +31,7 @@ def test_snapshot_traz_os_metadados_da_norma(dados: Path) -> None:
 
     assert norma == {
         "urn": "urn:lex:br:federal:lei:1990-09-11;8078",
+        "slug": "cdc",
         "tipo": "lei",
         "nome_oficial": "Lei nº 8.078, de 11 de setembro de 1990",
         "apelido": "CDC",

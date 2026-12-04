@@ -17,12 +17,16 @@ Abra http://127.0.0.1:8080. A API fica na mesma origem, sob `/api` (ex.: `/api/s
 
 O PostgreSQL usa a porta 5433 no host, para não colidir com outro PostgreSQL local. O Ollama roda nativo no Windows (fora do Compose) e a API o encontra em `host.docker.internal:11434`.
 
-Para carregar o Acervo no banco a partir do snapshot versionado (sem rede):
+Depois de subir a stack, prepare o modelo de embedding e o Acervo:
 
 ```sh
 cd api
-uv run python -m artigocerto carregar
+uv run python -m artigocerto baixar-modelo   # EmbeddingGemma ONNX int8 (~310 MB), hashes conferidos
+uv run python -m artigocerto carregar        # Acervo a partir do snapshot versionado, sem rede
+uv run python -m artigocerto indexar         # Trechos + embeddings → nova Indexação ativa
 ```
+
+`/api/pronto` responde 200 quando o modelo de embedding terminou de carregar na API.
 
 ## Acervo
 
@@ -35,7 +39,9 @@ uv run python -m artigocerto ingerir --sem-rede   # reprocessa as respostas brut
 uv run python -m artigocerto carregar             # snapshot → banco
 ```
 
-As respostas brutas ficam em `dados/brutos/`, fora do git.
+As respostas brutas ficam em `dados/brutos/`, fora do git, assim como o modelo em `dados/modelos/`.
+
+Conceitos do núcleo do RAG, com exemplos do próprio Acervo: [`docs/conceitos/`](docs/conceitos/).
 
 ## Desenvolvimento
 

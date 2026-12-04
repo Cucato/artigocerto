@@ -1,11 +1,14 @@
 """Apoio compartilhado pelos testes: Acervo de fixtures com recortes reais do normas.leg.br."""
 
+import hashlib
 import shutil
 from pathlib import Path
 
+import numpy as np
 from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
+from artigocerto.busca.embedding import IdentidadeDoModelo, Vetores
 
 FIXTURES = Path(__file__).parent / "fixtures" / "brutos"
 
@@ -34,3 +37,33 @@ def ingerir_sem_rede(dados: Path) -> str:
     resultado = CliRunner().invoke(app, ["ingerir", "--sem-rede", "--dados", str(dados)])
     assert resultado.exit_code == 0, resultado.output
     return resultado.output
+
+
+class VetorizadorFalso:
+    """Vetores determinísticos de 4 dimensões, sem modelo: para testar a fiação."""
+
+    identidade = IdentidadeDoModelo(
+        modelo="falso",
+        runtime="nenhum",
+        arquivo="nenhum",
+        hash="0" * 64,
+        prompt_pergunta="pergunta: ",
+        prompt_trecho="trecho: ",
+        dimensao=4,
+    )
+
+    def contar_tokens(self, texto: str) -> int:
+        return len(texto.split())
+
+    def vetorizar_perguntas(self, perguntas: list[str]) -> Vetores:
+        return self._vetores(["pergunta: " + p for p in perguntas])
+
+    def vetorizar_trechos(self, trechos: list[str]) -> Vetores:
+        return self._vetores(["trecho: " + t for t in trechos])
+
+    @staticmethod
+    def _vetores(textos: list[str]) -> Vetores:
+        brutos = np.array(
+            [list(hashlib.sha256(t.encode()).digest()[:4]) for t in textos], dtype=np.float32
+        ).reshape(len(textos), 4)
+        return (brutos + 1) / np.linalg.norm(brutos + 1, axis=1, keepdims=True)

@@ -38,6 +38,8 @@ class Dispositivo:
 @dataclass(frozen=True)
 class Norma:
     urn: str
+    slug: str
+    """Identificador curto e estável (do manifesto), prefixo dos ids citáveis: "cdc:art49_cpt"."""
     tipo: str
     nome_oficial: str
     apelido: str

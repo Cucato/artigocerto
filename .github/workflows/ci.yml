@@ -27,6 +27,8 @@ jobs:
           --health-retries 30
     env:
       TEST_DATABASE_URL: postgresql://artigocerto:artigocerto@127.0.0.1:5432/artigocerto_teste
+      # O teste de consistência do embedding falha (em vez de pular) se o modelo faltar.
+      EXIGIR_MODELO: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -36,6 +38,12 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
+      - name: Cache do modelo de embedding
+        uses: actions/cache@v4
+        with:
+          path: dados/modelos
+          key: embeddinggemma-${{ hashFiles('api/src/artigocerto/busca/embedding.py') }}
+      - run: uv run python -m artigocerto baixar-modelo
       - run: uv run pytest
 
   web:
