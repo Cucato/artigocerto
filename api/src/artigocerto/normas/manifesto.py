@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import yaml
 
@@ -14,6 +15,9 @@ class EntradaManifesto:
     fase: int
     planalto_url: str
     observacao: str = ""
+    texto: Literal["vigente", "original"] = "vigente"
+    """"original" só para Norma nunca alterada e sem compilação na fonte (ex.: Decreto 7.962):
+    o texto original é o vigente. A observação deve dizer onde isso foi conferido."""
 
 
 def ler_manifesto(caminho: Path) -> list[EntradaManifesto]:

@@ -2,12 +2,16 @@
 
 import json
 import time
+from datetime import date
+from pathlib import Path
 
 import httpx2
 import pytest
 
 from artigocerto.normas.cliente import ClienteNormasLegBr, UrnInexistente
-from artigocerto.normas.metadados import url_texto_vigente
+from artigocerto.normas.ingestao import baixar_respostas_brutas
+from artigocerto.normas.manifesto import EntradaManifesto
+from artigocerto.normas.metadados import ler_metadados, url_do_texto
 from tests.apoio import FIXTURES
 
 URN_CDC = "urn:lex:br:federal:lei:1990-09-11;8078"
@@ -57,7 +61,42 @@ def test_pausa_entre_requisicoes() -> None:
 def test_texto_vigente_usa_a_versao_current_em_portugues_no_caminho_publico() -> None:
     dados = json.loads((FIXTURES / "cdc" / "norma.json").read_bytes())
 
-    url = url_texto_vigente(dados)
+    url = url_do_texto(dados)
 
     assert url.startswith("https://normas.leg.br/api/public/binario/")
     assert url.endswith("/texto")
+
+
+def test_norma_marcada_como_texto_original_baixa_a_versao_original(tmp_path: Path) -> None:
+    corpo = (FIXTURES / "comercio-eletronico" / "norma.json").read_bytes()
+    original = next(
+        v["contentUrl"] for v in json.loads(corpo)["encoding"] if v["version"] == "Original"
+    )
+    pedidos: list[str] = []
+
+    def responder(pedido: httpx2.Request) -> httpx2.Response:
+        pedidos.append(str(pedido.url))
+        if pedido.url.path == "/api/public/normas":
+            return httpx2.Response(200, content=corpo)
+        return httpx2.Response(200, content=b"<html></html>")
+
+    entrada = EntradaManifesto(
+        slug="comercio-eletronico",
+        urn="urn:lex:br:federal:decreto:2013-03-15;7962",
+        apelido="Decreto do Comércio Eletrônico",
+        fase=1,
+        planalto_url="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm",
+        texto="original",
+    )
+
+    baixar_respostas_brutas(entrada, tmp_path, cliente_com(responder), date(2026, 12, 3))
+
+    assert pedidos[1] == original.replace("/api/binario/", "/api/public/binario/")
+    assert (tmp_path / "comercio-eletronico" / "texto-vigente.html").exists()
+
+
+def test_tipo_de_norma_vem_da_urn_quando_legislation_type_e_texto() -> None:
+    dados = json.loads((FIXTURES / "comercio-eletronico" / "norma.json").read_bytes())
+
+    assert dados["legislationType"] == "Decreto Numerado"
+    assert ler_metadados(dados).tipo == "decreto"

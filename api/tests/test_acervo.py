@@ -27,24 +27,22 @@ def test_acervo_lista_as_normas_carregadas(
     retorno = cliente.get("/normas")
 
     assert retorno.status_code == 200
-    assert retorno.json() == [
-        {
-            "urn": "urn:lex:br:federal:lei:1990-09-11;8078",
-            "tipo": "lei",
-            "nome_oficial": "Lei nº 8.078, de 11 de setembro de 1990",
-            "apelido": "CDC",
-            "consultada_em": "2026-12-03",
-            "link": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:1990-09-11;8078",
-        },
-        {
-            "urn": "urn:lex:br:federal:decreto.lei:1943-05-01;5452",
-            "tipo": "decreto-lei",
-            "nome_oficial": "Decreto-Lei nº 5.452, de 01 de maio de 1943",
-            "apelido": "CLT",
-            "consultada_em": "2026-12-03",
-            "link": "https://normas.leg.br/?urn=urn:lex:br:federal:decreto.lei:1943-05-01;5452",
-        },
+    acervo = retorno.json()
+    assert [n["apelido"] for n in acervo] == [
+        "CDC",
+        "CLT",
+        "Decreto do Comércio Eletrônico",
+        "Lei do Inquilinato",
     ]
+    assert acervo[0] == {
+        "urn": "urn:lex:br:federal:lei:1990-09-11;8078",
+        "tipo": "lei",
+        "nome_oficial": "Lei nº 8.078, de 11 de setembro de 1990",
+        "apelido": "CDC",
+        "consultada_em": "2026-12-03",
+        "link": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:1990-09-11;8078",
+    }
+    assert [n["tipo"] for n in acervo] == ["lei", "decreto-lei", "decreto", "lei"]
 
 
 def test_carregar_de_novo_substitui_os_dispositivos(url_banco: str, tmp_path: Path) -> None:
@@ -62,4 +60,4 @@ def test_carregar_de_novo_substitui_os_dispositivos(url_banco: str, tmp_path: Pa
         depois = conexao.execute("SELECT count(*) FROM dispositivo").fetchone()
         normas = conexao.execute("SELECT count(*) FROM norma").fetchone()
     assert depois == antes
-    assert normas == (2,)
+    assert normas == (4,)

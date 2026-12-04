@@ -24,6 +24,17 @@ normas:
     apelido: CLT
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm
+  - slug: comercio-eletronico
+    urn: urn:lex:br:federal:decreto:2013-03-15;7962
+    apelido: Decreto do Comércio Eletrônico
+    fase: 1
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm
+    texto: original
+  - slug: inquilinato
+    urn: urn:lex:br:federal:lei:1991-10-18;8245
+    apelido: Lei do Inquilinato
+    fase: 1
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8245.htm
 """
 
 

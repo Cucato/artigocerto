@@ -8,7 +8,7 @@ from pathlib import Path
 
 from artigocerto.normas.cliente import ClienteNormasLegBr
 from artigocerto.normas.manifesto import EntradaManifesto
-from artigocerto.normas.metadados import ler_metadados, url_texto_vigente
+from artigocerto.normas.metadados import ler_metadados, url_do_texto
 from artigocerto.normas.modelos import Norma
 from artigocerto.normas.parser_html import ler_html
 from artigocerto.normas.snapshot import escrever_snapshot
@@ -35,7 +35,8 @@ def baixar_respostas_brutas(
     destino = diretorio_brutos / entrada.slug
     destino.mkdir(parents=True, exist_ok=True)
     bruto_norma = cliente.baixar_norma(entrada.urn)
-    bruto_texto = cliente.baixar(url_texto_vigente(json.loads(bruto_norma)))
+    versao = "Original" if entrada.texto == "original" else "Current"
+    bruto_texto = cliente.baixar(url_do_texto(json.loads(bruto_norma), versao))
     (destino / ARQUIVO_NORMA).write_bytes(bruto_norma)
     (destino / ARQUIVO_TEXTO).write_bytes(bruto_texto)
     (destino / ARQUIVO_CONSULTA).write_text(

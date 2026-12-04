@@ -31,10 +31,12 @@ class Metadados:
 
 
 def ler_metadados(dados: dict[str, Any]) -> Metadados:
-    id_tipo = str(dados["legislationType"]["@id"])
-    tipo_lexml = id_tipo.split("tipo.norma:")[-1]
+    urn = str(dados["legislationIdentifier"])
+    # O tipo vem da URN (urn:lex:br:federal:<tipo>:<data>;<número>): o campo legislationType
+    # às vezes é um objeto com @id, às vezes um rótulo como "Decreto Numerado".
+    tipo_lexml = urn.split(":")[4]
     return Metadados(
-        urn=str(dados["legislationIdentifier"]),
+        urn=urn,
         tipo=_TIPOS.get(tipo_lexml, tipo_lexml),
         nome_oficial=str(dados["headline"]),
         ementa=str(dados.get("abstract", "")),
@@ -44,13 +46,14 @@ def ler_metadados(dados: dict[str, Any]) -> Metadados:
     )
 
 
-def url_texto_vigente(dados: dict[str, Any]) -> str:
-    """URL do HTML compilado vigente em português.
+def url_do_texto(dados: dict[str, Any], versao_desejada: str = "Current") -> str:
+    """URL do HTML em português da versão pedida ("Current" = compilado vigente; "Original").
 
     O `contentUrl` do JSON aponta para `/api/binario/`, que responde 404; o portal troca o
     prefixo por `/api/public/binario/`.
     """
     for versao in dados.get("encoding", []):
-        if versao.get("version") == "Current" and versao.get("inLanguage") == "pt":
+        # Algumas Normas não informam o idioma; a CF tem traduções "en" e "fr", que ficam de fora.
+        if versao.get("version") == versao_desejada and versao.get("inLanguage") in ("pt", None):
             return str(versao["contentUrl"]).replace("/api/binario/", "/api/public/binario/")
     raise NormaSemTextoVigente(dados.get("legislationIdentifier", "?"))
