@@ -115,3 +115,23 @@ test('o Acervo avisa quando a lista não carrega', async () => {
 
   expect(await screen.findByText(/Não foi possível carregar a lista agora/)).toBeInTheDocument()
 })
+
+test.each([
+  ['limite_ip', 'Você fez muitas perguntas em pouco tempo. Tente de novo em um minuto.'],
+  ['teto_global', 'O ArtigoCerto atingiu o limite de perguntas de hoje. Volte amanhã.'],
+])('limite estourado (%s) mostra a mensagem da API, sem link do Acervo', async (motivo, mensagem) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => respostaJson({ motivo, mensagem }, 429)),
+  )
+  const usuario = userEvent.setup()
+  renderizar()
+
+  await usuario.type(screen.getByLabelText('Sua pergunta'), 'posso devolver?')
+  await usuario.click(screen.getByRole('button', { name: 'Perguntar' }))
+
+  expect(await screen.findByText(mensagem)).toBeInTheDocument()
+  expect(
+    screen.queryByRole('link', { name: 'Ver as normas que o ArtigoCerto conhece' }),
+  ).not.toBeInTheDocument()
+})

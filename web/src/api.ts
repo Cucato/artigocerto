@@ -20,12 +20,25 @@ async function lerJson<T>(retorno: Response): Promise<T> {
   return (await retorno.json()) as T
 }
 
-export async function perguntar(pergunta: string): Promise<Recusa> {
+/** Limite estourado (429) ou verificação anti-robô recusada (403): não é uma Recusa. */
+export type Bloqueio = {
+  tipo: 'bloqueio'
+  motivo: 'limite_ip' | 'teto_global' | 'verificacao'
+  mensagem: string
+}
+
+export type ResultadoPergunta = Recusa | Bloqueio
+
+export async function perguntar(pergunta: string): Promise<ResultadoPergunta> {
   const retorno = await fetch('/api/perguntas', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pergunta }),
   })
+  if (retorno.status === 429 || retorno.status === 403) {
+    const corpo = (await retorno.json()) as Omit<Bloqueio, 'tipo'>
+    return { tipo: 'bloqueio', ...corpo }
+  }
   return lerJson<Recusa>(retorno)
 }
 

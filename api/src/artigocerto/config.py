@@ -21,3 +21,12 @@ class Configuracao(BaseSettings):
     # Chunking v1 (issue #5): limites em tokens do tokenizer do modelo de embedding.
     limite_artigo_tokens: int = 800
     tamanho_janela_tokens: int = 400
+    # Limites contra abuso (Q22). Sem SEGREDO_LIMITES, um aleatório por processo.
+    segredo_limites: str = ""
+    limite_por_minuto: int = 5
+    limite_por_dia: int = 50
+    teto_diario_global: int = 1000
+    # Cabeçalho que o proxy sobrescreve com o IP do cliente (nginx: X-Real-IP).
+    cabecalho_ip_cliente: str = "x-real-ip"
+    turnstile_ativo: bool = False
+    turnstile_segredo: str = ""
