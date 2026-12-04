@@ -17,8 +17,8 @@ from artigocerto.normas.ingestao import (
     baixar_respostas_brutas,
     ingerir_norma,
 )
-from artigocerto.normas.manifesto import ler_manifesto
-from artigocerto.normas.metadados import NormaSemTextoVigente
+from artigocerto.normas.manifesto import ManifestoInvalido, ler_manifesto
+from artigocerto.normas.metadados import MetadadosInvalidos
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -40,11 +40,12 @@ def ingerir(
     """Baixa as Normas do manifesto, guarda as respostas brutas e gera o snapshot."""
     configuracao = Configuracao()
     diretorio = dados or configuracao.diretorio_dados
-    entradas = [
-        e
-        for e in ler_manifesto(diretorio / "normas.yaml")
-        if apelido is None or e.apelido == apelido
-    ]
+    try:
+        manifesto = ler_manifesto(diretorio / "normas.yaml")
+    except ManifestoInvalido as erro:
+        typer.echo(f"erro no manifesto: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    entradas = [e for e in manifesto if apelido is None or e.apelido == apelido]
     if not entradas:
         raise typer.BadParameter(f"nenhuma Norma com apelido {apelido!r} no manifesto")
     cliente = None if sem_rede else ClienteNormasLegBr(configuracao.pausa_normas_leg_br)
@@ -59,7 +60,7 @@ def ingerir(
     except (
         UrnInexistente,
         RespostaBrutaAusente,
-        NormaSemTextoVigente,
+        MetadadosInvalidos,
         NotImplementedError,
     ) as erro:
         typer.echo(f"erro: {erro}", err=True)

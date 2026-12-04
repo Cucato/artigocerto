@@ -2,22 +2,32 @@
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
+# Tipo na URN LexML → Tipo de norma no ArtigoCerto.
 _TIPOS = {
     "constituicao": "constituicao",
+    "emenda.constitucional": "emenda-constitucional",
     "lei": "lei",
     "lei.complementar": "lei-complementar",
     "decreto.lei": "decreto-lei",
     "decreto": "decreto",
+    "medida.provisoria": "medida-provisoria",
 }
 
+TextoDaFonte = Literal["vigente", "original"]
+"""Qual versão do texto a ingestão usa: a compilação vigente ou, por exceção, o original."""
+_VERSAO_NA_FONTE: dict[TextoDaFonte, str] = {"vigente": "Current", "original": "Original"}
 
-class NormaSemTextoVigente(Exception):
-    """A Norma não tem uma versão compilada vigente em português."""
 
-    def __init__(self, urn: str) -> None:
-        super().__init__(f"{urn} não tem texto compilado vigente em português no normas.leg.br")
+class MetadadosInvalidos(Exception):
+    """O JSON da fonte não traz o que a ingestão precisa, ou traz algo inesperado."""
+
+
+class VersaoDoTextoAusente(MetadadosInvalidos):
+    def __init__(self, urn: str, texto: TextoDaFonte) -> None:
+        descricao = "a compilação vigente" if texto == "vigente" else "o texto original"
+        super().__init__(f"{urn}: o normas.leg.br não traz {descricao} em português")
 
 
 @dataclass(frozen=True)
@@ -30,14 +40,22 @@ class Metadados:
     estruturada: bool
 
 
+def _tipo_da_urn(urn: str) -> str:
+    # urn:lex:br:federal:<tipo>:<data>;<número>. O campo legislationType não serve: às vezes é
+    # um objeto com @id, às vezes um rótulo como "Decreto Numerado".
+    partes = urn.split(":")
+    if len(partes) < 6 or partes[:3] != ["urn", "lex", "br"]:
+        raise MetadadosInvalidos(f"URN fora do padrão LexML: {urn}")
+    if partes[4] not in _TIPOS:
+        raise MetadadosInvalidos(f"{urn}: Tipo de norma desconhecido ({partes[4]})")
+    return _TIPOS[partes[4]]
+
+
 def ler_metadados(dados: dict[str, Any]) -> Metadados:
     urn = str(dados["legislationIdentifier"])
-    # O tipo vem da URN (urn:lex:br:federal:<tipo>:<data>;<número>): o campo legislationType
-    # às vezes é um objeto com @id, às vezes um rótulo como "Decreto Numerado".
-    tipo_lexml = urn.split(":")[4]
     return Metadados(
         urn=urn,
-        tipo=_TIPOS.get(tipo_lexml, tipo_lexml),
+        tipo=_tipo_da_urn(urn),
         nome_oficial=str(dados["headline"]),
         ementa=str(dados.get("abstract", "")),
         data_assinatura=date.fromisoformat(str(dados["legislationDate"])),
@@ -46,14 +64,26 @@ def ler_metadados(dados: dict[str, Any]) -> Metadados:
     )
 
 
-def url_do_texto(dados: dict[str, Any], versao_desejada: str = "Current") -> str:
-    """URL do HTML em português da versão pedida ("Current" = compilado vigente; "Original").
+def tem_compilacao(dados: dict[str, Any]) -> bool:
+    return any(v.get("version") == "Current" for v in dados.get("encoding", []))
+
+
+def url_do_texto(dados: dict[str, Any], texto: TextoDaFonte = "vigente") -> str:
+    """URL do HTML em português da versão pedida.
+
+    Prefere a versão marcada como "pt"; aceita a sem idioma (algumas Normas não informam) e
+    descarta traduções (a CF tem "en" e "fr"). Mais de uma candidata do mesmo nível é erro.
 
     O `contentUrl` do JSON aponta para `/api/binario/`, que responde 404; o portal troca o
     prefixo por `/api/public/binario/`.
     """
-    for versao in dados.get("encoding", []):
-        # Algumas Normas não informam o idioma; a CF tem traduções "en" e "fr", que ficam de fora.
-        if versao.get("version") == versao_desejada and versao.get("inLanguage") in ("pt", None):
-            return str(versao["contentUrl"]).replace("/api/binario/", "/api/public/binario/")
-    raise NormaSemTextoVigente(dados.get("legislationIdentifier", "?"))
+    urn = str(dados.get("legislationIdentifier", "?"))
+    versoes = [v for v in dados.get("encoding", []) if v.get("version") == _VERSAO_NA_FONTE[texto]]
+    for idioma in ("pt", None):
+        candidatas = [v for v in versoes if v.get("inLanguage") == idioma]
+        if len(candidatas) > 1:
+            raise MetadadosInvalidos(f"{urn}: mais de uma versão {texto!r} com idioma {idioma}")
+        if candidatas:
+            url = str(candidatas[0]["contentUrl"])
+            return url.replace("/api/binario/", "/api/public/binario/")
+    raise VersaoDoTextoAusente(urn, texto)

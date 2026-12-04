@@ -30,6 +30,7 @@ normas:
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm
     texto: original
+    observacao: Nunca alterado (conferido no Planalto).
   - slug: inquilinato
     urn: urn:lex:br:federal:lei:1991-10-18;8245
     apelido: Lei do Inquilinato

@@ -6,3 +6,4 @@ O texto das Normas vem da API do normas.leg.br (oficial, CC BY 4.0, com estrutur
 
 - A Citação informa "texto conforme normas.leg.br, consultado em …" e mostra a Correção como Nota de alteração.
 - Correções de fonte são dados curados à mão; a lista precisa ser revista quando o verificador apontar divergências ou quando uma medida provisória for convertida ou caducar.
+- A versão usada é a compilação vigente (`version == "Current"`) em português. Duas exceções, vistas na ingestão real: algumas Normas não informam o idioma (aceita-se o ausente, com "pt" tendo prioridade e traduções descartadas), e Normas nunca alteradas podem não ter compilação, caso do Decreto 7.962/2013. Para elas o manifesto marca `texto: original`, com a conferência registrada na observação; a ingestão falha se a fonte passar a ter compilação, para nunca citar redação revogada.
