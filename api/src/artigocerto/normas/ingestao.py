@@ -15,6 +15,7 @@ from artigocerto.normas.metadados import (
     url_do_texto,
 )
 from artigocerto.normas.modelos import Norma
+from artigocerto.normas.parser_estruturado import ler_estruturado
 from artigocerto.normas.parser_html import ler_html
 from artigocerto.normas.snapshot import escrever_snapshot
 
@@ -72,11 +73,15 @@ def ingerir_norma(
     dados = json.loads(bruto_norma)
     _conferir_entrada(entrada, dados)
     metadados = ler_metadados(dados)
-    if metadados.estruturada:
-        raise NotImplementedError(f"{entrada.slug}: Normas estruturadas chegam na issue #11")
     consulta = json.loads((origem / ARQUIVO_CONSULTA).read_text(encoding="utf-8"))
     bruto_texto = (origem / ARQUIVO_TEXTO).read_bytes()
-    resultado = ler_html(bruto_texto.decode("utf-8-sig"))
+    # Estruturada: a árvore de Dispositivos do JSON, com Situação e versões explícitas. O HTML
+    # fica guardado mesmo assim (entra no hash e servirá ao verificador de Divergência).
+    resultado = (
+        ler_estruturado(dados)
+        if metadados.estruturada
+        else ler_html(bruto_texto.decode("utf-8-sig"))
+    )
     # O hash cobre as duas respostas: o texto pode mudar sem que o JSON mude.
     hash_bruto = hashlib.sha256(bruto_norma + bruto_texto).hexdigest()
     norma = Norma(

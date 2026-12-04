@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 from bs4.element import NavigableString, Tag
 
 from artigocerto.normas.modelos import Dispositivo, Situacao, TipoDispositivo
+from artigocerto.normas.situacao import consolidar_situacao_dos_artigos
 
 # Ordinal do número: "1º", "1°" ou "1o" (o "o" só quando não começa uma palavra).
 _ORDINAL = r"(?:[º°]|o(?![a-zà-ú]))"
@@ -241,7 +242,7 @@ class _Leitor:
                 break
             self._processar(bloco)
         _realocar_notas(self.dispositivos)
-        _situacao_dos_artigos(self.dispositivos)
+        consolidar_situacao_dos_artigos(self.dispositivos)
         return ResultadoParse(self.dispositivos, self.avisos)
 
     def _avisar_artigos_depois_do_fecho(self, restantes: list[Tag]) -> None:
@@ -462,18 +463,3 @@ def _realocar_notas(dispositivos: list[Dispositivo]) -> None:
             else:
                 mantidas.append(nota)
         dispositivo.notas_alteracao = mantidas
-
-
-def _situacao_dos_artigos(dispositivos: list[Dispositivo]) -> None:
-    """Um artigo é vigente se algum Dispositivo dele for; senão herda a situação do caput."""
-    por_artigo: dict[str, list[Dispositivo]] = {}
-    for dispositivo in dispositivos:
-        if dispositivo.tipo is not TipoDispositivo.ARTIGO and dispositivo.artigo:
-            por_artigo.setdefault(dispositivo.artigo, []).append(dispositivo)
-    for dispositivo in dispositivos:
-        if dispositivo.tipo is TipoDispositivo.ARTIGO:
-            filhos = por_artigo.get(dispositivo.id_local, [])
-            if any(f.situacao is Situacao.VIGENTE for f in filhos):
-                dispositivo.situacao = Situacao.VIGENTE
-            elif filhos:
-                dispositivo.situacao = filhos[0].situacao

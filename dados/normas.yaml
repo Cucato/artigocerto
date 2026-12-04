@@ -31,3 +31,12 @@ normas:
       Compilação conferida com o Planalto em 03/12/2026: inclui a Lei 12.744/2012, a última
       alteração. Erro de digitação conhecido na fonte: art. 5º, parágrafo único, "missão" onde o
       Planalto diz "imissão".
+
+  - slug: lgpd
+    urn: urn:lex:br:federal:lei:2018-08-14;13709
+    apelido: LGPD
+    fase: 1
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
+    observacao: >-
+      Norma estruturada: lida pela árvore de Dispositivos do JSON, com versões e Situação
+      explícitas.

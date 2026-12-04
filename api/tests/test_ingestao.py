@@ -204,3 +204,61 @@ def test_inquilinato_notas_da_lei_12744(dados: Path) -> None:
     assert d["art54-1"]["notas_alteracao"] == ["Artigo acrescido pela Lei nº 12.744, de 19/12/2012"]
     assert d["art54-1_par3"]["situacao"] == "vetado"
     assert d["art54-1_par3"]["texto_vigente"] == ""
+
+
+def test_lgpd_estruturada_le_a_arvore_com_ids_lexml(dados: Path) -> None:
+    norma, d = ler(dados, "lgpd")
+
+    assert norma["estruturada"] is True
+    assert d["art1"]["rotulo"] == "Art. 1º"
+    assert d["art1_cpt"]["texto_vigente"].startswith("Esta Lei dispõe sobre o tratamento")
+    assert d["art1_par1u"]["id_original"] == "art1_par1u,lei-13853-2019-07-08"
+    assert d["art1_par1u"]["notas_alteracao"] == ["Incluído pela Lei nº 13.853 de 08/07/2019"]
+    assert d["art4_cpt_inc2_ali2"]["pai"] == "art4_cpt_inc2"
+    assert d["art4_cpt_inc2_ali2"]["contexto"].startswith("CAPÍTULO I - DISPOSIÇÕES PRELIMINARES")
+
+
+def test_lgpd_marcacao_lexml_sai_do_texto(dados: Path) -> None:
+    _, d = ler(dados, "lgpd")
+
+    assert not any("<" in x["texto_vigente"] for x in d.values())
+
+
+def test_lgpd_duplicado_de_mp_suprimida_fica_com_a_versao_vigente(dados: Path) -> None:
+    _, d = ler(dados, "lgpd")
+
+    assert d["art55-1"]["rotulo"] == "Art. 55-A."
+    assert d["art55-1"]["situacao"] == "vigente"
+    assert d["art55-1"]["id_original"] == "art55-1,lei-13853-2019-07-08"
+    assert d["art55-1_cpt"]["texto_vigente"].startswith("Fica criada a Agência Nacional")
+    assert d["art11_par4_inc1"]["situacao"] == "vigente"
+
+
+def test_lgpd_versoes_viram_situacao_e_notas(dados: Path) -> None:
+    _, d = ler(dados, "lgpd")
+
+    assert d["art20_par3"]["situacao"] == "vetado"
+    assert d["art20_par3"]["texto_vigente"] == ""
+    assert d["art52_cpt_inc10"]["situacao"] == "vigente"
+    assert d["art52_cpt_inc10"]["notas_alteracao"][0].startswith("Veto rejeitado:")
+    assert d["art4_cpt_inc2_ali2"]["notas_alteracao"][0] == (
+        "Redação restabelecida pela Lei nº 13.853, de 2019"
+    )
+    assert d["art4_par4"]["notas_alteracao"][0] == "Reincluído pela Lei nº 13.853 de 08/07/2019"
+
+
+def test_lgpd_ementa_e_texto_de_outra_lei_ficam_de_fora(dados: Path) -> None:
+    _, d = ler(dados, "lgpd")
+
+    assert "ementa" not in d
+    assert not any("_alt" in id_local or "!" in id_local for id_local in d)
+    assert d["art60_cpt"]["texto_vigente"].startswith("A Lei nº 12.965, de 23 de abril de 2014")
+
+
+def test_lgpd_inciso_restaurado_por_veto_rejeitado_tem_id_canonico(dados: Path) -> None:
+    _, d = ler(dados, "lgpd")
+
+    inciso = d["art52_par6_inc1"]
+    assert inciso["pai"] == "art52_par6"
+    assert inciso["artigo"] == "art52"
+    assert inciso["id_original"].endswith("art2_cpt_alt1_art52_par6_inc1")

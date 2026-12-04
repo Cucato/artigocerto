@@ -234,4 +234,4 @@ def test_indexacao_inclui_todas_as_normas_do_acervo(banco_com_acervo: str) -> No
             (relatorio.indexacao_id,),
         ).fetchall()
 
-    assert normas == [("cdc",), ("clt",), ("comercio-eletronico",), ("inquilinato",)]
+    assert normas == [("cdc",), ("clt",), ("comercio-eletronico",), ("inquilinato",), ("lgpd",)]
