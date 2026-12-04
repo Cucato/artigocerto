@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import date, datetime
@@ -15,10 +17,20 @@ from artigocerto.config import Configuracao
 from artigocerto.normas.consultas import listar_acervo
 from artigocerto.resposta.recusa import Recusa
 from artigocerto.web.carregamento import CarregamentoDoModelo
-from artigocerto.web.limites import Limitador, relogio_padrao
+from artigocerto.web.limites import (
+    BLOQUEIO_VERIFICACAO,
+    Bloqueio,
+    Limitador,
+    Limites,
+    Motivo,
+    relogio_padrao,
+)
 from artigocerto.web.turnstile import VerificadorTurnstile
 
 TAMANHO_MAXIMO_PERGUNTA = 500
+# Janelas vencidas somem em até 10 minutos (a Política de privacidade promete "em seguida").
+INTERVALO_LIMPEZA_SEGUNDOS = 600
+registro = logging.getLogger(__name__)
 
 
 class PedidoPergunta(BaseModel):
@@ -27,6 +39,11 @@ class PedidoPergunta(BaseModel):
         StringConstraints(strip_whitespace=True, min_length=1, max_length=TAMANHO_MAXIMO_PERGUNTA),
     ]
     token_turnstile: str | None = None
+
+
+class BloqueioSaida(BaseModel):
+    motivo: Motivo
+    mensagem: str
 
 
 class NormaDoAcervoSaida(BaseModel):
@@ -51,9 +68,11 @@ def criar_app(
     )
     limitador = Limitador(
         configuracao.segredo_limites,
-        configuracao.limite_por_minuto,
-        configuracao.limite_por_dia,
-        configuracao.teto_diario_global,
+        Limites(
+            configuracao.limite_por_minuto,
+            configuracao.limite_por_dia,
+            configuracao.teto_diario_global,
+        ),
         relogio,
     )
     turnstile = (
@@ -68,6 +87,15 @@ def criar_app(
         ip = request.headers.get(configuracao.cabecalho_ip_cliente)
         return ip or (request.client.host if request.client else "desconhecido")
 
+    async def limpar_contadores_periodicamente(pool: AsyncConnectionPool) -> None:
+        while True:
+            try:
+                async with pool.connection() as conexao:
+                    await limitador.limpar_vencidos(conexao)
+            except Exception:
+                registro.exception("falha ao limpar contadores vencidos")
+            await asyncio.sleep(INTERVALO_LIMPEZA_SEGUNDOS)
+
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
         carregamento.iniciar()
@@ -76,10 +104,27 @@ def criar_app(
             configuracao.database_url, open=False, configure=register_vector_async
         ) as pool:
             app.state.pool = pool
-            yield
+            limpeza = asyncio.create_task(limpar_contadores_periodicamente(pool))
+            try:
+                yield
+            finally:
+                limpeza.cancel()
+                if turnstile is not None:
+                    await turnstile.fechar()
 
     app = FastAPI(title="ArtigoCerto", lifespan=ciclo_de_vida)
     app.state.carregamento = carregamento
+    app.state.limitador = limitador
+
+    def resposta_de_bloqueio(bloqueio: Bloqueio) -> JSONResponse:
+        cabecalhos = {}
+        if bloqueio.tentar_de_novo_em_segundos is not None:
+            cabecalhos["Retry-After"] = str(bloqueio.tentar_de_novo_em_segundos)
+        return JSONResponse(
+            {"motivo": bloqueio.motivo.value, "mensagem": bloqueio.mensagem},
+            status_code=403 if bloqueio.motivo is Motivo.VERIFICACAO else 429,
+            headers=cabecalhos,
+        )
 
     @app.get("/saude")
     async def saude() -> dict[str, str]:
@@ -94,26 +139,23 @@ def criar_app(
             return JSONResponse({"status": "erro"}, status_code=503)
         return JSONResponse({"status": "carregando"}, status_code=503)
 
-    @app.post("/perguntas", response_model=Recusa)
+    @app.post(
+        "/perguntas",
+        response_model=Recusa,
+        responses={
+            403: {"model": BloqueioSaida, "description": "Verificação anti-robô recusada"},
+            429: {"model": BloqueioSaida, "description": "Limite por IP ou teto global"},
+        },
+    )
     async def perguntar(pedido: PedidoPergunta, request: Request) -> Recusa | JSONResponse:
-        if turnstile is not None and not await turnstile.verificar(pedido.token_turnstile):
-            return JSONResponse(
-                {
-                    "motivo": "verificacao",
-                    "mensagem": "Não conseguimos confirmar que você não é um robô. "
-                    "Recarregue a página e tente de novo.",
-                },
-                status_code=403,
-            )
+        # O limite vem antes do Turnstile: é local e barato, e poupa chamadas à Cloudflare.
         pool: AsyncConnectionPool = request.app.state.pool
         async with pool.connection() as conexao:
             bloqueio = await limitador.registrar(conexao, ip_do_cliente(request))
         if bloqueio is not None:
-            return JSONResponse(
-                {"motivo": bloqueio.motivo.value, "mensagem": bloqueio.mensagem},
-                status_code=429,
-                headers={"Retry-After": str(bloqueio.tentar_de_novo_em_segundos)},
-            )
+            return resposta_de_bloqueio(bloqueio)
+        if turnstile is not None and not await turnstile.verificar(pedido.token_turnstile):
+            return resposta_de_bloqueio(BLOQUEIO_VERIFICACAO)
         return Recusa()
 
     @app.get("/normas")

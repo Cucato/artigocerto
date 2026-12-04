@@ -20,14 +20,18 @@ async function lerJson<T>(retorno: Response): Promise<T> {
   return (await retorno.json()) as T
 }
 
-/** Limite estourado (429) ou verificação anti-robô recusada (403): não é uma Recusa. */
+/** A Pergunta não pôde ser processada agora (limite, verificação anti-robô ou tamanho).
+ * Não é uma Recusa: a Recusa é a falta de base nas normas. */
 export type Bloqueio = {
   tipo: 'bloqueio'
-  motivo: 'limite_ip' | 'teto_global' | 'verificacao'
+  motivo: 'limite_ip' | 'teto_global' | 'verificacao' | 'tamanho'
   mensagem: string
 }
 
 export type ResultadoPergunta = Recusa | Bloqueio
+
+// O mesmo limite que a API aplica.
+export const TAMANHO_MAXIMO_PERGUNTA = 500
 
 export async function perguntar(pergunta: string): Promise<ResultadoPergunta> {
   const retorno = await fetch('/api/perguntas', {
@@ -38,6 +42,13 @@ export async function perguntar(pergunta: string): Promise<ResultadoPergunta> {
   if (retorno.status === 429 || retorno.status === 403) {
     const corpo = (await retorno.json()) as Omit<Bloqueio, 'tipo'>
     return { tipo: 'bloqueio', ...corpo }
+  }
+  if (retorno.status === 422) {
+    return {
+      tipo: 'bloqueio',
+      motivo: 'tamanho',
+      mensagem: `A pergunta pode ter no máximo ${TAMANHO_MAXIMO_PERGUNTA} caracteres.`,
+    }
   }
   return lerJson<Recusa>(retorno)
 }

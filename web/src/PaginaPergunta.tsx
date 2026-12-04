@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
-import { perguntar, type ResultadoPergunta } from './api.ts'
+import { perguntar, type ResultadoPergunta, TAMANHO_MAXIMO_PERGUNTA } from './api.ts'
 import estilos from './PaginaPergunta.module.css'
 
 type Estado =
@@ -35,6 +35,7 @@ export default function PaginaPergunta() {
           id="pergunta"
           className={estilos.campo}
           rows={4}
+          maxLength={TAMANHO_MAXIMO_PERGUNTA}
           value={pergunta}
           onChange={(evento) => setPergunta(evento.target.value)}
         />

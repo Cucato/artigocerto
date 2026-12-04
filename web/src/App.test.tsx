@@ -135,3 +135,18 @@ test.each([
     screen.queryByRole('link', { name: 'Ver as normas que o ArtigoCerto conhece' }),
   ).not.toBeInTheDocument()
 })
+
+test('pergunta longa demais (422) mostra o limite de tamanho, não um erro do servidor', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => respostaJson({ detail: [] }, 422)))
+  const usuario = userEvent.setup()
+  renderizar()
+
+  await usuario.type(screen.getByLabelText('Sua pergunta'), 'posso devolver?')
+  await usuario.click(screen.getByRole('button', { name: 'Perguntar' }))
+
+  expect(
+    await screen.findByText('A pergunta pode ter no máximo 500 caracteres.'),
+  ).toBeInTheDocument()
+  expect(screen.queryByText(/Algo deu errado do nosso lado/)).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Sua pergunta')).toHaveAttribute('maxLength', '500')
+})
