@@ -10,3 +10,6 @@ __pycache__/
 # Front
 node_modules/
 dist/
+
+# Respostas brutas do normas.leg.br (o snapshot em dados/snapshot/ é versionado)
+dados/brutos/

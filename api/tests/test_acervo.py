@@ -1,0 +1,65 @@
+"""Costura A: o Acervo carregado do snapshot aparece em `GET /normas`."""
+
+from pathlib import Path
+
+import psycopg
+from fastapi.testclient import TestClient
+from typer.testing import CliRunner
+
+from artigocerto.__main__ import app
+from artigocerto.normas.carga import carregar_acervo
+from tests.apoio import ingerir_sem_rede, preparar_dados
+
+
+def carregar_fixtures(url_banco: str, tmp_path: Path) -> Path:
+    dados = preparar_dados(tmp_path)
+    ingerir_sem_rede(dados)
+    with psycopg.connect(url_banco) as conexao:
+        carregar_acervo(conexao, dados / "snapshot")
+    return dados
+
+
+def test_acervo_lista_as_normas_carregadas(
+    cliente: TestClient, url_banco: str, tmp_path: Path
+) -> None:
+    carregar_fixtures(url_banco, tmp_path)
+
+    retorno = cliente.get("/normas")
+
+    assert retorno.status_code == 200
+    assert retorno.json() == [
+        {
+            "urn": "urn:lex:br:federal:lei:1990-09-11;8078",
+            "tipo": "lei",
+            "nome_oficial": "Lei nº 8.078, de 11 de setembro de 1990",
+            "apelido": "CDC",
+            "consultada_em": "2026-12-03",
+            "link": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:1990-09-11;8078",
+        },
+        {
+            "urn": "urn:lex:br:federal:decreto.lei:1943-05-01;5452",
+            "tipo": "decreto-lei",
+            "nome_oficial": "Decreto-Lei nº 5.452, de 01 de maio de 1943",
+            "apelido": "CLT",
+            "consultada_em": "2026-12-03",
+            "link": "https://normas.leg.br/?urn=urn:lex:br:federal:decreto.lei:1943-05-01;5452",
+        },
+    ]
+
+
+def test_carregar_de_novo_substitui_os_dispositivos(url_banco: str, tmp_path: Path) -> None:
+    dados = carregar_fixtures(url_banco, tmp_path)
+    with psycopg.connect(url_banco) as conexao:
+        antes = conexao.execute("SELECT count(*) FROM dispositivo").fetchone()
+
+    resultado = CliRunner().invoke(
+        app, ["carregar", "--dados", str(dados)], env={"DATABASE_URL": url_banco}
+    )
+
+    assert resultado.exit_code == 0, resultado.output
+    assert "CDC" in resultado.output
+    with psycopg.connect(url_banco) as conexao:
+        depois = conexao.execute("SELECT count(*) FROM dispositivo").fetchone()
+        normas = conexao.execute("SELECT count(*) FROM norma").fetchone()
+    assert depois == antes
+    assert normas == (2,)

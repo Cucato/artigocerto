@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
 
@@ -11,29 +12,54 @@ const RECUSA = {
   link_acervo: '/acervo',
 }
 
+const ACERVO = [
+  {
+    urn: 'urn:lex:br:federal:lei:1990-09-11;8078',
+    tipo: 'lei',
+    nome_oficial: 'Lei nº 8.078, de 11 de setembro de 1990',
+    apelido: 'CDC',
+    consultada_em: '2026-12-03',
+    link: 'https://normas.leg.br/?urn=urn:lex:br:federal:lei:1990-09-11;8078',
+  },
+]
+
+function respostaJson(corpo: unknown, status = 200): Response {
+  return new Response(JSON.stringify(corpo), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function apiFalsa() {
+  return vi.fn(async (url: string) => {
+    if (url === '/api/perguntas') return respostaJson(RECUSA)
+    if (url === '/api/normas') return respostaJson(ACERVO)
+    return respostaJson({}, 404)
+  })
+}
+
+function renderizar(caminho = '/') {
+  render(
+    <MemoryRouter initialEntries={[caminho]}>
+      <App />
+    </MemoryRouter>,
+  )
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
 test('envia a Pergunta e mostra a Recusa com link para o Acervo', async () => {
-  const fetchFalso = vi.fn().mockResolvedValue(
-    new Response(JSON.stringify(RECUSA), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-  )
+  const fetchFalso = apiFalsa()
   vi.stubGlobal('fetch', fetchFalso)
   const usuario = userEvent.setup()
-  render(<App />)
+  renderizar()
 
   await usuario.type(screen.getByLabelText('Sua pergunta'), 'comprei pela internet e me arrependi')
   await usuario.click(screen.getByRole('button', { name: 'Perguntar' }))
 
   expect(await screen.findByText(/Não encontrei base nas normas/)).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /normas que o ArtigoCerto conhece/i })).toHaveAttribute(
-    'href',
-    '/acervo',
-  )
   expect(fetchFalso).toHaveBeenCalledWith(
     '/api/perguntas',
     expect.objectContaining({
@@ -44,12 +70,48 @@ test('envia a Pergunta e mostra a Recusa com link para o Acervo', async () => {
 })
 
 test('não envia uma Pergunta vazia', async () => {
-  const fetchFalso = vi.fn()
+  const fetchFalso = apiFalsa()
   vi.stubGlobal('fetch', fetchFalso)
   const usuario = userEvent.setup()
-  render(<App />)
+  renderizar()
 
   await usuario.click(screen.getByRole('button', { name: 'Perguntar' }))
 
   expect(fetchFalso).not.toHaveBeenCalled()
+})
+
+test('o link da Recusa leva ao Acervo', async () => {
+  vi.stubGlobal('fetch', apiFalsa())
+  const usuario = userEvent.setup()
+  renderizar()
+
+  await usuario.type(screen.getByLabelText('Sua pergunta'), 'qual o horário da lei do silêncio?')
+  await usuario.click(screen.getByRole('button', { name: 'Perguntar' }))
+  await usuario.click(
+    await screen.findByRole('link', { name: 'Ver as normas que o ArtigoCerto conhece' }),
+  )
+
+  expect(
+    await screen.findByRole('heading', { name: 'Normas que o ArtigoCerto conhece' }),
+  ).toBeInTheDocument()
+})
+
+test('o Acervo lista as Normas com nome oficial, link da fonte e data de consulta', async () => {
+  vi.stubGlobal('fetch', apiFalsa())
+  renderizar('/acervo')
+
+  const link = await screen.findByRole('link', { name: 'Lei nº 8.078, de 11 de setembro de 1990' })
+  expect(link).toHaveAttribute(
+    'href',
+    'https://normas.leg.br/?urn=urn:lex:br:federal:lei:1990-09-11;8078',
+  )
+  expect(screen.getByText('CDC')).toBeInTheDocument()
+  expect(screen.getByText('Texto consultado em 03/12/2026')).toBeInTheDocument()
+})
+
+test('o Acervo avisa quando a lista não carrega', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => respostaJson({}, 500)))
+  renderizar('/acervo')
+
+  expect(await screen.findByText(/Não foi possível carregar a lista agora/)).toBeInTheDocument()
 })
