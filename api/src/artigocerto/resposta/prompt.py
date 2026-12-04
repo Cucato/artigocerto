@@ -33,7 +33,7 @@ def montar_prompt(
     - Preenche no máximo `orcamento_tokens` de contexto, do artigo mais relevante (menor
       distância) para o menos relevante.
     - Rotula cada Dispositivo com o seu `id_citavel`, que é o que o LLM deve devolver nas
-      Citações (ver `ESQUEMA_RESPOSTA`).
+      Citações (ver `ESQUEMA_SAIDA_LLM`).
     - Delimita a Pergunta como dado, separada do contexto, nunca como instrução.
     - O prompt de sistema exige: responder só com base no contexto; citar pelos ids; marcar
       `encontrou: false` quando o contexto não responde; 2 a 5 frases em linguagem simples,
