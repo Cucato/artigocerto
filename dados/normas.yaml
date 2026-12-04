@@ -1,0 +1,10 @@
+# Manifesto do Acervo: as Normas que o ArtigoCerto conhece e de onde cada uma vem.
+# A URN LexML identifica a Norma no normas.leg.br; planalto_url é a página normal do Planalto
+# (com âncoras por artigo), usada no link "Ver no Planalto".
+
+normas:
+  - slug: cdc
+    urn: urn:lex:br:federal:lei:1990-09-11;8078
+    apelido: CDC
+    fase: 1
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8078.htm
