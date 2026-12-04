@@ -54,8 +54,10 @@ def ingerir_norma(
     if metadados.estruturada:
         raise NotImplementedError(f"{entrada.slug}: Normas estruturadas chegam na issue #11")
     consulta = json.loads((origem / ARQUIVO_CONSULTA).read_text(encoding="utf-8"))
-    html = (origem / ARQUIVO_TEXTO).read_bytes().decode("utf-8-sig")
-    resultado = ler_html(html)
+    bruto_texto = (origem / ARQUIVO_TEXTO).read_bytes()
+    resultado = ler_html(bruto_texto.decode("utf-8-sig"))
+    # O hash cobre as duas respostas: o texto pode mudar sem que o JSON mude.
+    hash_bruto = hashlib.sha256(bruto_norma + bruto_texto).hexdigest()
     norma = Norma(
         urn=metadados.urn,
         tipo=metadados.tipo,
@@ -66,7 +68,7 @@ def ingerir_norma(
         estruturada=metadados.estruturada,
         planalto_url=entrada.planalto_url,
         consultada_em=date.fromisoformat(consulta["consultada_em"]),
-        hash_resposta_bruta=hashlib.sha256(bruto_norma).hexdigest(),
+        hash_resposta_bruta=hash_bruto,
     )
     escrever_snapshot(diretorio_snapshot, entrada.slug, norma, resultado.dispositivos)
     return RelatorioIngestao(entrada.slug, len(resultado.dispositivos), resultado.avisos)

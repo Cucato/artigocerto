@@ -54,7 +54,12 @@ def ingerir(
             typer.echo(f"{entrada.apelido}: {relatorio.total_dispositivos} Dispositivos")
             for aviso in relatorio.avisos:
                 typer.echo(f"  aviso: {aviso}")
-    except (UrnInexistente, RespostaBrutaAusente, NormaSemTextoVigente) as erro:
+    except (
+        UrnInexistente,
+        RespostaBrutaAusente,
+        NormaSemTextoVigente,
+        NotImplementedError,
+    ) as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro
     finally:

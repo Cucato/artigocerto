@@ -41,6 +41,7 @@ def test_snapshot_traz_os_metadados_da_norma(dados: Path) -> None:
         "consultada_em": "2026-12-03",
         "hash_resposta_bruta": hashlib.sha256(
             (FIXTURES / "cdc" / "norma.json").read_bytes()
+            + (FIXTURES / "cdc" / "texto-vigente.html").read_bytes()
         ).hexdigest(),
     }
 
@@ -85,9 +86,45 @@ def test_dispositivos_vetados(dados: Path) -> None:
     _, d = ler(dados, "cdc")
 
     assert d["art5_par1"]["situacao"] == "vetado"
+    assert d["art5_par1"]["texto_vigente"] == ""
+    assert d["art5_par1"]["notas_alteracao"] == ["VETADO"]
     assert d["art6_cpt_inc9"]["situacao"] == "vetado"
     assert d["art108"]["situacao"] == "vetado"
     assert d["art6"]["situacao"] == "vigente"
+
+
+def test_veto_seguido_de_pontuacao_vira_nota(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    for id_local in ("art54-3_cpt_inc1", "art54-3_par1u"):
+        assert d[id_local]["situacao"] == "vetado"
+        assert d[id_local]["texto_vigente"] == ""
+        assert d[id_local]["notas_alteracao"] == ["VETADO na Lei nº 14.181, de 1º/7/2021"]
+
+
+def test_nota_em_italico_sem_parenteses_e_reconhecida_pela_marcacao(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+    inciso = d["art39_cpt_inc11"]
+
+    assert inciso["texto_vigente"] == ""
+    assert inciso["situacao"] == "revogado"
+    assert inciso["notas_alteracao"][0].startswith(
+        "Dispositivo acrescido pela Medida Provisória nº 1.890-67"
+    )
+    assert "transformado em inciso XIII" in inciso["notas_alteracao"][0]
+
+
+def test_italico_no_meio_do_texto_nao_vira_nota(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert "constituir o caput , com a seguinte redação:" in d["art115_cpt"]["texto_vigente"]
+
+
+def test_nota_no_texto_citado_entre_aspas_e_separada(dados: Path) -> None:
+    _, d = ler(dados, "cdc")
+
+    assert "Retificado" not in d["art115_cpt"]["texto_vigente"]
+    assert d["art115_cpt"]["notas_alteracao"] == ["Retificado no DOU de 10/1/2007"]
 
 
 def test_texto_de_outra_lei_entre_aspas_nao_vira_dispositivo(dados: Path) -> None:
