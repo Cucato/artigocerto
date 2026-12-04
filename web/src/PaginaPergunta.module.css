@@ -18,8 +18,25 @@
   resize: vertical;
 }
 
+.dica {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--cor-texto-secundario);
+}
+
+.acoes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.contador {
+  font-size: 0.875rem;
+  color: var(--cor-texto-secundario);
+}
+
 .botao {
-  align-self: flex-start;
   font: inherit;
   font-weight: 600;
   padding: 0.6rem 1.5rem;

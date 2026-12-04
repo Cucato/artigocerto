@@ -5,6 +5,7 @@
   --cor-borda: #8a8a8a;
   --cor-destaque: #1f5f8b;
   --cor-sobre-destaque: #ffffff;
+  --cor-fundo-aviso: #eef4f9;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
   color: var(--cor-texto);
@@ -19,6 +20,7 @@
     --cor-borda: #8a8a8a;
     --cor-destaque: #7fb8e0;
     --cor-sobre-destaque: #0b1a26;
+    --cor-fundo-aviso: #1b2630;
   }
 }
 
