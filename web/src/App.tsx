@@ -11,11 +11,11 @@ export default function App() {
   return (
     <div className={estilos.pagina}>
       <header>
-        <p className={estilos.titulo}>
+        <h1 className={estilos.titulo}>
           <Link to="/" className={estilos.marca}>
             ArtigoCerto
           </Link>
-        </p>
+        </h1>
         <p className={estilos.subtitulo}>
           Pergunte sobre a legislação federal e receba a resposta com o artigo e a fonte oficial.
         </p>
