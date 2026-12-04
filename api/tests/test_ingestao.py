@@ -240,11 +240,11 @@ def test_lgpd_versoes_viram_situacao_e_notas(dados: Path) -> None:
     assert d["art20_par3"]["situacao"] == "vetado"
     assert d["art20_par3"]["texto_vigente"] == ""
     assert d["art52_cpt_inc10"]["situacao"] == "vigente"
-    assert d["art52_cpt_inc10"]["notas_alteracao"][0].startswith("Veto rejeitado:")
-    assert d["art4_cpt_inc2_ali2"]["notas_alteracao"][0] == (
-        "Redação restabelecida pela Lei nº 13.853, de 2019"
+    assert d["art52_cpt_inc10"]["notas_alteracao"][-1].startswith("Veto rejeitado:")
+    assert d["art4_cpt_inc2_ali2"]["notas_alteracao"][1] == (
+        "Redação restabelecida pela Lei nº 13.853 de 08/07/2019"
     )
-    assert d["art4_par4"]["notas_alteracao"][0] == "Reincluído pela Lei nº 13.853 de 08/07/2019"
+    assert "Reincluído pela Lei nº 13.853 de 08/07/2019" in d["art4_par4"]["notas_alteracao"]
 
 
 def test_lgpd_ementa_e_texto_de_outra_lei_ficam_de_fora(dados: Path) -> None:
@@ -262,3 +262,48 @@ def test_lgpd_inciso_restaurado_por_veto_rejeitado_tem_id_canonico(dados: Path) 
     assert inciso["pai"] == "art52_par6"
     assert inciso["artigo"] == "art52"
     assert inciso["id_original"].endswith("art2_cpt_alt1_art52_par6_inc1")
+
+
+def test_lgpd_empate_entre_copias_nao_vigentes_fica_com_a_mais_recente(dados: Path) -> None:
+    _, d = ler(dados, "lgpd")
+
+    # 55-B: a cópia da MP 869 (suprimida) e a da Lei 13.853 (revogada pela Lei 14.460).
+    assert d["art55-2"]["id_original"] == "art55-2,lei-13853-2019-07-08"
+    assert d["art55-2"]["notas_alteracao"][-1] == "Revogado pela Lei nº 14.460 de 25/10/2022"
+
+
+def test_lgpd_empate_entre_copias_vigentes_fica_com_a_lei_de_conversao(dados: Path) -> None:
+    _, d = ler(dados, "lgpd")
+
+    # 55-C, V-B: inserido pela MP 1.317/2025 e de novo pela Lei 15.352/2026, que a converteu.
+    assert d["art55-3_cpt_inc5-2"]["id_original"] == "art55-3_cpt_inc5-2,lei-15352-2026-02-25"
+    assert d["art55-3_cpt_inc5-2"]["notas_alteracao"] == [
+        "Incluído pela Lei nº 15.352 de 25/02/2026"
+    ]
+
+
+def test_lgpd_ordem_de_leitura_segue_a_copia_escolhida(dados: Path) -> None:
+    linhas = (dados / "snapshot" / "lgpd.dispositivos.jsonl").read_text("utf-8").splitlines()
+    ordem = [json.loads(linha)["id_local"] for linha in linhas]
+    posicao = {id_local: i for i, id_local in enumerate(ordem)}
+    pais = {json.loads(linha)["id_local"]: json.loads(linha)["pai"] for linha in linhas}
+
+    incisos_55c = [i for i in ordem if pais[i] == "art55-3_cpt"]
+    assert incisos_55c[-4:] == [
+        "art55-3_cpt_inc5",
+        "art55-3_cpt_inc5-1",
+        "art55-3_cpt_inc5-2",
+        "art55-3_cpt_inc6",
+    ]
+    # O parágrafo único que só existiu na MP vem depois dos parágrafos vigentes.
+    assert [i for i in ordem if pais[i] == "art55-7"][-1] == "art55-7_par1u"
+    assert all(pai is None or posicao[pai] < posicao[i] for i, pai in pais.items())
+
+
+def test_lgpd_notas_trazem_o_historico_ate_a_versao_vigente(dados: Path) -> None:
+    _, d = ler(dados, "lgpd")
+
+    assert d["art55-1_cpt"]["notas_alteracao"][0] == "Incluído pela Lei nº 13.853 de 08/07/2019"
+    assert (
+        d["art55-1_cpt"]["notas_alteracao"][-1] == "Redação dada pela Lei nº 15.352 de 25/02/2026"
+    )

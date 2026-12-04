@@ -49,3 +49,11 @@ class Norma:
     planalto_url: str
     consultada_em: date
     hash_resposta_bruta: str
+
+
+@dataclass
+class ResultadoParse:
+    """O que um parser (HTML ou árvore estruturada) devolve para a ingestão."""
+
+    dispositivos: list[Dispositivo]
+    avisos: list[str] = field(default_factory=list)

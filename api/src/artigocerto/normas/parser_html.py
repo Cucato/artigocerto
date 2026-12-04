@@ -8,12 +8,12 @@ alteração vêm em itálico ou como link no fim do parágrafo.
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from bs4 import BeautifulSoup
 from bs4.element import NavigableString, Tag
 
-from artigocerto.normas.modelos import Dispositivo, Situacao, TipoDispositivo
+from artigocerto.normas.modelos import Dispositivo, ResultadoParse, Situacao, TipoDispositivo
 from artigocerto.normas.situacao import consolidar_situacao_dos_artigos
 
 # Ordinal do número: "1º", "1°" ou "1o" (o "o" só quando não começa uma palavra).
@@ -65,12 +65,6 @@ _PENA = re.compile(r"^Pena\s*[-–:]")
 _PONTUACAO = re.compile(r"^[\s.;,:]*$")
 _ABRE_ASPAS = ('"', "“")
 _FECHA_ASPAS = ('"', "”")
-
-
-@dataclass
-class ResultadoParse:
-    dispositivos: list[Dispositivo]
-    avisos: list[str] = field(default_factory=list)
 
 
 @dataclass
