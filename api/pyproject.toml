@@ -58,3 +58,6 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Os testes de contrato tocam a API real do normas.leg.br: só no job semanal (`-m contrato`).
+addopts = "-m 'not contrato'"
+markers = ["contrato: contra a API real do normas.leg.br, roda no job semanal"]
