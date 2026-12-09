@@ -1,5 +1,7 @@
 .texto {
   font-size: 1.125rem;
+  /* Mantém os parágrafos que o LLM separa com linhas em branco. */
+  white-space: pre-line;
 }
 
 .titulo {

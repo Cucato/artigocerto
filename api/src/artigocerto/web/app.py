@@ -12,7 +12,7 @@ from pgvector.psycopg import register_vector_async
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, StringConstraints
 
-from artigocerto.busca.consultas import obter_indexacao_ativa
+from artigocerto.avaliacao.consultas import descrever_indexacao_ativa
 from artigocerto.busca.embedding import Embedder, Vetorizador
 from artigocerto.config import Configuracao
 from artigocerto.normas.consultas import listar_acervo
@@ -181,26 +181,40 @@ def criar_app(
 
         vetorizador = carregamento.vetorizador
         if vetorizador is None:
-            return resposta_de_erro(503, MENSAGEM_ACORDANDO)
+            # Com erro na carga, esperar não adianta: o motivo está no log e em /pronto.
+            return resposta_de_erro(503, MENSAGEM_ERRO if carregamento.erro else MENSAGEM_ACORDANDO)
         async with pool.connection() as conexao:
-            indexacao = await obter_indexacao_ativa(conexao)
+            indexacao = await descrever_indexacao_ativa(conexao)
             if indexacao is None:
                 registro.error("não há Indexação ativa; rode `indexar`")
+                return resposta_de_erro(503)
+            if indexacao.hash_modelo != vetorizador.identidade.hash:
+                # Comparar vetores de modelos diferentes daria uma busca errada em silêncio.
+                registro.error(
+                    "a Indexação ativa (%d) é de outro modelo de embedding", indexacao.id
+                )
                 return resposta_de_erro(503)
             recuperacao = await recuperar(
                 conexao,
                 vetorizador,
-                indexacao,
+                indexacao.ativa,
                 pedido.pergunta,
                 corte_distancia=configuracao.corte_distancia,
             )
         # A conexão volta ao pool antes do LLM, que pode levar dezenas de segundos.
         try:
             geracao = await gerar(llm, pedido.pergunta, recuperacao.trechos)
-        except (SaidaInvalidaDoLLM, httpx2.HTTPError) as erro:
+        except (SaidaInvalidaDoLLM, httpx2.HTTPError, ValueError, KeyError) as erro:
+            # Inclui um 200 do Ollama com corpo inesperado (JSON inválido, sem "message").
             # Só o tipo do erro: a mensagem pode trazer a saída do LLM, que repete a Pergunta.
             registro.error("o LLM falhou: %s", type(erro).__name__)
             return resposta_de_erro(502)
+        registro.info(
+            "%d Trechos, %d Citações inválidas, recusa=%s",
+            len(recuperacao.trechos),
+            len(geracao.citacoes_invalidas),
+            geracao.recusa,
+        )
         async with pool.connection() as conexao:
             return await montar_resposta(conexao, geracao)
 

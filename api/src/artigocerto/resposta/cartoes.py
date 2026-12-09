@@ -224,9 +224,13 @@ def _ancora_planalto(artigo_id_local: str) -> str:
     return f"#art{numero}" + (chr(ord("a") + int(letra) - 1) if letra else "")
 
 
-# "[2]", ou o próprio id no lugar do número, como o Qwen3 costuma escrever: "[cdc:art49_cpt]",
-# "[cdc:art49_par1u, cdc:art49_cpt]".
-_MARCADOR = re.compile(r"(\s*)\[(\d+|[\w-]+:[\w,:\s-]+)\]")
+# "[2]", "[1, 3]", ou o próprio id no lugar do número, como o Qwen3 costuma escrever:
+# "[cdc:art49_cpt]", "[cdc:art49_par1u, cdc:art49_cpt]". Só ids no formato do Acervo, para não
+# confundir com texto entre colchetes ("[Atenção: o prazo é curto]"). Os espaços antes saem
+# junto com um marcador removido; as quebras de linha, não.
+_ITEM = r"(?:\d+|[a-z0-9-]+:[a-z0-9_-]+)"
+_MARCADOR = re.compile(rf"( *)\[({_ITEM}(?: *, *{_ITEM})*)\]")
+_REPETIDO = re.compile(r"(\[\d+\])(?: *\1)+")
 
 
 def _renumerar_marcadores(
@@ -240,11 +244,14 @@ def _renumerar_marcadores(
 
     def substituir(casado: re.Match[str]) -> str:
         espaco, conteudo = casado.groups()
-        if conteudo.isdigit():
-            numeros = cartoes_do_marcador.get(int(conteudo), [])
-        else:
-            ids = (i.strip() for i in conteudo.split(","))
-            numeros = list(dict.fromkeys(cartao_do_id[i] for i in ids if i in cartao_do_id))
-        return espaco + "".join(f"[{n}]" for n in numeros) if numeros else ""
+        numeros: list[int] = []
+        for item in (i.strip() for i in conteudo.split(",")):
+            if item.isdigit():
+                numeros.extend(cartoes_do_marcador.get(int(item), []))
+            elif item in cartao_do_id:
+                numeros.append(cartao_do_id[item])
+        unicos = dict.fromkeys(numeros)
+        return espaco + "".join(f"[{n}]" for n in unicos) if unicos else ""
 
-    return _MARCADOR.sub(substituir, texto)
+    # "[1][2]" de dois Dispositivos do mesmo artigo viraria "[1][1]".
+    return _REPETIDO.sub(r"\1", _MARCADOR.sub(substituir, texto))

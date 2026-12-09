@@ -4,6 +4,8 @@ PostgreSQL real com o Acervo das fixtures, embedding ONNX real, chunking v1, bus
 montagem do prompt de verdade; só o LLM é o roteirizado, que devolve o JSON pedido pelo teste.
 """
 
+import json
+import logging
 from collections.abc import Iterator
 from typing import Any
 
@@ -16,8 +18,8 @@ from artigocerto.busca.indexacao import indexar
 from artigocerto.config import Configuracao
 from artigocerto.normas.carga import carregar_acervo
 from artigocerto.resposta.llm import LLMRoteirizado
-from artigocerto.web.app import criar_app
-from tests.apoio import ingerir_sem_rede, preparar_dados
+from artigocerto.web.app import MENSAGEM_ERRO, criar_app
+from tests.apoio import ativar_indexacao_vazia, ingerir_sem_rede, preparar_dados
 
 ARREPENDIMENTO = "Comprei pela internet e me arrependi, posso devolver?"
 LEI_8078 = "Lei nº 8.078, de 11 de setembro de 1990"
@@ -41,8 +43,10 @@ def llm() -> LLMRoteirizado:
 
 def ativar(url_banco: str, indexacao_id: int) -> None:
     # Outros módulos de teste ativam as próprias Indexações no mesmo banco.
+    # Em duas instruções, como o `indexar`: o índice único de "ativa" é conferido linha a linha.
     with psycopg.connect(url_banco, autocommit=True) as conexao:
-        conexao.execute("UPDATE indexacao SET ativa = (id = %s)", (indexacao_id,))
+        conexao.execute("UPDATE indexacao SET ativa = false WHERE ativa")
+        conexao.execute("UPDATE indexacao SET ativa = true WHERE id = %s", (indexacao_id,))
         conexao.execute("DELETE FROM contador")
 
 
@@ -177,7 +181,7 @@ def test_recusa_quando_todos_os_ids_sao_inventados(
 
 
 def test_ids_fora_dos_recuperados_sao_descartados_e_os_validos_ficam(
-    cliente_real: TestClient, llm: LLMRoteirizado
+    cliente_real: TestClient, llm: LLMRoteirizado, caplog: pytest.LogCaptureFixture
 ) -> None:
     # lgpd:art1_cpt existe no Acervo, mas não foi recuperado para esta Pergunta: também é
     # inválido, porque o LLM não o viu.
@@ -190,8 +194,12 @@ def test_ids_fora_dos_recuperados_sao_descartados_e_os_validos_ficam(
         )
     )
 
-    corpo = perguntar(cliente_real, ARREPENDIMENTO)
+    with caplog.at_level(logging.INFO, logger="artigocerto.web.app"):
+        corpo = perguntar(cliente_real, ARREPENDIMENTO)
 
+    # Contadas no log, para medir a alucinação de Citação; sem a Pergunta.
+    assert "2 Citações inválidas" in caplog.text
+    assert ARREPENDIMENTO not in caplog.text
     assert 'id="lgpd:art1_cpt"' not in contexto_enviado(llm)
     assert corpo["tipo"] == "resposta"
     [cartao] = corpo["cartoes"]
@@ -238,6 +246,30 @@ def test_id_usado_como_marcador_no_texto_vira_o_numero_da_citacao(
     corpo = perguntar(cliente_real, ARREPENDIMENTO)
 
     assert corpo["texto"] == "Você tem 7 dias [1]. O valor volta [1]. E dobra."
+
+
+def test_marcadores_em_lista_sao_renumerados_sem_repetir_e_o_resto_do_texto_fica(
+    cliente_real: TestClient, llm: LLMRoteirizado
+) -> None:
+    llm.roteiro.append(
+        resposta_do_llm(
+            "Você pode desistir [1, 3]. O valor volta [1][2].\n\n"
+            "Guarde a nota [Atenção: o prazo é curto].",
+            (1, ["cdc:art49_cpt"]),
+            (2, ["cdc:art49_par1u"]),
+            (3, ["comercio-eletronico:art5_cpt"]),
+        )
+    )
+
+    corpo = perguntar(cliente_real, ARREPENDIMENTO)
+
+    assert [c["norma_apelido"] for c in corpo["cartoes"]] == [
+        "CDC",
+        "Decreto do Comércio Eletrônico",
+    ]
+    assert corpo["texto"] == (
+        "Você pode desistir [1][2]. O valor volta [1].\n\nGuarde a nota [Atenção: o prazo é curto]."
+    )
 
 
 def test_citacao_de_dois_artigos_vira_um_cartao_por_artigo(
@@ -363,6 +395,58 @@ def test_saida_do_llm_fora_do_esquema_e_erro_do_servidor_e_nao_recusa(
 
     assert retorno.status_code == 502
     assert ARREPENDIMENTO not in retorno.text
+
+
+class LLMQueQuebra:
+    async def gerar_json(self, *_: object) -> dict[str, Any]:
+        # O que o OllamaLLM levanta quando o corpo de um 200 não é o JSON esperado.
+        raise json.JSONDecodeError("Expecting value", "<html>", 0)
+
+
+def test_resposta_estranha_do_ollama_e_502(
+    url_banco: str, embedder: Embedder, indexacao_real: int
+) -> None:
+    ativar(url_banco, indexacao_real)
+    app = criar_app(
+        Configuracao(database_url=url_banco),
+        carregar_vetorizador=lambda: embedder,
+        llm=LLMQueQuebra(),
+    )
+
+    with TestClient(app) as cliente:
+        assert app.state.carregamento.aguardar(30)
+        retorno = cliente.post("/perguntas", json={"pergunta": ARREPENDIMENTO})
+
+    assert retorno.status_code == 502
+    assert retorno.json() == {"mensagem": MENSAGEM_ERRO}
+
+
+def test_indexacao_de_outro_modelo_responde_503_sem_chamar_o_llm(
+    url_banco: str, embedder: Embedder, llm: LLMRoteirizado
+) -> None:
+    ativar_indexacao_vazia(url_banco)  # feita com o VetorizadorFalso
+
+    with abrir_cliente(url_banco, embedder, llm) as cliente:
+        assert cliente.app.state.carregamento.aguardar(30)  # type: ignore[attr-defined]
+        retorno = cliente.post("/perguntas", json={"pergunta": ARREPENDIMENTO})
+
+    assert retorno.status_code == 503
+    assert llm.pedidos == []
+
+
+def test_modelo_que_nao_carrega_responde_erro_e_nao_acordando(
+    url_banco: str, llm: LLMRoteirizado
+) -> None:
+    def falhar() -> Embedder:
+        raise RuntimeError("modelo corrompido")
+
+    app = criar_app(Configuracao(database_url=url_banco), carregar_vetorizador=falhar, llm=llm)
+    with TestClient(app) as cliente:
+        assert app.state.carregamento.aguardar(5)
+        retorno = cliente.post("/perguntas", json={"pergunta": ARREPENDIMENTO})
+
+    assert retorno.status_code == 503
+    assert retorno.json() == {"mensagem": MENSAGEM_ERRO}
 
 
 def test_sem_indexacao_ativa_responde_503(
