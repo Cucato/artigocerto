@@ -8,6 +8,7 @@ import numpy as np
 from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
+from artigocerto.busca.chunking import ArtigoParaChunking, TrechoNovo
 from artigocerto.busca.embedding import IdentidadeDoModelo, Vetores
 
 FIXTURES = Path(__file__).parent / "fixtures" / "brutos"
@@ -54,6 +55,19 @@ def ingerir_sem_rede(dados: Path) -> str:
     resultado = CliRunner().invoke(app, ["ingerir", "--sem-rede", "--dados", str(dados)])
     assert resultado.exit_code == 0, resultado.output
     return resultado.output
+
+
+def um_trecho_por_artigo(
+    artigo: ArtigoParaChunking, contar_tokens: object, limite: int, janela: int
+) -> list[TrechoNovo]:
+    """Chunking falso para testar a fiação enquanto o v1 (issue #5) não existe."""
+    texto = " ".join(d.texto_vigente for d in artigo.dispositivos)
+    return [
+        TrechoNovo(
+            texto=f"{artigo.artigo.rotulo} {texto}",
+            dispositivos=tuple(d.id_local for d in artigo.dispositivos),
+        )
+    ]
 
 
 class VetorizadorFalso:

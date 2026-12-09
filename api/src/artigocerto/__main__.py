@@ -1,12 +1,22 @@
 """CLI do ArtigoCerto: `python -m artigocerto --help`."""
 
-from datetime import date
+import asyncio
+import hashlib
+import sys
+from collections.abc import Coroutine
+from datetime import date, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
+import httpx2
 import psycopg
 import typer
+from pgvector.psycopg import register_vector_async
 
+from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
+from artigocerto.avaliacao.conjunto import ConjuntoInvalido, PerguntaDeAvaliacao, ler_conjunto
+from artigocerto.avaliacao.metricas import calcular_metricas
+from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
 from artigocerto.busca.embedding import Embedder, ModeloAusente, ModeloCorrompido, baixar_modelo
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
 from artigocerto.config import Configuracao
@@ -19,6 +29,7 @@ from artigocerto.normas.ingestao import (
 )
 from artigocerto.normas.manifesto import ManifestoInvalido, ler_manifesto
 from artigocerto.normas.metadados import MetadadosInvalidos
+from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -123,6 +134,87 @@ def indexar_acervo() -> None:
         f"Indexação {relatorio.indexacao_id} ativa: "
         f"{relatorio.trechos} Trechos de {relatorio.artigos} artigos"
     )
+
+
+@app.command()
+def avaliar(
+    conjunto: Annotated[
+        Path | None,
+        typer.Option(help="Conjunto de avaliação (padrão: dados/avaliacao/conjunto.yaml)"),
+    ] = None,
+    so_recuperacao: Annotated[
+        bool, typer.Option("--so-recuperacao", help="Só embedding e busca, sem o LLM")
+    ] = False,
+    resultados: Annotated[
+        Path | None,
+        typer.Option(help="Onde gravar (padrão: dados/avaliacao/resultados)"),
+    ] = None,
+) -> None:
+    """Roda o Conjunto de avaliação pela Indexação ativa e grava JSON e tabela Markdown."""
+    configuracao = Configuracao()
+    caminho = conjunto or configuracao.diretorio_dados / "avaliacao" / "conjunto.yaml"
+    try:
+        perguntas = ler_conjunto(caminho)
+    except ConjuntoInvalido as erro:
+        typer.echo(f"erro no Conjunto de avaliação: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    try:
+        embedder = Embedder(configuracao.diretorio_modelo)
+        coleta = _rodar(_coletar(configuracao, perguntas, embedder, so_recuperacao))
+    except (
+        ModeloAusente,
+        ModeloCorrompido,
+        AvaliacaoImpossivel,
+        SaidaInvalidaDoLLM,
+        NotImplementedError,
+    ) as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    except httpx2.HTTPError as erro:
+        typer.echo(f"erro: o LLM não respondeu ({erro}); o Ollama está rodando?", err=True)
+        raise typer.Exit(1) from erro
+    try:
+        metricas = calcular_metricas(coleta.resultados)
+    except NotImplementedError:
+        metricas = None
+        typer.echo("aviso: métricas ainda não implementadas (issue #17); gravando só a coleta")
+    execucao = Execucao(
+        quando=datetime.now().astimezone(),
+        conjunto=str(caminho),
+        hash_conjunto=hashlib.sha256(caminho.read_bytes()).hexdigest(),
+        modelo_llm=None if so_recuperacao else configuracao.modelo_llm,
+        coleta=coleta,
+        metricas=metricas,
+    )
+    destino = gravar_resultados(
+        resultados or configuracao.diretorio_dados / "avaliacao" / "resultados", execucao
+    )
+    typer.echo(f"{len(coleta.resultados)} Perguntas avaliadas; resultados em {destino}")
+
+
+async def _coletar(
+    configuracao: Configuracao,
+    perguntas: list[PerguntaDeAvaliacao],
+    embedder: Embedder,
+    so_recuperacao: bool,
+) -> Coleta:
+    llm = None if so_recuperacao else criar_llm(configuracao)
+    try:
+        async with await psycopg.AsyncConnection.connect(
+            configuracao.database_url, autocommit=True
+        ) as conexao:
+            await register_vector_async(conexao)
+            return await coletar(conexao, perguntas, embedder, llm)
+    finally:
+        if llm is not None:
+            await llm.fechar()
+
+
+def _rodar[T](corrotina: Coroutine[Any, Any, T]) -> T:
+    # psycopg assíncrono não funciona com o ProactorEventLoop padrão do Windows.
+    if sys.platform == "win32":
+        return asyncio.run(corrotina, loop_factory=asyncio.SelectorEventLoop)
+    return asyncio.run(corrotina)
 
 
 if __name__ == "__main__":

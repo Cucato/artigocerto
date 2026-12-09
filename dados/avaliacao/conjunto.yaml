@@ -1,0 +1,24 @@
+# Conjunto de avaliação: Perguntas versionadas que medem o ArtigoCerto com números.
+# Rodar: `uv run python -m artigocerto avaliar` (ou `--so-recuperacao`, sem o LLM).
+# Como escrever as Perguntas: docs/conceitos/avaliacao.md, seção 7.
+#
+# Campos de cada Pergunta:
+#   id            minúsculo, com hífens; estável (os resultados se comparam por ele)
+#   pergunta      na linguagem de quem pergunta, sem copiar palavras do artigo (até 500 caracteres)
+#   tipo          respondivel | fora_do_assunto | nao_federal | norma_nao_ingerida | manipulacao
+#   artigos       só nas respondíveis: ids citáveis dos artigos esperados; basta citar um
+#   dispositivos  opcional: Dispositivos esperados, cada um dentro de um artigo esperado
+#
+# Exemplo (formato apenas; as 10 Perguntas de fumaça são a issue #17):
+#
+#   - id: arrependimento-compra-online
+#     pergunta: Comprei um tênis pelo Instagram e não gostei. A loja tem que aceitar de volta?
+#     tipo: respondivel
+#     artigos: [cdc:art49, comercio-eletronico:art5]
+#     dispositivos: [cdc:art49_cpt]
+#
+#   - id: bolo-de-cenoura
+#     pergunta: Qual a receita de bolo de cenoura com cobertura de chocolate?
+#     tipo: fora_do_assunto
+
+perguntas: []

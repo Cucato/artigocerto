@@ -13,8 +13,9 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 
 from artigocerto.config import Configuracao
+from artigocerto.normas.carga import carregar_acervo
 from artigocerto.web.app import criar_app
-from tests.apoio import VetorizadorFalso
+from tests.apoio import VetorizadorFalso, ingerir_sem_rede, preparar_dados
 
 if sys.platform == "win32":
     # psycopg assíncrono não funciona com o ProactorEventLoop padrão do Windows.
@@ -58,3 +59,12 @@ def cliente(url_banco: str) -> Iterator[TestClient]:
     app = criar_app(Configuracao(database_url=url_banco), carregar_vetorizador=VetorizadorFalso)
     with TestClient(app) as cliente:
         yield cliente
+
+
+@pytest.fixture
+def banco_com_acervo(url_banco: str, tmp_path: Path) -> str:
+    dados = preparar_dados(tmp_path)
+    ingerir_sem_rede(dados)
+    with psycopg.connect(url_banco) as conexao:
+        carregar_acervo(conexao, dados / "snapshot")
+    return url_banco

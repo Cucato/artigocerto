@@ -1,0 +1,131 @@
+"""Resultados versionados: um diretório por data e Indexação, com JSON e tabela Markdown."""
+
+import dataclasses
+import json
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado
+from artigocerto.avaliacao.metricas import K_RECALL, Metricas
+
+ROTULOS = {
+    "recall_em_5": f"recall@{K_RECALL}",
+    "mrr": "MRR",
+    "acerto_de_artigo": "Acerto de artigo",
+    "acerto_de_dispositivo": "Acerto de Dispositivo",
+    "citacoes_invalidas": "Citações inválidas",
+    "recusa_correta": "Recusa correta",
+    "recusa_indevida": "Recusa indevida",
+    "latencia_busca_p50_ms": "Latência da busca p50 (ms)",
+    "latencia_busca_p95_ms": "Latência da busca p95 (ms)",
+    "latencia_llm_p50_ms": "Latência do LLM p50 (ms)",
+    "latencia_llm_p95_ms": "Latência do LLM p95 (ms)",
+}
+
+
+@dataclass(frozen=True)
+class Execucao:
+    quando: datetime
+    conjunto: str
+    """Caminho do Conjunto de avaliação, como foi passado ao comando."""
+    hash_conjunto: str
+    modelo_llm: str | None
+    """None no modo só de recuperação."""
+    coleta: Coleta
+    metricas: Metricas | None
+    """None enquanto `calcular_metricas` não existir (issue #17)."""
+
+
+def nome_do_diretorio(execucao: Execucao) -> str:
+    modo = "" if execucao.modelo_llm else "_recuperacao"
+    return f"{execucao.quando:%Y-%m-%d}_indexacao-{execucao.coleta.indexacao.id}{modo}"
+
+
+def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
+    """Grava `resultados.json` e `resultados.md`; outra execução no mesmo dia sobrescreve."""
+    destino = diretorio_resultados / nome_do_diretorio(execucao)
+    destino.mkdir(parents=True, exist_ok=True)
+    (destino / "resultados.json").write_text(
+        json.dumps(_para_json(execucao), ensure_ascii=False, indent=2, default=str) + "\n",
+        encoding="utf-8",
+    )
+    (destino / "resultados.md").write_text(_tabela(execucao), encoding="utf-8")
+    return destino
+
+
+def _para_json(execucao: Execucao) -> dict[str, Any]:
+    return {
+        "quando": execucao.quando.isoformat(timespec="seconds"),
+        "conjunto": execucao.conjunto,
+        "hash_conjunto": execucao.hash_conjunto,
+        "modo": "completo" if execucao.modelo_llm else "so_recuperacao",
+        "modelo_llm": execucao.modelo_llm,
+        "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
+        "metricas": dataclasses.asdict(execucao.metricas) if execucao.metricas else None,
+        "resultados": [dataclasses.asdict(r) for r in execucao.coleta.resultados],
+    }
+
+
+def _tabela(execucao: Execucao) -> str:
+    indexacao = execucao.coleta.indexacao
+    parametros = ", ".join(f"{k}={v}" for k, v in sorted(indexacao.parametros.items()))
+    linhas = [
+        f"# Avaliação de {execucao.quando:%Y-%m-%d %H:%M}",
+        "",
+        f"- Indexação {indexacao.id}: {indexacao.modelo}, chunking {indexacao.estrategia_chunking}"
+        f" ({parametros}), criada em {indexacao.criada_em:%Y-%m-%d}",
+        f"- LLM: {execucao.modelo_llm or 'nenhum (modo só de recuperação)'}",
+        f"- Conjunto: `{execucao.conjunto}` ({len(execucao.coleta.resultados)} Perguntas,"
+        f" sha256 {execucao.hash_conjunto[:12]})",
+        "",
+        "## Métricas",
+        "",
+    ]
+    if execucao.metricas is None:
+        linhas.append("Métricas ainda não calculadas: `calcular_metricas` é a issue #17.")
+    else:
+        linhas += ["| Métrica | Valor |", "| --- | ---: |"]
+        for campo, valor in dataclasses.asdict(execucao.metricas).items():
+            linhas.append(f"| {ROTULOS[campo]} | {_formatar(campo, valor)} |")
+    linhas += [
+        "",
+        "## Por Pergunta",
+        "",
+        "| Pergunta | Tipo | Artigos esperados | Artigos nos 5 primeiros Trechos"
+        " | Recusa | Citações válidas | Citações inválidas | Busca (ms) | LLM (ms) |",
+        "| --- | --- | --- | --- | --- | --- | --- | ---: | ---: |",
+    ]
+    linhas += [_linha(r) for r in execucao.coleta.resultados]
+    return "\n".join(linhas) + "\n"
+
+
+def _linha(r: ResultadoColetado) -> str:
+    primeiros = ", ".join(dict.fromkeys(t.artigo for t in r.trechos[:K_RECALL])) or "—"
+    recusa = "—" if r.recusa is None else ("sim" if r.recusa else "não")
+    citadas = ", ".join(i for c in r.citacoes for i in c.dispositivos) or "—"
+    invalidas = ", ".join(r.citacoes_invalidas) or "—"
+    llm = "—" if r.latencia_llm_ms is None else f"{r.latencia_llm_ms:.0f}"
+    celulas = [
+        r.pergunta.id,
+        r.pergunta.tipo.value,
+        ", ".join(r.pergunta.artigos) or "—",
+        primeiros,
+        recusa,
+        citadas,
+        invalidas,
+        f"{r.latencia_busca_ms:.0f}",
+        llm,
+    ]
+    return "| " + " | ".join(celulas) + " |"
+
+
+def _formatar(campo: str, valor: float | int | None) -> str:
+    if valor is None:
+        return "—"
+    if campo.endswith("_ms"):
+        return f"{valor:.0f}"
+    if isinstance(valor, int):
+        return str(valor)
+    return f"{valor:.2f}".replace(".", ",")
