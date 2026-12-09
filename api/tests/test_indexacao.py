@@ -28,15 +28,6 @@ def um_trecho_por_artigo(
     ]
 
 
-@pytest.fixture
-def banco_com_acervo(url_banco: str, tmp_path: Path) -> str:
-    dados = preparar_dados(tmp_path)
-    ingerir_sem_rede(dados)
-    with psycopg.connect(url_banco) as conexao:
-        carregar_acervo(conexao, dados / "snapshot")
-    return url_banco
-
-
 def test_indexar_cria_indexacao_ativa_com_identidade_do_modelo(banco_com_acervo: str) -> None:
     with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
         relatorio = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
