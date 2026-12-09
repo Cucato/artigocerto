@@ -17,6 +17,9 @@ dados/brutos/
 # Modelo de embedding baixado do Hugging Face (python -m artigocerto baixar-modelo)
 dados/modelos/
 
+# Cache de embeddings dos Trechos (indexar --cache-embeddings; o CI noturno guarda no Actions)
+dados/cache-embeddings/
+
 # Playwright
 web/test-results/
 web/playwright-report/

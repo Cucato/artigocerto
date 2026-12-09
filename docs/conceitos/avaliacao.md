@@ -18,7 +18,7 @@ O RAG tem duas metades, e cada uma erra de um jeito:
 | O artigo veio, mas a Resposta não o citou | Geração | prompt, orçamento de tokens, LLM |
 | O artigo veio, e o LLM citou um id que não existe | Geração | prompt, LLM (a validação já protege a pessoa) |
 
-O LLM só cita o que recebeu. Se a recuperação errou, nenhum prompt conserta. Por isso as métricas se dividem em dois grupos, e o `avaliar` tem o modo `--so-recuperacao`: só embedding e busca, sem LLM. Ele roda em segundos, sem GPU, e dá sempre o mesmo resultado para a mesma Indexação. É esse modo que o CI noturno vai rodar (issue #18).
+O LLM só cita o que recebeu. Se a recuperação errou, nenhum prompt conserta. Por isso as métricas se dividem em dois grupos, e o `avaliar` tem o modo `--so-recuperacao`: só embedding e busca, sem LLM. Ele roda em segundos, sem GPU, e dá sempre o mesmo resultado para a mesma Indexação. É esse modo que o CI noturno roda (`.github/workflows/avaliacao.yml`, issue #18).
 
 ## 3. recall@k
 

@@ -43,6 +43,18 @@ As respostas brutas ficam em `dados/brutos/`, fora do git, assim como o modelo e
 
 Conceitos do núcleo do RAG, com exemplos do próprio Acervo: [`docs/conceitos/`](docs/conceitos/).
 
+## Avaliação
+
+```sh
+cd api
+uv run python -m artigocerto avaliar --so-recuperacao   # só embedding e busca, sem o LLM
+uv run python -m artigocerto avaliar                    # completo, com o Ollama
+```
+
+Os resultados vão para `dados/avaliacao/resultados/`. Conceitos e métricas em [`docs/conceitos/avaliacao.md`](docs/conceitos/avaliacao.md).
+
+O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa e põe a tabela de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
+
 ## Desenvolvimento
 
 Requisitos: [uv](https://docs.astral.sh/uv/), Node 24 e pnpm 10. Os testes da API usam o PostgreSQL do Compose (`docker compose up -d db`).

@@ -1,0 +1,163 @@
+"""Cache de embeddings do CI noturno: por hash do texto do Trecho e do modelo (issue #18)."""
+
+import dataclasses
+import re
+from pathlib import Path
+
+import numpy as np
+import psycopg
+import pytest
+from typer.testing import CliRunner
+
+from artigocerto.__main__ import app
+from artigocerto.busca.cache_embeddings import VetorizadorComCache
+from artigocerto.busca.embedding import Vetores
+from artigocerto.busca.indexacao import indexar
+from tests.apoio import VetorizadorFalso, um_trecho_por_artigo
+
+
+class VetorizadorContado(VetorizadorFalso):
+    """O VetorizadorFalso, anotando cada texto que passou pelo "modelo"."""
+
+    def __init__(self) -> None:
+        self.vetorizados: list[str] = []
+
+    def vetorizar_trechos(self, trechos: list[str]) -> Vetores:
+        self.vetorizados += trechos
+        return super().vetorizar_trechos(trechos)
+
+
+def test_segunda_execucao_nao_passa_nada_pelo_modelo(tmp_path: Path) -> None:
+    trechos = ["Art. 49. O consumidor pode desistir", "Art. 18. Os fornecedores respondem"]
+    primeira = VetorizadorComCache(VetorizadorContado(), tmp_path)
+    vetores_frescos = primeira.vetorizar_trechos(trechos)
+
+    modelo = VetorizadorContado()
+    segunda = VetorizadorComCache(modelo, tmp_path)
+    vetores_do_cache = segunda.vetorizar_trechos(trechos)
+
+    assert modelo.vetorizados == []
+    assert (segunda.reaproveitados, segunda.calculados) == (2, 0)
+    np.testing.assert_array_equal(vetores_do_cache, vetores_frescos)
+    assert vetores_do_cache.dtype == np.float32
+
+
+def test_so_o_trecho_alterado_passa_pelo_modelo(tmp_path: Path) -> None:
+    VetorizadorComCache(VetorizadorContado(), tmp_path).vetorizar_trechos(
+        ["Art. 49. caput", "Art. 18. caput"]
+    )
+
+    modelo = VetorizadorContado()
+    cache = VetorizadorComCache(modelo, tmp_path)
+    vetores = cache.vetorizar_trechos(["Art. 49. caput", "Art. 18. caput alterado"])
+
+    assert modelo.vetorizados == ["Art. 18. caput alterado"]
+    assert (cache.reaproveitados, cache.calculados) == (1, 1)
+    np.testing.assert_array_equal(
+        vetores, VetorizadorFalso().vetorizar_trechos(["Art. 49. caput", "Art. 18. caput alterado"])
+    )
+
+
+def test_outro_modelo_nao_reaproveita_vetores(tmp_path: Path) -> None:
+    VetorizadorComCache(VetorizadorContado(), tmp_path).vetorizar_trechos(["Art. 49. caput"])
+
+    # Mesmo texto, outro prompt de tarefa: o vetor muda, então o cache não pode servir.
+    modelo = VetorizadorContado()
+    modelo.identidade = dataclasses.replace(VetorizadorFalso.identidade, prompt_trecho="doc: ")
+    cache = VetorizadorComCache(modelo, tmp_path)
+    cache.vetorizar_trechos(["Art. 49. caput"])
+
+    assert modelo.vetorizados == ["Art. 49. caput"]
+    assert len(list(tmp_path.glob("*.npz"))) == 2
+
+
+def test_trechos_com_o_mesmo_texto_passam_uma_vez_pelo_modelo(tmp_path: Path) -> None:
+    modelo = VetorizadorContado()
+    cache = VetorizadorComCache(modelo, tmp_path)
+
+    vetores = cache.vetorizar_trechos(["Parágrafo único. (Vetado).", "Parágrafo único. (Vetado)."])
+
+    assert modelo.vetorizados == ["Parágrafo único. (Vetado)."]
+    np.testing.assert_array_equal(vetores[0], vetores[1])
+
+
+def test_cache_guarda_so_os_trechos_da_ultima_execucao(tmp_path: Path) -> None:
+    VetorizadorComCache(VetorizadorContado(), tmp_path).vetorizar_trechos(["antigo", "mantido"])
+    VetorizadorComCache(VetorizadorContado(), tmp_path).vetorizar_trechos(["mantido"])
+
+    modelo = VetorizadorContado()
+    VetorizadorComCache(modelo, tmp_path).vetorizar_trechos(["antigo", "mantido"])
+
+    assert modelo.vetorizados == ["antigo"]
+
+
+def test_cache_ilegivel_vira_aviso_e_e_recalculado(tmp_path: Path) -> None:
+    cache = VetorizadorComCache(VetorizadorContado(), tmp_path)
+    cache.arquivo.write_bytes(b"isto nao e um npz")
+
+    modelo = VetorizadorContado()
+    recuperado = VetorizadorComCache(modelo, tmp_path)
+    recuperado.vetorizar_trechos(["Art. 49. caput"])
+
+    assert len(recuperado.avisos) == 1
+    assert "ilegível" in recuperado.avisos[0]
+    assert modelo.vetorizados == ["Art. 49. caput"]
+    assert VetorizadorComCache(VetorizadorContado(), tmp_path).avisos == []
+
+
+def test_cache_com_outra_dimensao_e_descartado(tmp_path: Path) -> None:
+    cache = VetorizadorComCache(VetorizadorContado(), tmp_path)
+    np.savez(cache.arquivo, chaves=np.array(["x" * 64]), vetores=np.zeros((1, 8), np.float32))
+
+    assert len(VetorizadorComCache(VetorizadorContado(), tmp_path).avisos) == 1
+
+
+def test_perguntas_e_contagem_de_tokens_nao_passam_pelo_cache(tmp_path: Path) -> None:
+    cache = VetorizadorComCache(VetorizadorContado(), tmp_path)
+
+    np.testing.assert_array_equal(
+        cache.vetorizar_perguntas(["posso devolver?"]),
+        VetorizadorFalso().vetorizar_perguntas(["posso devolver?"]),
+    )
+    assert cache.contar_tokens("Art. 49. caput") == 3
+    assert not cache.arquivo.exists()
+
+
+def test_indexacao_com_cache_tem_os_mesmos_embeddings(
+    banco_com_acervo: str, tmp_path: Path
+) -> None:
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        sem_cache = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        com_cache = indexar(
+            conexao, VetorizadorComCache(VetorizadorFalso(), tmp_path), um_trecho_por_artigo
+        )
+        diferentes = conexao.execute(
+            """
+            SELECT count(*)
+            FROM trecho a
+            LEFT JOIN trecho b ON b.indexacao_id = %s AND b.artigo_id = a.artigo_id
+            WHERE a.indexacao_id = %s AND a.embedding IS DISTINCT FROM b.embedding
+            """,
+            (com_cache.indexacao_id, sem_cache.indexacao_id),
+        ).fetchone()
+
+    assert com_cache.trechos == sem_cache.trechos
+    assert diferentes == (0,)
+
+
+def test_comando_indexar_com_cache_reaproveita_na_segunda_vez(
+    banco_com_acervo: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", banco_com_acervo)
+    monkeypatch.setattr("artigocerto.__main__.Embedder", lambda _: VetorizadorFalso())
+    comando = ["indexar", "--cache-embeddings", str(tmp_path / "cache")]
+
+    primeira = CliRunner().invoke(app, comando, catch_exceptions=False)
+    segunda = CliRunner().invoke(app, comando, catch_exceptions=False)
+
+    assert primeira.exit_code == segunda.exit_code == 0, primeira.output + segunda.output
+    contagem = re.compile(r"Cache de embeddings: (\d+) reaproveitados, (\d+) calculados")
+    [(reaproveitados_1, calculados_1)] = contagem.findall(primeira.output)
+    [(reaproveitados_2, calculados_2)] = contagem.findall(segunda.output)
+    assert int(calculados_1) > 0
+    assert (reaproveitados_1, reaproveitados_2, calculados_2) == ("0", calculados_1, "0")

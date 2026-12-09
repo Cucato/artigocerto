@@ -1,0 +1,78 @@
+name: Avaliação noturna
+
+# Toda noite, sem ninguém rodar nada à mão: carrega o snapshot num banco vazio, indexa e roda o
+# Conjunto de avaliação só de recuperação (embedding e busca, sem LLM). A tabela de métricas
+# aparece no resumo da execução, e o JSON fica no artefato `avaliacao`.
+on:
+  schedule:
+    # Todo dia, 06:00 UTC (03:00 em Brasília).
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avaliacao-noturna
+  cancel-in-progress: false
+
+jobs:
+  recuperacao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: api
+        shell: bash
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg17
+        env:
+          POSTGRES_USER: artigocerto
+          POSTGRES_PASSWORD: artigocerto
+          POSTGRES_DB: artigocerto
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U artigocerto -d artigocerto"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://artigocerto:artigocerto@127.0.0.1:5432/artigocerto
+      # Datas e horários do relatório no fuso de quem lê.
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.12"
+      - run: uv sync --frozen
+      - name: Cache do modelo de embedding
+        uses: actions/cache@v4
+        with:
+          path: dados/modelos
+          key: embeddinggemma-${{ hashFiles('api/src/artigocerto/busca/embedding.py') }}
+      - run: uv run python -m artigocerto baixar-modelo
+      - name: Cache de embeddings dos Trechos
+        # A chave só decide quando gravar uma versão nova do cache. O que vale é a chave de
+        # cada vetor (hash do texto do Trecho e do modelo): um vetor velho nunca é usado.
+        uses: actions/cache@v4
+        with:
+          path: dados/cache-embeddings
+          key: embeddings-${{ hashFiles('dados/snapshot/**', 'api/src/**', 'api/uv.lock') }}
+          restore-keys: embeddings-
+      - run: uv run alembic upgrade head
+      - run: uv run python -m artigocerto carregar
+      - run: uv run python -m artigocerto indexar --cache-embeddings ../dados/cache-embeddings
+      - name: Avaliação só de recuperação
+        run: |
+          uv run python -m artigocerto avaliar --so-recuperacao \
+            --resultados "$RUNNER_TEMP/avaliacao"
+          cat "$RUNNER_TEMP"/avaliacao/*/resultados.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Guarda os resultados
+        uses: actions/upload-artifact@v4
+        with:
+          name: avaliacao
+          path: ${{ runner.temp }}/avaliacao
+          retention-days: 90
