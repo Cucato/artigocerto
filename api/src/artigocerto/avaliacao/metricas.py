@@ -16,8 +16,8 @@ K_RECALL = 5
 
 _ID_CITAVEL = re.compile(r"\b[a-z0-9]+(?:-[a-z0-9]+)*:art\d[0-9a-z_-]*")
 """Qualquer id no formato `norma:artN...` ("cdc:art49", "cdc:art6_cpt_inc1"), exista ou não."""
-_MARCADOR = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
-"""`[1]`, ou `[1, 2]` para dois marcadores juntos."""
+_MARCADOR = re.compile(r"\[(\d+(?: *, *\d+)*)\]")
+"""`[1]`, ou `[1, 2]` para dois marcadores juntos, como `cartoes._renumerar_marcadores` aceita."""
 
 
 class ProblemaDeFormato(StrEnum):
@@ -100,11 +100,7 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
         citacoes_invalidas=sum(len(set(r.citacoes_invalidas)) for r in com_llm)
         if com_llm
         else None,
-        respostas_fora_do_formato=sum(
-            bool(problemas_de_formato(r.resposta or "", r.citacoes))
-            for r in com_llm
-            if not r.recusa
-        )
+        respostas_fora_do_formato=sum(bool(problemas_da_resposta(r)) for r in com_llm)
         if com_llm
         else None,
         recusa_correta=_media([bool(r.recusa) for r in nao_respondiveis_com_llm]),
@@ -116,15 +112,22 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     )
 
 
-def problemas_de_formato(resposta: str, citacoes: Sequence[Citacao]) -> list[ProblemaDeFormato]:
-    """Os problemas do texto de uma Resposta, na ordem de `ProblemaDeFormato`; vazio se nenhum.
+def problemas_da_resposta(resultado: ResultadoColetado) -> list[ProblemaDeFormato] | None:
+    """None se não houve Resposta: o LLM não rodou, ou houve Recusa e a pessoa não vê o texto."""
+    if resultado.recusa is None or resultado.recusa:
+        return None
+    return problemas_de_formato(resultado.resposta or "", resultado.citacoes)
 
-    `citacoes` são as que sobraram da validação: um marcador cuja Citação só tinha ids
-    inventados não tem cartão, e conta como marcador sem Citação.
+
+def problemas_de_formato(resposta: str, citacoes: Sequence[Citacao]) -> list[ProblemaDeFormato]:
+    """Os problemas do texto do LLM, na ordem de `ProblemaDeFormato`; vazio se nenhum.
+
+    Olha o texto antes de `cartoes._renumerar_marcadores`, que conserta parte disso para a
+    pessoa: mede se o LLM seguiu o prompt, como as Citações inválidas medem o que a validação
+    descartou. `citacoes` são as que sobraram da validação: um marcador cuja Citação só tinha
+    ids inventados não tem cartão, e conta como marcador sem Citação.
     """
-    marcadores = {
-        int(n) for grupo in _MARCADOR.findall(resposta) for n in re.split(r"\s*,\s*", grupo)
-    }
+    marcadores = {int(n) for grupo in _MARCADOR.findall(resposta) for n in grupo.split(",")}
     problemas = []
     if _ID_CITAVEL.search(resposta):
         problemas.append(ProblemaDeFormato.ID_NO_TEXTO)

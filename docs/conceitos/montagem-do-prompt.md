@@ -92,11 +92,15 @@ A Resposta tem duas partes, ligadas pelo número do marcador:
 }
 ```
 
-O front mostra o texto como veio e rotula cada cartão com o seu marcador: a pessoa lê "[1]" no texto e acha o cartão "[1]" embaixo. O id (`cdc:art49_cpt`) é para a máquina. O servidor o transforma em cartão, e ele nunca deve aparecer no texto.
+O id (`cdc:art49_cpt`) é para a máquina: o servidor o transforma em cartão. O marcador é para a pessoa: ela lê "[1]" numa frase e acha embaixo o cartão que apoia aquela frase.
 
-Na primeira avaliação (#35), as 6 Respostas saíram assim:
+Entre o LLM e a tela, `montar_resposta` (`resposta/cartoes.py`, issue #9) monta um cartão por artigo e renumera os marcadores do texto para os números dos cartões. Ela também conserta parte dos erros do modelo: um id válido escrito entre colchetes vira o número do cartão do seu artigo, e um marcador sem cartão sai do texto.
 
-> A lei permite que você desista do contrato em até 7 dias após a compra […]. O fornecedor deve devolver o valor pago, sem custos extras. [cdc:art49_cpt] [comercio-eletronico:art5_par1] [comercio-eletronico:art5_par4] [cdc:art49_par1u]
+Na primeira avaliação (#35), as 6 Respostas saíram do LLM assim:
+
+> A lei exige que a loja online mostre seu nome e endereço em destaque. [comercio-eletronico:art2_cpt_inc1] [cdc:art33_cpt] [cdc:art37_par3] Se ela não mostrar, pode estar violando a legislação.
+
+A renumeração salvou a tela: a pessoa leu "… em destaque. [1] [2] [3] Se ela não mostrar…". Mas o texto ficou pior do que o prompt pedia. Os marcadores se amontoam depois de uma frase e não dizem qual cartão apoia qual frase. A segunda frase fica sem marcador nenhum. E um id fora de colchetes, que a renumeração não reconhece, chegaria à pessoa como está.
 
 A regra antiga dizia, numa frase só, "cada afirmação termina com um marcador [n], e a citação de marcador n lista os ids". O modelo juntou as duas metades e escreveu os ids entre colchetes no lugar do número. O structured output não impede isso: para o esquema, `resposta` é um texto qualquer (seção 5).
 
@@ -104,11 +108,11 @@ Três ajustes no prompt de sistema:
 
 1. **Separar as duas coisas em frases diferentes.** "No texto, só o número entre colchetes. Os ids nunca aparecem no texto: vão só em `citacoes`."
 2. **Dar um exemplo de saída.** Um modelo de 7-8B segue um exemplo melhor do que uma descrição. O exemplo usa uma Norma inventada (`exemplo:art3_cpt`) por dois motivos: o conteúdo dele não vaza para uma Resposta de verdade, e, se o modelo copiar um id do exemplo, a validação o descarta e o conta como Citação inválida.
-3. **Fazer o exemplo obedecer às outras regras.** Toda frase termina com marcador (regra 2), são de 2 a 5 frases (regra 4), e o texto diz o que a Norma prevê, sem "Sim, você pode" (regra 5). Um exemplo que quebra uma regra ensina a quebrá-la. Um teste confere o exemplo com a mesma checagem que a avaliação usa nas Respostas (`avaliacao.md`, seção 6).
+3. **Fazer o exemplo obedecer às outras regras.** Toda frase termina com marcador (regra 2), são de 2 a 5 frases (regra 4), o texto diz o que a Norma prevê, sem "Sim, você pode" (regra 5), e chama a Norma pelo nome oficial ("Lei de Exemplo nº 1, de 2 de janeiro de 2000", regra 7). Um exemplo que quebra uma regra ensina a quebrá-la. A primeira versão dizia "A Norma garante a você…", e o modelo passou a escrever "A Norma permite…" no lugar do nome oficial. Um teste confere o exemplo com a mesma checagem que a avaliação usa nas Respostas (`avaliacao.md`, seção 6).
 
-A regra 5 também ganhou o que não fazer. "Sim, você pode devolver o liquidificador" é opinião sobre o caso: a Norma não sabe se a compra foi pela internet nem se o prazo já passou. "A lei dá a você 7 dias para desistir de uma compra feita fora da loja" explica a regra e deixa a pessoa aplicá-la.
+A regra 5 também ganhou o que não fazer. "Sim, você pode devolver o liquidificador" é opinião sobre o caso: a Norma não sabe se a compra foi pela internet nem se o prazo já passou. "A Lei nº 8.078, de 11 de setembro de 1990, dá a você 7 dias para desistir de uma compra feita fora da loja" explica a regra e deixa a pessoa aplicá-la.
 
-O prompt aumenta a chance de acerto, mas não garante nada. Para garantir que nenhum id chegue à pessoa, seria preciso limpar o texto no servidor. Por enquanto, a avaliação conta quantas Respostas saem fora do formato.
+O prompt aumenta a chance de acerto, mas não garante nada. A renumeração do servidor é a rede de proteção, como a validação é para os ids inventados (seção 3). A avaliação conta quantas vezes a rede precisou agir: são as Respostas fora do formato.
 
 ## 8. O que observar enquanto implementa
 
@@ -125,4 +129,5 @@ O prompt aumenta a chance de acerto, mas não garante nada. Para garantir que ne
 - Por que o orçamento é em tokens, e por que deixar folga dentro do `num_ctx`?
 - O que structured outputs garantem e o que não garantem?
 - Por que o LLM devolve ids em vez de escrever a Citação?
-- Por que o modelo escreveu os ids no texto, e por que o exemplo de saída usa uma Norma inventada?
+- Por que o modelo escreveu os ids no texto, o que a renumeração do servidor conserta e o que ela não conserta?
+- Por que o exemplo de saída usa uma Norma inventada, e por que ele precisa obedecer a todas as regras?

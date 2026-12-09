@@ -14,11 +14,13 @@ from artigocerto.resposta.llm import Mensagem
 
 ORCAMENTO_TOKENS_CONTEXTO = 3500
 
+NOME_OFICIAL_DO_EXEMPLO = "Lei de Exemplo nº 1, de 2 de janeiro de 2000"
+
 EXEMPLO_DE_SAIDA: dict[str, Any] = {
     "encontrou": True,
     "resposta": (
-        "A Norma garante a você o empréstimo gratuito de até três livros por vez [1]."
-        " O prazo para devolver é de 15 dias, e você pode renová-lo uma vez [2]."
+        f"A {NOME_OFICIAL_DO_EXEMPLO}, garante a você o empréstimo gratuito de até três livros"
+        " por vez [1]. O prazo para devolver é de 15 dias, e você pode renová-lo uma vez [2]."
     ),
     "citacoes": [
         {"marcador": 1, "dispositivos": ["exemplo:art3_cpt"]},
@@ -49,7 +51,7 @@ resposta vazia e sem citações. Não tente adivinhar.
 4. Escreva de 2 a 5 frases curtas, em linguagem simples, tratando a pessoa por "você".
 5. Explique o que as Normas dizem, sem opinar sobre o caso concreto: não comece com "sim" ou \
 "não", não diga se a pessoa tem razão, se vai ganhar nem o que ela deve fazer. Em vez de \
-"Sim, você pode", escreva o que a Norma prevê: "A Norma garante a você...".
+"Sim, você pode", escreva o que a Norma prevê, chamando-a pelo nome oficial, como no exemplo.
 6. Nunca repita nomes, documentos, endereços, telefones, e-mails ou outros dados pessoais que \
 apareçam na pergunta.
 7. Chame cada Norma pelo nome oficial que aparece no contexto.

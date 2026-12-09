@@ -70,31 +70,39 @@ As duas Recusas só fazem sentido juntas. Um sistema que recusa tudo tem Recusa 
 
 ## 6. Respostas fora do formato
 
-As métricas da seção 5 olham só as Citações. Na primeira avaliação (#35), o Acerto de artigo deu 0,67, e as 6 Respostas tinham o texto assim:
+As métricas da seção 5 olham só as Citações. Na primeira avaliação (#35), o Acerto de artigo deu 0,67, e as 6 Respostas saíram do LLM assim:
 
 > A lei exige que a loja online mostre seu nome e endereço em destaque. [comercio-eletronico:art2_cpt_inc1] [cdc:art33_cpt] [cdc:art37_par3] Se ela não mostrar, pode estar violando a legislação.
 
-As Citações estavam certas, mas a pessoa lê ids no lugar dos marcadores, e nenhum "[1]" no texto aponta para o cartão "[1]" (`montagem-do-prompt.md`, seção 7). Nenhuma métrica via o problema.
+As Citações estavam certas, e o modelo não seguiu o formato que o prompt pede (`montagem-do-prompt.md`, seção 7). Nenhuma métrica via isso.
 
-**Respostas fora do formato** conta as Respostas cujo texto tem pelo menos um destes problemas:
+**Respostas fora do formato** conta as Respostas cujo texto, do jeito que saiu do LLM, tem pelo menos um destes problemas. Antes de chegar à tela, `montar_resposta` (`resposta/cartoes.py`) conserta uma parte:
 
-| Problema | Exemplo | Por que quebra |
-| --- | --- | --- |
-| id no texto | `... em destaque. [cdc:art33_cpt]` | a pessoa lê um código no lugar do número |
-| marcador sem Citação | `[3]` no texto, mas nenhuma Citação válida de marcador 3 | o número não leva a cartão nenhum |
-| sem marcador | texto sem nenhum `[n]` | os cartões aparecem, mas nada no texto aponta para eles |
+| Problema | Exemplo | O que o servidor faz | O que a pessoa vê |
+| --- | --- | --- | --- |
+| id no texto | `… em destaque. [cdc:art33_cpt]` | entre colchetes, troca pelo número do cartão; fora deles, não reconhece | marcadores amontoados no fim da frase, ou o código cru |
+| marcador sem Citação | `[3]` no texto, mas nenhuma Citação válida de marcador 3 | tira o marcador | uma frase sem marcador |
+| sem marcador | texto sem nenhum `[n]` | nada | cartões que nada no texto aponta |
+
+É a mesma ideia das Citações inválidas: a validação protege a pessoa de um id inventado, e a métrica conta quantas vezes ela precisou agir. Aqui, a renumeração é a rede de proteção, e a métrica mede quanto o LLM segue o prompt. Por isso ela olha o texto antes da renumeração. Depois dela, um id entre colchetes já virou número, e a métrica não veria o erro do modelo.
 
 Decisões:
 
-- **Só Respostas.** Numa Recusa, a pessoa não vê o texto do LLM. A Pergunta `ipva-em-sao-paulo` terminou em Recusa com texto, e esse texto não conta.
+- **Só Respostas.** Numa Recusa, a pessoa não vê o texto do LLM. A Pergunta `ipva-em-sao-paulo` terminou em Recusa com texto, e esse texto não conta. A métrica e a coluna "Formato" da tabela usam a mesma regra (`problemas_da_resposta`).
 - **Uma Resposta conta uma vez**, mesmo com dois problemas. As 6 Respostas de 2026-12-09 tinham ids no texto e nenhum marcador, e a métrica dá 6.
-- **Qualquer id, válido ou inventado.** O que quebra a leitura é o formato `norma:artN...`, exista ele ou não.
-- **Marcador sem Citação válida.** Se a Citação de marcador 2 só tinha ids inventados, a validação a descartou e não há cartão [2]: conta como marcador sem Citação.
+- **Qualquer id, válido ou inventado.** O que mostra que o modelo misturou as duas partes é o formato `norma:artN...`, exista o id ou não.
+- **Marcador sem Citação válida.** Se a Citação de marcador 2 só tinha ids inventados, a validação a descartou, e não há cartão para o [2]: conta como marcador sem Citação.
 - **"Sem marcador" entra, embora a issue #41 só pedisse os dois primeiros.** Sem ele, um prompt que tirasse os ids do texto e não pusesse marcador nenhum zeraria a métrica sem consertar nada.
-- **`[1, 2]` vale como marcador.** A pessoa consegue ligar os dois números aos cartões.
+- **`[1, 2]` vale como marcador**, com a mesma sintaxe que a renumeração aceita.
 - **Contagem, não fração**, como as Citações inválidas: com 6 Respostas, "2 de 6" diz mais do que 0,33. No modo só de recuperação a métrica fica None.
 
-A métrica não pega a frase sem marcador no meio de uma Resposta que tem outros marcadores (a regra 2 do prompt): separar frases em português tem casos demais ("art. 5º", "R$ 1.000,00") para uma checagem simples. Para ela, a tabela por Pergunta mostra os problemas de cada Resposta, e o texto inteiro está no JSON.
+O que a métrica não pega:
+
+- **Frase sem marcador** no meio de uma Resposta que tem outros marcadores (a regra 2 do prompt). Separar frases em português tem casos demais ("art. 5º", "R$ 1.000,00") para uma checagem simples.
+- **Citação sem marcador no texto.** O cartão aparece, mas nada aponta para ele. Como a renumeração junta as Citações do mesmo artigo num cartão só, o cartão pode ter outro marcador apontando para ele, e a conta deixa de ser simples.
+- **Id reescrito pelo modelo**, como `CDC:art49` ou `[art49_cpt]`. Hoje o modelo copia o id exatamente como está no contexto.
+
+Para esses casos, a tabela por Pergunta mostra os problemas de cada Resposta, e o texto inteiro está no JSON.
 
 ## 7. Latência: p50 e p95
 
@@ -158,4 +166,4 @@ A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, 
 - Por que medir Recusa correta e Recusa indevida juntas?
 - Por que p50 e p95, e não a média? O que muda com 10 amostras?
 - Como uma Pergunta que copia o artigo infla as métricas?
-- Como o Acerto de artigo deu 0,67 com todas as Respostas ilegíveis, e o que a métrica de formato mede que ele não mede?
+- Por que a métrica de formato olha o texto antes da renumeração do servidor, e o que ela tem em comum com as Citações inválidas?

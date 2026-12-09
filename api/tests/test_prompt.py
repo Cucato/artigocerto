@@ -7,7 +7,7 @@ from artigocerto.avaliacao.metricas import problemas_de_formato
 from artigocerto.busca.modelos import DispositivoRecuperado, TrechoRecuperado
 from artigocerto.resposta.fluxo import Citacao
 from artigocerto.resposta.llm import ESQUEMA_SAIDA_LLM, Mensagem
-from artigocerto.resposta.prompt import EXEMPLO_DE_SAIDA, montar_prompt
+from artigocerto.resposta.prompt import EXEMPLO_DE_SAIDA, NOME_OFICIAL_DO_EXEMPLO, montar_prompt
 
 CDC = "Lei nº 8.078, de 11 de setembro de 1990"
 CONTEXTO_ART6 = "TÍTULO I - DOS DIREITOS DO CONSUMIDOR › CAPÍTULO III - DOS DIREITOS BÁSICOS"
@@ -345,7 +345,17 @@ def test_exemplo_de_saida_obedece_as_regras_que_ensina() -> None:
     assert 2 <= len(frases) <= 5
     assert all(re.search(r"\[\d+\]\.$", frase) for frase in frases)
     assert "você" in resposta.lower()
-    assert not re.match(r"(sim|não)", resposta, re.IGNORECASE)
+    assert not re.match(r"(sim|não)\b", resposta, re.IGNORECASE)
+
+
+def test_exemplo_de_saida_chama_a_norma_pelo_nome_oficial() -> None:
+    # Regra 7. Com "A Norma garante a você..." no exemplo, o modelo passou a escrever "A Norma".
+    sistema = prompt_de_sistema(montar_prompt(PERGUNTA, [ART49]))
+    resposta = EXEMPLO_DE_SAIDA["resposta"]
+
+    assert resposta.startswith(f"A {NOME_OFICIAL_DO_EXEMPLO},")
+    assert "a norma" not in resposta.lower()
+    assert '"A Norma' not in sistema
 
 
 def test_mesma_entrada_mesma_saida() -> None:

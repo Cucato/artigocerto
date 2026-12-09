@@ -7,6 +7,7 @@ from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.metricas import (
     ProblemaDeFormato,
     calcular_metricas,
+    problemas_da_resposta,
     problemas_de_formato,
 )
 from artigocerto.resposta.fluxo import Citacao
@@ -385,6 +386,16 @@ def test_recusa_com_ids_no_texto_nao_conta() -> None:
     )
 
     assert metricas.respostas_fora_do_formato == 0
+
+
+def test_so_respostas_tem_formato() -> None:
+    # A tabela por Pergunta e a métrica usam a mesma regra.
+    assert problemas_da_resposta(resultado(BOLO, "cdc:art6")) is None
+    assert problemas_da_resposta(com_llm(IPTU, recusa=True, resposta="[cdc:art6_cpt]")) is None
+    assert problemas_da_resposta(com_llm(GARANTIA, recusa=False, citados=("x",))) == []
+    assert problemas_da_resposta(
+        com_llm(GARANTIA, recusa=False, citados=("x",), resposta="Sem marcador.")
+    ) == [ProblemaDeFormato.SEM_MARCADOR]
 
 
 # Geração: Recusas

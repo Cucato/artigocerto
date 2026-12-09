@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado
-from artigocerto.avaliacao.metricas import K_RECALL, Metricas, problemas_de_formato
+from artigocerto.avaliacao.metricas import K_RECALL, Metricas, problemas_da_resposta
 
 ROTULOS = {
     "recall_em_5": "recall@5",
@@ -107,12 +107,8 @@ def _linha(r: ResultadoColetado) -> str:
     recusa = "—" if r.recusa is None else ("sim" if r.recusa else "não")
     citadas = ", ".join(i for c in r.citacoes for i in c.dispositivos) or "—"
     invalidas = ", ".join(r.citacoes_invalidas) or "—"
-    # Só Respostas têm formato: na Recusa, a pessoa não vê o texto do LLM.
-    formato = (
-        "—"
-        if r.recusa is None or r.recusa
-        else ", ".join(problemas_de_formato(r.resposta or "", r.citacoes)) or "ok"
-    )
+    problemas = problemas_da_resposta(r)
+    formato = "—" if problemas is None else ", ".join(problemas) or "ok"
     llm = "—" if r.latencia_llm_ms is None else f"{r.latencia_llm_ms:.0f}"
     celulas = [
         r.pergunta.id,
