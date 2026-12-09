@@ -59,6 +59,13 @@ async def buscar_similares(
     - `vetor_pergunta` é um vetor numpy normalizado; a conexão já tem o adaptador do pgvector
       registrado (`register_vector_async`), então ele pode ir direto como parâmetro.
     """
+    if vetor_pergunta.shape != (indexacao.dimensao,):
+        # Pergunta vetorizada com outro modelo que o da Indexação: melhor falhar aqui, com
+        # mensagem clara, que num erro de tipo do banco (ADR 0005).
+        raise ValueError(
+            f"vetor da Pergunta com forma {vetor_pergunta.shape}, "
+            f"mas a Indexação {indexacao.id} tem dimensão {indexacao.dimensao}"
+        )
     # A dimensão é um inteiro da própria Indexação; o modificador de tipo não aceita parâmetro.
     consulta = _SIMILARES.format(dimensao=sql.Literal(indexacao.dimensao))
     cursor = await conexao.execute(

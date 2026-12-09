@@ -101,7 +101,7 @@ async def test_trecho_identico_a_pergunta_vem_primeiro_com_distancia_zero(
             (indexacao.id,),
         ).fetchone()
 
-    primeiro, segundo, *_ = await _buscar(banco_com_acervo, indexacao, embedding)
+    primeiro, segundo, *_ = await _buscar(banco_com_acervo, indexacao, embedding.to_numpy())
 
     assert primeiro.trecho_id == trecho_id
     assert primeiro.distancia == pytest.approx(0, abs=1e-6)
@@ -150,6 +150,8 @@ async def test_consulta_usa_a_expressao_do_indice_hnsw_da_fase_2(banco_com_acerv
             await conexao.execute("SET LOCAL enable_seqscan = off")
             await conexao.execute("SET LOCAL enable_sort = off")
             await conexao.execute("SET LOCAL hnsw.ef_search = 3")
+            # Com a varredura iterativa (pgvector 0.8), o índice passaria de `ef_search`.
+            await conexao.execute("SET LOCAL hnsw.iterative_scan = off")
             similares = await buscar_similares(conexao, indexacao, PERGUNTA, 20)
 
     # Pelo HNSW, a busca devolve no máximo `ef_search` Trechos: só 3 prova que o índice serviu.
@@ -165,6 +167,21 @@ async def test_respeita_o_limite(banco_com_acervo: str) -> None:
     vinte = await _buscar(banco_com_acervo, indexacao, PERGUNTA)
 
     assert cinco == vinte[:5]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "vetor",
+    [PERGUNTA[:3], PERGUNTA.reshape(1, 4)],
+    ids=["outra dimensao", "matriz de uma linha"],
+)
+async def test_vetor_que_nao_e_da_dimensao_da_indexacao_e_rejeitado(
+    banco_com_acervo: str, vetor: Vetores
+) -> None:
+    indexacao = _indexar(banco_com_acervo)
+
+    with pytest.raises(ValueError, match="dimensão 4"):
+        await _buscar(banco_com_acervo, indexacao, vetor)
 
 
 def _so_arts_48_e_49_do_cdc(artigo: ArtigoParaChunking, *args: object) -> list[TrechoNovo]:
