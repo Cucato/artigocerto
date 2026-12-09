@@ -17,7 +17,14 @@ from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
 from artigocerto.avaliacao.conjunto import ConjuntoInvalido, PerguntaDeAvaliacao, ler_conjunto
 from artigocerto.avaliacao.metricas import calcular_metricas
 from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
-from artigocerto.busca.embedding import Embedder, ModeloAusente, ModeloCorrompido, baixar_modelo
+from artigocerto.busca.cache_embeddings import VetorizadorComCache
+from artigocerto.busca.embedding import (
+    Embedder,
+    ModeloAusente,
+    ModeloCorrompido,
+    Vetorizador,
+    baixar_modelo,
+)
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
 from artigocerto.config import Configuracao
 from artigocerto.normas.carga import carregar_acervo
@@ -112,15 +119,26 @@ def baixar_modelo_de_embedding() -> None:
 
 
 @app.command("indexar")
-def indexar_acervo() -> None:
+def indexar_acervo(
+    cache_embeddings: Annotated[
+        Path | None,
+        typer.Option(
+            "--cache-embeddings",
+            help="Diretório do cache de embeddings: só Trechos novos passam pelo modelo",
+        ),
+    ] = None,
+) -> None:
     """Gera os Trechos do Acervo, calcula os embeddings e ativa a nova Indexação."""
     configuracao = Configuracao()
+    cache = None
     try:
-        embedder = Embedder(configuracao.diretorio_modelo)
+        vetorizador: Vetorizador = Embedder(configuracao.diretorio_modelo)
+        if cache_embeddings is not None:
+            vetorizador = cache = VetorizadorComCache(vetorizador, cache_embeddings)
         with psycopg.connect(configuracao.database_url, autocommit=True) as conexao:
             relatorio = indexar(
                 conexao,
-                embedder,
+                vetorizador,
                 limite_artigo=configuracao.limite_artigo_tokens,
                 tamanho_janela=configuracao.tamanho_janela_tokens,
             )
@@ -134,6 +152,13 @@ def indexar_acervo() -> None:
         f"Indexação {relatorio.indexacao_id} ativa: "
         f"{relatorio.trechos} Trechos de {relatorio.artigos} artigos"
     )
+    if cache is not None:
+        for aviso in cache.avisos:
+            typer.echo(f"aviso: {aviso}")
+        typer.echo(
+            f"Cache de embeddings: {cache.reaproveitados} reaproveitados, "
+            f"{cache.calculados} calculados ({cache.arquivo})"
+        )
 
 
 @app.command()
