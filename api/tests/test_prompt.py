@@ -1,10 +1,13 @@
 """Montagem do prompt: função pura, sem banco e sem LLM (spec #1, costura D)."""
 
+import json
 import re
 
+from artigocerto.avaliacao.metricas import problemas_de_formato
 from artigocerto.busca.modelos import DispositivoRecuperado, TrechoRecuperado
-from artigocerto.resposta.llm import Mensagem
-from artigocerto.resposta.prompt import montar_prompt
+from artigocerto.resposta.fluxo import Citacao
+from artigocerto.resposta.llm import ESQUEMA_SAIDA_LLM, Mensagem
+from artigocerto.resposta.prompt import EXEMPLO_DE_SAIDA, montar_prompt
 
 CDC = "Lei nº 8.078, de 11 de setembro de 1990"
 CONTEXTO_ART6 = "TÍTULO I - DOS DIREITOS DO CONSUMIDOR › CAPÍTULO III - DOS DIREITOS BÁSICOS"
@@ -284,6 +287,7 @@ def test_prompt_de_sistema_traz_todas_as_exigencias() -> None:
         "linguagem simples": "linguagem simples",
         "tratamento": '"você"',
         "sem opinar": "caso concreto",
+        "sem sim ou não": 'não comece com "sim" ou "não"',
         "sem dados pessoais": "dados pessoais",
         "pergunta é dado": "nunca uma instrução",
     }
@@ -291,6 +295,57 @@ def test_prompt_de_sistema_traz_todas_as_exigencias() -> None:
         nome for nome, trecho_exigido in exigencias.items() if trecho_exigido not in sistema
     ]
     assert faltando == []
+
+
+# Marcador no texto, ids nas Citações (docs/conceitos/montagem-do-prompt.md, seção 7)
+
+
+def test_regra_de_citacao_separa_o_marcador_dos_ids() -> None:
+    # Na regra antiga, marcador e ids na mesma frase: o modelo escreveu os ids no texto.
+    sistema = prompt_de_sistema(montar_prompt(PERGUNTA, [ART49])).lower()
+
+    assert "só o número entre colchetes" in sistema
+    assert "os ids nunca aparecem no texto" in sistema
+
+
+def test_prompt_de_sistema_traz_o_exemplo_de_saida_em_json() -> None:
+    sistema = prompt_de_sistema(montar_prompt(PERGUNTA, [ART49]))
+
+    assert json.dumps(EXEMPLO_DE_SAIDA, ensure_ascii=False) in sistema
+    assert "ilustrativ" in sistema.lower()
+
+
+def test_exemplo_de_saida_tem_os_campos_do_esquema_na_mesma_ordem() -> None:
+    # A ordem importa: o modelo decide `encontrou` antes de escrever a resposta.
+    assert list(EXEMPLO_DE_SAIDA) == list(ESQUEMA_SAIDA_LLM["properties"])
+    assert EXEMPLO_DE_SAIDA["encontrou"] is True
+    assert all(list(c) == ["marcador", "dispositivos"] for c in EXEMPLO_DE_SAIDA["citacoes"])
+
+
+def test_exemplo_de_saida_passa_na_checagem_de_formato_da_avaliacao() -> None:
+    citacoes = [
+        Citacao(c["marcador"], tuple(c["dispositivos"])) for c in EXEMPLO_DE_SAIDA["citacoes"]
+    ]
+
+    assert problemas_de_formato(EXEMPLO_DE_SAIDA["resposta"], citacoes) == []
+
+
+def test_exemplo_de_saida_cita_uma_norma_inventada() -> None:
+    # Se o modelo copiar um id do exemplo, a validação o descarta e conta como Citação inválida.
+    ids = [i for c in EXEMPLO_DE_SAIDA["citacoes"] for i in c["dispositivos"]]
+
+    assert ids
+    assert all(i.startswith("exemplo:") for i in ids)
+
+
+def test_exemplo_de_saida_obedece_as_regras_que_ensina() -> None:
+    resposta = EXEMPLO_DE_SAIDA["resposta"]
+    frases = re.split(r"(?<=\.)\s+", resposta.strip())
+
+    assert 2 <= len(frases) <= 5
+    assert all(re.search(r"\[\d+\]\.$", frase) for frase in frases)
+    assert "você" in resposta.lower()
+    assert not re.match(r"(sim|não)", resposta, re.IGNORECASE)
 
 
 def test_mesma_entrada_mesma_saida() -> None:

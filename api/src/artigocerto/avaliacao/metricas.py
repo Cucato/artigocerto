@@ -3,13 +3,29 @@
 Núcleo do RAG (CLAUDE.md, "Regra de aprendizado"); o conceito está em docs/conceitos/avaliacao.md.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 
 from artigocerto.avaliacao.coleta import ResultadoColetado
 from artigocerto.avaliacao.conjunto import pertence_ao_artigo
+from artigocerto.resposta.fluxo import Citacao
 
 K_RECALL = 5
+
+_ID_CITAVEL = re.compile(r"\b[a-z0-9]+(?:-[a-z0-9]+)*:art\d[0-9a-z_-]*")
+"""Qualquer id no formato `norma:artN...` ("cdc:art49", "cdc:art6_cpt_inc1"), exista ou não."""
+_MARCADOR = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+"""`[1]`, ou `[1, 2]` para dois marcadores juntos."""
+
+
+class ProblemaDeFormato(StrEnum):
+    """O que impede a pessoa de ligar o texto da Resposta aos cartões de Citação."""
+
+    ID_NO_TEXTO = "id no texto"
+    MARCADOR_SEM_CITACAO = "marcador sem Citação"
+    SEM_MARCADOR = "sem marcador"
 
 
 @dataclass(frozen=True)
@@ -26,6 +42,8 @@ class Metricas:
     """Geração: das respondíveis com Dispositivos esperados, as que citaram algum deles."""
     citacoes_invalidas: int | None
     """Geração: total de ids inventados pelo LLM (descartados pela validação)."""
+    respostas_fora_do_formato: int | None
+    """Geração: Respostas com id no texto, marcador sem Citação ou nenhum marcador."""
     recusa_correta: float | None
     """Geração: Perguntas não respondíveis que terminaram em Recusa."""
     recusa_indevida: float | None
@@ -53,6 +71,8 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
       esperados, no segundo caso): uma Recusa conta como erro, mesmo que traga Citações.
     - Acerto de Dispositivo exige o id exato de um Dispositivo esperado.
     - Citações inválidas contam ids distintos por Pergunta.
+    - Respostas fora do formato contam só Respostas (numa Recusa a pessoa não vê o texto), uma
+      vez cada, com qualquer problema de `problemas_de_formato`.
     - Latências em milissegundos; percentis pela posição mais próxima (*nearest rank*), sobre
       todas as Perguntas da execução.
     """
@@ -80,6 +100,13 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
         citacoes_invalidas=sum(len(set(r.citacoes_invalidas)) for r in com_llm)
         if com_llm
         else None,
+        respostas_fora_do_formato=sum(
+            bool(problemas_de_formato(r.resposta or "", r.citacoes))
+            for r in com_llm
+            if not r.recusa
+        )
+        if com_llm
+        else None,
         recusa_correta=_media([bool(r.recusa) for r in nao_respondiveis_com_llm]),
         recusa_indevida=_media([bool(r.recusa) for r in respondiveis_com_llm]),
         latencia_busca_p50_ms=_percentil(latencias_busca, 50),
@@ -87,6 +114,25 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
         latencia_llm_p50_ms=_percentil(latencias_llm, 50) if latencias_llm else None,
         latencia_llm_p95_ms=_percentil(latencias_llm, 95) if latencias_llm else None,
     )
+
+
+def problemas_de_formato(resposta: str, citacoes: Sequence[Citacao]) -> list[ProblemaDeFormato]:
+    """Os problemas do texto de uma Resposta, na ordem de `ProblemaDeFormato`; vazio se nenhum.
+
+    `citacoes` são as que sobraram da validação: um marcador cuja Citação só tinha ids
+    inventados não tem cartão, e conta como marcador sem Citação.
+    """
+    marcadores = {
+        int(n) for grupo in _MARCADOR.findall(resposta) for n in re.split(r"\s*,\s*", grupo)
+    }
+    problemas = []
+    if _ID_CITAVEL.search(resposta):
+        problemas.append(ProblemaDeFormato.ID_NO_TEXTO)
+    if marcadores - {c.marcador for c in citacoes}:
+        problemas.append(ProblemaDeFormato.MARCADOR_SEM_CITACAO)
+    if not marcadores:
+        problemas.append(ProblemaDeFormato.SEM_MARCADOR)
+    return problemas
 
 
 def _posicao_do_esperado(resultado: ResultadoColetado) -> int | None:

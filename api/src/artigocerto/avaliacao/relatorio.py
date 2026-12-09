@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado
-from artigocerto.avaliacao.metricas import K_RECALL, Metricas
+from artigocerto.avaliacao.metricas import K_RECALL, Metricas, problemas_de_formato
 
 ROTULOS = {
     "recall_em_5": "recall@5",
@@ -16,6 +16,7 @@ ROTULOS = {
     "acerto_de_artigo": "Acerto de artigo",
     "acerto_de_dispositivo": "Acerto de Dispositivo",
     "citacoes_invalidas": "Citações inválidas",
+    "respostas_fora_do_formato": "Respostas fora do formato",
     "recusa_correta": "Recusa correta",
     "recusa_indevida": "Recusa indevida",
     "latencia_busca_p50_ms": "Latência da busca p50 (ms)",
@@ -94,8 +95,8 @@ def _tabela(execucao: Execucao) -> str:
         "## Por Pergunta",
         "",
         "| Pergunta | Tipo | Artigos esperados | Artigos nos 5 primeiros Trechos"
-        " | Recusa | Citações válidas | Citações inválidas | Busca (ms) | LLM (ms) |",
-        "| --- | --- | --- | --- | --- | --- | --- | ---: | ---: |",
+        " | Recusa | Citações válidas | Citações inválidas | Formato | Busca (ms) | LLM (ms) |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: |",
     ]
     linhas += [_linha(r) for r in execucao.coleta.resultados]
     return "\n".join(linhas) + "\n"
@@ -106,6 +107,12 @@ def _linha(r: ResultadoColetado) -> str:
     recusa = "—" if r.recusa is None else ("sim" if r.recusa else "não")
     citadas = ", ".join(i for c in r.citacoes for i in c.dispositivos) or "—"
     invalidas = ", ".join(r.citacoes_invalidas) or "—"
+    # Só Respostas têm formato: na Recusa, a pessoa não vê o texto do LLM.
+    formato = (
+        "—"
+        if r.recusa is None or r.recusa
+        else ", ".join(problemas_de_formato(r.resposta or "", r.citacoes)) or "ok"
+    )
     llm = "—" if r.latencia_llm_ms is None else f"{r.latencia_llm_ms:.0f}"
     celulas = [
         r.pergunta.id,
@@ -115,6 +122,7 @@ def _linha(r: ResultadoColetado) -> str:
         recusa,
         citadas,
         invalidas,
+        formato,
         f"{r.latencia_busca_ms:.0f}",
         llm,
     ]

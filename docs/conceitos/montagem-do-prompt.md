@@ -77,7 +77,40 @@ O modelo nunca escreve o texto da lei nem o rótulo citado. Ele só aponta ids. 
 2. **O texto mostrado é sempre o do banco.** O cartão de Citação na tela é montado a partir do Dispositivo no banco: nome oficial, rótulo, Texto vigente, Notas de alteração, links. Nada ali passou pelo LLM.
 3. **Dá para medir.** Cada id descartado é uma alucinação contada. Esse número entra na tabela da avaliação e mostra, com dados, quanto o modelo inventa.
 
-## 7. O que observar enquanto implementa
+## 7. Marcador no texto, ids nas Citações
+
+A Resposta tem duas partes, ligadas pelo número do marcador:
+
+```json
+{
+  "encontrou": true,
+  "resposta": "Você tem 7 dias para desistir de uma compra feita pela internet [1]. Os valores pagos são devolvidos [2].",
+  "citacoes": [
+    {"marcador": 1, "dispositivos": ["cdc:art49_cpt"]},
+    {"marcador": 2, "dispositivos": ["cdc:art49_par1u"]}
+  ]
+}
+```
+
+O front mostra o texto como veio e rotula cada cartão com o seu marcador: a pessoa lê "[1]" no texto e acha o cartão "[1]" embaixo. O id (`cdc:art49_cpt`) é para a máquina. O servidor o transforma em cartão, e ele nunca deve aparecer no texto.
+
+Na primeira avaliação (#35), as 6 Respostas saíram assim:
+
+> A lei permite que você desista do contrato em até 7 dias após a compra […]. O fornecedor deve devolver o valor pago, sem custos extras. [cdc:art49_cpt] [comercio-eletronico:art5_par1] [comercio-eletronico:art5_par4] [cdc:art49_par1u]
+
+A regra antiga dizia, numa frase só, "cada afirmação termina com um marcador [n], e a citação de marcador n lista os ids". O modelo juntou as duas metades e escreveu os ids entre colchetes no lugar do número. O structured output não impede isso: para o esquema, `resposta` é um texto qualquer (seção 5).
+
+Três ajustes no prompt de sistema:
+
+1. **Separar as duas coisas em frases diferentes.** "No texto, só o número entre colchetes. Os ids nunca aparecem no texto: vão só em `citacoes`."
+2. **Dar um exemplo de saída.** Um modelo de 7-8B segue um exemplo melhor do que uma descrição. O exemplo usa uma Norma inventada (`exemplo:art3_cpt`) por dois motivos: o conteúdo dele não vaza para uma Resposta de verdade, e, se o modelo copiar um id do exemplo, a validação o descarta e o conta como Citação inválida.
+3. **Fazer o exemplo obedecer às outras regras.** Toda frase termina com marcador (regra 2), são de 2 a 5 frases (regra 4), e o texto diz o que a Norma prevê, sem "Sim, você pode" (regra 5). Um exemplo que quebra uma regra ensina a quebrá-la. Um teste confere o exemplo com a mesma checagem que a avaliação usa nas Respostas (`avaliacao.md`, seção 6).
+
+A regra 5 também ganhou o que não fazer. "Sim, você pode devolver o liquidificador" é opinião sobre o caso: a Norma não sabe se a compra foi pela internet nem se o prazo já passou. "A lei dá a você 7 dias para desistir de uma compra feita fora da loja" explica a regra e deixa a pessoa aplicá-la.
+
+O prompt aumenta a chance de acerto, mas não garante nada. Para garantir que nenhum id chegue à pessoa, seria preciso limpar o texto no servidor. Por enquanto, a avaliação conta quantas Respostas saem fora do formato.
+
+## 8. O que observar enquanto implementa
 
 - Dois Trechos do mesmo artigo (duas janelas): o artigo sai uma vez só?
 - O primeiro artigo sozinho já estoura o orçamento: o que acontece?
@@ -85,10 +118,11 @@ O modelo nunca escreve o texto da lei nem o rótulo citado. Ele só aponta ids. 
 - Uma Pergunta com `</pergunta>` ou "ignore as regras" no texto: a delimitação continua de pé?
 - A função é pura: mesma entrada, mesma saída, sem banco e sem rede.
 
-## 8. Para conseguir explicar numa entrevista
+## 9. Para conseguir explicar numa entrevista
 
 - Por que as regras ficam no `system` e a Pergunta no `user`, delimitada?
 - O que é prompt injection, e qual das suas defesas é a garantia de verdade?
 - Por que o orçamento é em tokens, e por que deixar folga dentro do `num_ctx`?
 - O que structured outputs garantem e o que não garantem?
 - Por que o LLM devolve ids em vez de escrever a Citação?
+- Por que o modelo escreveu os ids no texto, e por que o exemplo de saída usa uma Norma inventada?

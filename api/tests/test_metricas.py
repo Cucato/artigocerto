@@ -1,10 +1,14 @@
-"""Métricas da avaliação: os cenários de docs/conceitos/avaliacao.md, seção 8, e as decisões."""
+"""Métricas da avaliação: cenários de docs/conceitos/avaliacao.md (seções 6 e 9) e decisões."""
 
 import pytest
 
 from artigocerto.avaliacao.coleta import ResultadoColetado, TrechoColetado
 from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
-from artigocerto.avaliacao.metricas import calcular_metricas
+from artigocerto.avaliacao.metricas import (
+    ProblemaDeFormato,
+    calcular_metricas,
+    problemas_de_formato,
+)
 from artigocerto.resposta.fluxo import Citacao
 
 ARREPENDIMENTO = PerguntaDeAvaliacao(
@@ -42,8 +46,9 @@ def resultado(
     citados: tuple[str, ...] = (),
     invalidas: tuple[str, ...] = (),
     llm_ms: float | None = None,
+    resposta: str | None = None,
 ) -> ResultadoColetado:
-    """Um Trecho por artigo listado, na ordem da busca; `citados` vira uma Citação válida."""
+    """Um Trecho por artigo listado, na ordem da busca; `citados` vira a Citação válida [1]."""
     return ResultadoColetado(
         pergunta=pergunta,
         trechos=tuple(
@@ -52,6 +57,7 @@ def resultado(
         ),
         latencia_busca_ms=busca_ms,
         recusa=recusa,
+        resposta=resposta,
         citacoes=(Citacao(1, citados),) if citados else (),
         citacoes_invalidas=invalidas,
         latencia_llm_ms=llm_ms,
@@ -65,6 +71,7 @@ def com_llm(
     citados: tuple[str, ...] = (),
     invalidas: tuple[str, ...] = (),
     llm_ms: float = 2000.0,
+    resposta: str = "O que a Norma diz [1].",
 ) -> ResultadoColetado:
     return resultado(
         pergunta,
@@ -73,6 +80,7 @@ def com_llm(
         citados=citados,
         invalidas=invalidas,
         llm_ms=llm_ms,
+        resposta=resposta,
     )
 
 
@@ -157,6 +165,7 @@ def test_modo_so_de_recuperacao_deixa_a_geracao_none() -> None:
     assert metricas.acerto_de_artigo is None
     assert metricas.acerto_de_dispositivo is None
     assert metricas.citacoes_invalidas is None
+    assert metricas.respostas_fora_do_formato is None
     assert metricas.recusa_correta is None
     assert metricas.recusa_indevida is None
     assert metricas.latencia_llm_p50_ms is None
@@ -262,6 +271,120 @@ def test_sem_ids_inventados_as_citacoes_invalidas_sao_zero() -> None:
     metricas = calcular_metricas([com_llm(BOLO, recusa=True)])
 
     assert metricas.citacoes_invalidas == 0
+
+
+# Geração: formato da Resposta (docs/conceitos/avaliacao.md, seção 6)
+
+# Uma das 6 Respostas de 2026-12-09: ids no lugar dos marcadores.
+IDS_NO_LUGAR_DOS_MARCADORES = (
+    "A lei exige que a loja online mostre seu nome e endereço em destaque."
+    " [comercio-eletronico:art2_cpt_inc1] [cdc:art33_cpt] [cdc:art37_par3]"
+    " Se ela não mostrar, pode estar violando a legislação."
+)
+
+
+def citacoes(*marcadores: int) -> tuple[Citacao, ...]:
+    return tuple(Citacao(m, ("cdc:art49_cpt",)) for m in marcadores)
+
+
+def test_resposta_com_marcadores_e_suas_citacoes_esta_no_formato() -> None:
+    texto = "Você tem 7 dias para desistir [1]. O valor pago é devolvido [2]."
+
+    assert problemas_de_formato(texto, citacoes(1, 2)) == []
+
+
+def test_ids_no_lugar_dos_marcadores_como_em_2026_12_09() -> None:
+    assert problemas_de_formato(IDS_NO_LUGAR_DOS_MARCADORES, citacoes(1)) == [
+        ProblemaDeFormato.ID_NO_TEXTO,
+        ProblemaDeFormato.SEM_MARCADOR,
+    ]
+
+
+def test_id_fora_de_colchetes_e_id_de_artigo_tambem_sao_ids_no_texto() -> None:
+    assert ProblemaDeFormato.ID_NO_TEXTO in problemas_de_formato(
+        "Veja inquilinato:art6_par1u [1].", citacoes(1)
+    )
+    assert ProblemaDeFormato.ID_NO_TEXTO in problemas_de_formato(
+        "Veja o cdc:art49 [1].", citacoes(1)
+    )
+
+
+def test_id_inventado_no_texto_tambem_conta() -> None:
+    # O que quebra a leitura é o formato do id, exista ele ou não.
+    assert problemas_de_formato("Dobro do valor [1]. [cdc:art500_cpt]", citacoes(1)) == [
+        ProblemaDeFormato.ID_NO_TEXTO
+    ]
+
+
+def test_marcador_sem_citacao_correspondente() -> None:
+    texto = "Você tem 7 dias [1]. O valor é devolvido [2]."
+
+    assert problemas_de_formato(texto, citacoes(1)) == [ProblemaDeFormato.MARCADOR_SEM_CITACAO]
+
+
+def test_marcadores_agrupados_valem_quando_todos_tem_citacao() -> None:
+    texto = "Você tem 7 dias para desistir [1, 2]."
+
+    assert problemas_de_formato(texto, citacoes(1, 2)) == []
+    assert problemas_de_formato(texto, citacoes(1)) == [ProblemaDeFormato.MARCADOR_SEM_CITACAO]
+
+
+def test_texto_sem_nenhum_marcador() -> None:
+    texto = "Você tem 7 dias para desistir. O valor é devolvido."
+
+    assert problemas_de_formato(texto, citacoes(1)) == [ProblemaDeFormato.SEM_MARCADOR]
+
+
+def test_artigo_e_valores_no_texto_nao_sao_ids_nem_marcadores() -> None:
+    assert problemas_de_formato("Multa de R$ 1.000,00, art. 5º [1].", citacoes(1)) == []
+
+
+def test_conta_as_respostas_fora_do_formato_uma_vez_cada() -> None:
+    metricas = calcular_metricas(
+        [
+            com_llm(ARREPENDIMENTO, recusa=False, citados=("cdc:art49_cpt",)),
+            com_llm(
+                ARREPENDIMENTO,
+                recusa=False,
+                citados=("cdc:art49_cpt",),
+                resposta=IDS_NO_LUGAR_DOS_MARCADORES,
+            ),
+            com_llm(
+                GARANTIA,
+                recusa=False,
+                citados=("inquilinato:art37_cpt",),
+                resposta="Pode pedir só uma garantia [1]. Veja o parágrafo [2].",
+            ),
+        ]
+    )
+
+    assert metricas.respostas_fora_do_formato == 2
+
+
+def test_marcador_cuja_citacao_so_tinha_ids_inventados_fica_fora_do_formato() -> None:
+    # A validação descartou a Citação 2 inteira: não há cartão [2] para o marcador [2].
+    metricas = calcular_metricas(
+        [
+            com_llm(
+                ARREPENDIMENTO,
+                recusa=False,
+                citados=("cdc:art49_cpt",),
+                invalidas=("cdc:art49_par2",),
+                resposta="Você tem 7 dias [1]. Há um prazo extra [2].",
+            )
+        ]
+    )
+
+    assert metricas.respostas_fora_do_formato == 1
+
+
+def test_recusa_com_ids_no_texto_nao_conta() -> None:
+    # Numa Recusa, a pessoa não vê o texto do LLM.
+    metricas = calcular_metricas(
+        [com_llm(IPTU, recusa=True, resposta="Não há norma sobre isso. [cdc:art6_cpt]")]
+    )
+
+    assert metricas.respostas_fora_do_formato == 0
 
 
 # Geração: Recusas

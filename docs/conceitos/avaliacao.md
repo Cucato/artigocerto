@@ -68,7 +68,35 @@ Só existem no modo completo, com o LLM:
 
 As duas Recusas só fazem sentido juntas. Um sistema que recusa tudo tem Recusa correta = 1,0 e Recusa indevida = 1,0; um que nunca recusa tem 0 e 0. O bom é a primeira alta e a segunda baixa.
 
-## 6. Latência: p50 e p95
+## 6. Respostas fora do formato
+
+As métricas da seção 5 olham só as Citações. Na primeira avaliação (#35), o Acerto de artigo deu 0,67, e as 6 Respostas tinham o texto assim:
+
+> A lei exige que a loja online mostre seu nome e endereço em destaque. [comercio-eletronico:art2_cpt_inc1] [cdc:art33_cpt] [cdc:art37_par3] Se ela não mostrar, pode estar violando a legislação.
+
+As Citações estavam certas, mas a pessoa lê ids no lugar dos marcadores, e nenhum "[1]" no texto aponta para o cartão "[1]" (`montagem-do-prompt.md`, seção 7). Nenhuma métrica via o problema.
+
+**Respostas fora do formato** conta as Respostas cujo texto tem pelo menos um destes problemas:
+
+| Problema | Exemplo | Por que quebra |
+| --- | --- | --- |
+| id no texto | `... em destaque. [cdc:art33_cpt]` | a pessoa lê um código no lugar do número |
+| marcador sem Citação | `[3]` no texto, mas nenhuma Citação válida de marcador 3 | o número não leva a cartão nenhum |
+| sem marcador | texto sem nenhum `[n]` | os cartões aparecem, mas nada no texto aponta para eles |
+
+Decisões:
+
+- **Só Respostas.** Numa Recusa, a pessoa não vê o texto do LLM. A Pergunta `ipva-em-sao-paulo` terminou em Recusa com texto, e esse texto não conta.
+- **Uma Resposta conta uma vez**, mesmo com dois problemas. As 6 Respostas de 2026-12-09 tinham ids no texto e nenhum marcador, e a métrica dá 6.
+- **Qualquer id, válido ou inventado.** O que quebra a leitura é o formato `norma:artN...`, exista ele ou não.
+- **Marcador sem Citação válida.** Se a Citação de marcador 2 só tinha ids inventados, a validação a descartou e não há cartão [2]: conta como marcador sem Citação.
+- **"Sem marcador" entra, embora a issue #41 só pedisse os dois primeiros.** Sem ele, um prompt que tirasse os ids do texto e não pusesse marcador nenhum zeraria a métrica sem consertar nada.
+- **`[1, 2]` vale como marcador.** A pessoa consegue ligar os dois números aos cartões.
+- **Contagem, não fração**, como as Citações inválidas: com 6 Respostas, "2 de 6" diz mais do que 0,33. No modo só de recuperação a métrica fica None.
+
+A métrica não pega a frase sem marcador no meio de uma Resposta que tem outros marcadores (a regra 2 do prompt): separar frases em português tem casos demais ("art. 5º", "R$ 1.000,00") para uma checagem simples. Para ela, a tabela por Pergunta mostra os problemas de cada Resposta, e o texto inteiro está no JSON.
+
+## 7. Latência: p50 e p95
 
 A média esconde a cauda. Dez latências de busca, em ms:
 
@@ -85,7 +113,7 @@ A média é 59,9 ms, e nenhuma Pergunta levou isso. O **p50** (mediana) diz como
 
 Com poucas amostras, o p95 é praticamente o máximo. Escolha um método, registre num teste e saiba explicar a escolha. Busca e LLM têm latências separadas: a busca leva dezenas de milissegundos, o LLM leva segundos, e somar as duas esconde a busca.
 
-## 7. Escrever Perguntas sem vazar o vocabulário
+## 8. Escrever Perguntas sem vazar o vocabulário
 
 O caput do art. 49 do CDC diz: "O consumidor pode **desistir do contrato**, no **prazo de 7 dias** [...] sempre que a contratação [...] ocorrer **fora do estabelecimento comercial**".
 
@@ -109,7 +137,7 @@ A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, 
 
 **Tamanho da amostra.** Com 10 Perguntas, pelo menos 4 delas não respondíveis (uma de cada tipo), sobram no máximo 6 respondíveis. Cada uma vale uns 17 pontos percentuais no recall@5: uma a mais ou a menos muda o recall de 0,67 para 0,83. Diferenças pequenas entre duas execuções não querem dizer nada. A fase 2 sobe para cerca de 40 Perguntas.
 
-## 8. O que observar enquanto implementa
+## 9. O que observar enquanto implementa
 
 `ResultadoColetado` (em `avaliacao/coleta.py`) traz a Pergunta com tipo e esperados, os Trechos na ordem da busca, e `recusa`, `citacoes`, `citacoes_invalidas` e `latencia_llm_ms`, que ficam None ou vazios no modo só de recuperação. Cenários para pensar antes de codar:
 
@@ -119,8 +147,10 @@ A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, 
 - Duas janelas do mesmo artigo esperado, nas posições 2 e 4: o MRR usa a 2.
 - Citação válida de um Dispositivo que não é o esperado, mas está no artigo esperado: acerta artigo e erra Dispositivo.
 - Uma Pergunta só, para os percentis.
+- Resposta com `[2]` no texto cuja Citação 2 só tinha ids inventados: fora do formato.
+- Recusa com texto cheio de ids: não conta, porque a pessoa não vê o texto.
 
-## 9. Para conseguir explicar numa entrevista
+## 10. Para conseguir explicar numa entrevista
 
 - Por que avaliar recuperação e geração separadamente, e o que cada metade diagnostica?
 - O que é recall@k, e qual a diferença para Hit@k? Qual o ArtigoCerto usa, e por quê?
@@ -128,3 +158,4 @@ A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, 
 - Por que medir Recusa correta e Recusa indevida juntas?
 - Por que p50 e p95, e não a média? O que muda com 10 amostras?
 - Como uma Pergunta que copia o artigo infla as métricas?
+- Como o Acerto de artigo deu 0,67 com todas as Respostas ilegíveis, e o que a métrica de formato mede que ele não mede?
