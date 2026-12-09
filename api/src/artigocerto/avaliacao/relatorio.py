@@ -48,7 +48,12 @@ def caminho_do_conjunto(caminho: PurePath, raiz: PurePath) -> str:
     fora dela, só o nome do arquivo. O caminho absoluto mudaria de máquina para máquina e
     exporia o diretório local num arquivo público; o `hash_conjunto` já identifica o conteúdo.
     Os dois caminhos chegam resolvidos (absolutos, sem `..`).
+
+    Na imagem Docker, o pacote fica em `/app/src` e a raiz calculada é a raiz do disco: aí não
+    há repositório, e vale só o nome do arquivo.
     """
+    if raiz.parent == raiz:
+        return caminho.name
     try:
         return caminho.relative_to(raiz).as_posix()
     except ValueError:

@@ -183,6 +183,9 @@ def avaliar(
     except ConjuntoInvalido as erro:
         typer.echo(f"erro no Conjunto de avaliação: {erro}", err=True)
         raise typer.Exit(1) from erro
+    # Antes da coleta, que no modo completo leva minutos: o hash descreve o Conjunto avaliado,
+    # mesmo que alguém edite o arquivo enquanto o LLM responde.
+    hash_conjunto = hashlib.sha256(caminho.read_bytes()).hexdigest()
     try:
         embedder = Embedder(configuracao.diretorio_modelo)
         coleta = _rodar(_coletar(configuracao, perguntas, embedder, so_recuperacao))
@@ -201,7 +204,7 @@ def avaliar(
     execucao = Execucao(
         quando=datetime.now().astimezone(),
         conjunto=caminho_do_conjunto(caminho.resolve(), RAIZ_REPOSITORIO),
-        hash_conjunto=hashlib.sha256(caminho.read_bytes()).hexdigest(),
+        hash_conjunto=hash_conjunto,
         modelo_llm=None if so_recuperacao else configuracao.modelo_llm,
         coleta=coleta,
         metricas=calcular_metricas(coleta.resultados),

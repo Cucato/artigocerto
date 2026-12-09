@@ -5,6 +5,7 @@ roteirizado recebe; as reais têm testes próprios (test_busca_exata.py e test_p
 """
 
 import dataclasses
+import hashlib
 import json
 from collections.abc import Sequence
 from datetime import datetime
@@ -25,7 +26,7 @@ from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
 from artigocerto.busca.modelos import TrechoRecuperado
-from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
+from artigocerto.config import RAIZ_REPOSITORIO
 from artigocerto.resposta.fluxo import Citacao
 from artigocerto.resposta.llm import LLMRoteirizado, Mensagem
 from tests.apoio import VetorizadorFalso, um_trecho_por_artigo
@@ -350,12 +351,35 @@ def test_conjunto_fora_do_repositorio_grava_so_o_nome() -> None:
     assert caminho_do_conjunto(caminho, PureWindowsPath(r"C:\ArtigoCerto")) == "rascunho.yaml"
 
 
-def test_conjunto_padrao_grava_o_caminho_relativo() -> None:
-    padrao = Configuracao().diretorio_dados / "avaliacao" / "conjunto.yaml"
+def test_sem_repositorio_grava_so_o_nome() -> None:
+    # Na imagem Docker, o pacote fica em /app/src e a raiz calculada é "/".
+    caminho = PurePosixPath("/home/luan/rascunhos/conjunto.yaml")
 
-    assert caminho_do_conjunto(padrao.resolve(), RAIZ_REPOSITORIO) == (
-        "dados/avaliacao/conjunto.yaml"
+    assert caminho_do_conjunto(caminho, PurePosixPath("/")) == "conjunto.yaml"
+
+
+def test_avaliar_sem_conjunto_grava_o_padrao_relativo_a_raiz(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DIRETORIO_DADOS", raising=False)
+    monkeypatch.setenv("DATABASE_URL", banco_indexado)
+    monkeypatch.setattr("artigocerto.__main__.Embedder", lambda _: VetorizadorFalso())
+    # O Conjunto versionado espera artigos fora do Acervo de teste: lido, mas trocado pelo BOLO.
+    monkeypatch.setattr("artigocerto.__main__.ler_conjunto", lambda _: [BOLO])
+    resultados = tmp_path / "resultados"
+
+    resultado = CliRunner().invoke(
+        app,
+        ["avaliar", "--so-recuperacao", "--resultados", str(resultados)],
+        catch_exceptions=False,
     )
+
+    assert resultado.exit_code == 0, resultado.output
+    (destino,) = resultados.iterdir()
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["conjunto"] == "dados/avaliacao/conjunto.yaml"
+    padrao = RAIZ_REPOSITORIO / "dados" / "avaliacao" / "conjunto.yaml"
+    assert dados["hash_conjunto"] == hashlib.sha256(padrao.read_bytes()).hexdigest()
 
 
 def test_avaliar_grava_o_conjunto_sem_o_caminho_local(
