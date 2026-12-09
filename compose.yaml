@@ -32,6 +32,8 @@ services:
       # Só com o widget no front (fase 5); ligado antes disso, bloqueia todas as Perguntas.
       TURNSTILE_ATIVO: ${TURNSTILE_ATIVO:-false}
       TURNSTILE_SEGREDO: ${TURNSTILE_SEGREDO:-}
+      # Vazio, o Sentry fica desligado. Ligado, não recebe Pergunta nem IP (web/privacidade.py).
+      SENTRY_DSN: ${SENTRY_DSN:-}
     volumes:
       # Baixado com `python -m artigocerto baixar-modelo`; sem ele, /api/pronto responde 503.
       - ./dados/modelos:/modelos:ro
