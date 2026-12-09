@@ -235,3 +235,23 @@ def test_indexacao_inclui_todas_as_normas_do_acervo(banco_com_acervo: str) -> No
         ).fetchall()
 
     assert normas == [("cdc",), ("clt",), ("comercio-eletronico",), ("inquilinato",), ("lgpd",)]
+
+
+def test_indexar_com_o_chunking_v1_grava_o_cabecalho_e_um_trecho_por_artigo(
+    banco_com_acervo: str,
+) -> None:
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        relatorio = indexar(conexao, VetorizadorFalso())
+        (texto_do_49,) = conexao.execute(  # type: ignore[misc]
+            "SELECT t.texto FROM trecho t JOIN dispositivo a ON a.id = t.artigo_id"
+            " JOIN norma n ON n.id = a.norma_id"
+            " WHERE t.indexacao_id = %s AND n.slug = 'cdc' AND a.id_local = 'art49'",
+            (relatorio.indexacao_id,),
+        ).fetchone()
+
+    assert relatorio.trechos == relatorio.artigos
+    assert texto_do_49.splitlines()[0] == (
+        "Lei nº 8.078, de 11 de setembro de 1990 (CDC) › TÍTULO I - DOS DIREITOS DO CONSUMIDOR"
+        " › CAPÍTULO VI - DA PROTEÇÃO CONTRATUAL › Seção I - Disposições Gerais › Art. 49."
+    )
+    assert texto_do_49.splitlines()[2].startswith("Parágrafo único. Se o consumidor exercitar")
