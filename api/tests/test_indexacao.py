@@ -13,19 +13,12 @@ from artigocerto.busca.consultas import (
 )
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
 from artigocerto.normas.carga import carregar_acervo
-from tests.apoio import VetorizadorFalso, ingerir_sem_rede, preparar_dados
-
-
-def um_trecho_por_artigo(
-    artigo: ArtigoParaChunking, contar_tokens: object, limite: int, janela: int
-) -> list[TrechoNovo]:
-    texto = " ".join(d.texto_vigente for d in artigo.dispositivos)
-    return [
-        TrechoNovo(
-            texto=f"{artigo.artigo.rotulo} {texto}",
-            dispositivos=tuple(d.id_local for d in artigo.dispositivos),
-        )
-    ]
+from tests.apoio import (
+    VetorizadorFalso,
+    ingerir_sem_rede,
+    preparar_dados,
+    um_trecho_por_artigo,
+)
 
 
 def test_indexar_cria_indexacao_ativa_com_identidade_do_modelo(banco_com_acervo: str) -> None:

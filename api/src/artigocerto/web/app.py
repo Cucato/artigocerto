@@ -15,6 +15,7 @@ from pydantic import BaseModel, StringConstraints
 from artigocerto.busca.embedding import Embedder, Vetorizador
 from artigocerto.config import Configuracao
 from artigocerto.normas.consultas import listar_acervo
+from artigocerto.resposta.fluxo import TAMANHO_MAXIMO_PERGUNTA
 from artigocerto.resposta.recusa import Recusa
 from artigocerto.web.carregamento import CarregamentoDoModelo
 from artigocerto.web.limites import (
@@ -27,7 +28,6 @@ from artigocerto.web.limites import (
 )
 from artigocerto.web.turnstile import VerificadorTurnstile
 
-TAMANHO_MAXIMO_PERGUNTA = 500
 # Janelas vencidas somem em até 10 minutos (a Política de privacidade promete "em seguida").
 INTERVALO_LIMPEZA_SEGUNDOS = 600
 registro = logging.getLogger(__name__)

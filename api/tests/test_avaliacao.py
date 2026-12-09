@@ -1,0 +1,284 @@
+"""Comando de avaliação: coleta pelo caminho da API e resultados versionados.
+
+A busca e a montagem do prompt são pontos de encaixe do Luan (#6 e #8): aqui entram falsos, e o
+LLM é o roteirizado.
+"""
+
+import dataclasses
+import json
+from collections.abc import Sequence
+from datetime import datetime
+from pathlib import Path
+
+import psycopg
+import pytest
+from pgvector.psycopg import register_vector_async
+from psycopg import AsyncConnection
+from typer.testing import CliRunner
+
+from artigocerto.__main__ import app
+from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
+from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
+from artigocerto.avaliacao.metricas import Metricas
+from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
+from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
+from artigocerto.busca.embedding import Vetores
+from artigocerto.busca.indexacao import indexar
+from artigocerto.busca.modelos import TrechoRecuperado
+from artigocerto.resposta.fluxo import Citacao
+from artigocerto.resposta.llm import LLMRoteirizado, Mensagem
+from tests.apoio import VetorizadorFalso, um_trecho_por_artigo
+
+pytestmark = pytest.mark.anyio
+
+ARREPENDIMENTO = PerguntaDeAvaliacao(
+    id="arrependimento",
+    pergunta="Comprei pela internet e me arrependi, posso devolver?",
+    tipo=TipoDePergunta.RESPONDIVEL,
+    artigos=("cdc:art49",),
+    dispositivos=("cdc:art49_cpt",),
+)
+BOLO = PerguntaDeAvaliacao(
+    id="bolo",
+    pergunta="Receita de bolo de cenoura?",
+    tipo=TipoDePergunta.FORA_DO_ASSUNTO,
+    artigos=(),
+)
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+def banco_indexado(banco_com_acervo: str) -> str:
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+    return banco_com_acervo
+
+
+async def conectar(url: str) -> AsyncConnection:
+    conexao = await AsyncConnection.connect(url, autocommit=True)
+    await register_vector_async(conexao)
+    return conexao
+
+
+class BuscaFalsa:
+    """Devolve sempre os Trechos destes artigos do CDC, nesta ordem."""
+
+    def __init__(self, *artigos: str) -> None:
+        self.artigos = artigos
+
+    async def __call__(
+        self, conexao: AsyncConnection, indexacao: IndexacaoAtiva, vetor: Vetores, limite: int
+    ) -> list[TrechoSimilar]:
+        similares = []
+        for posicao, artigo in enumerate(self.artigos):
+            cursor = await conexao.execute(
+                "SELECT t.id FROM trecho t JOIN dispositivo a ON a.id = t.artigo_id"
+                " JOIN norma n ON n.id = a.norma_id"
+                " WHERE t.indexacao_id = %s AND n.slug = 'cdc' AND a.id_local = %s",
+                (indexacao.id, artigo),
+            )
+            (trecho_id,) = await cursor.fetchone()  # type: ignore[misc]
+            similares.append(TrechoSimilar(trecho_id, 0.1 * (posicao + 1)))
+        return similares
+
+
+def montar_falso(pergunta: str, trechos: Sequence[TrechoRecuperado]) -> list[Mensagem]:
+    return [Mensagem("user", f"{pergunta} | {len(trechos)} Trechos")]
+
+
+def saida_do_llm(encontrou: bool, *citacoes: list[str]) -> dict[str, object]:
+    return {
+        "encontrou": encontrou,
+        "resposta": "Sim, em 7 dias [1]." if encontrou else "",
+        "citacoes": [{"marcador": i, "dispositivos": ids} for i, ids in enumerate(citacoes, 1)],
+    }
+
+
+async def test_coleta_trechos_citacoes_e_ids_inventados(banco_indexado: str) -> None:
+    busca = BuscaFalsa("art6", "art49")
+    llm = LLMRoteirizado(
+        [saida_do_llm(True, ["cdc:art49_cpt", "cdc:art999_cpt", "cdc:art49_cpt"], ["inventado"])]
+    )
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao, [ARREPENDIMENTO], VetorizadorFalso(), llm, buscar=busca, montar=montar_falso
+        )
+
+    (resultado,) = coleta.resultados
+    assert [(t.artigo, t.distancia) for t in resultado.trechos] == [
+        ("cdc:art6", pytest.approx(0.1)),
+        ("cdc:art49", pytest.approx(0.2)),
+    ]
+    assert resultado.trechos[1].dispositivos == ("cdc:art49_cpt", "cdc:art49_par1u")
+    assert llm.pedidos[0].mensagens == [Mensagem("user", f"{ARREPENDIMENTO.pergunta} | 2 Trechos")]
+    assert resultado.recusa is False
+    assert resultado.resposta == "Sim, em 7 dias [1]."
+    assert resultado.citacoes == (Citacao(1, ("cdc:art49_cpt",)),)
+    assert resultado.citacoes_invalidas == ("cdc:art999_cpt", "inventado")
+    assert resultado.latencia_busca_ms >= 0
+    assert resultado.latencia_llm_ms is not None and resultado.latencia_llm_ms >= 0
+
+
+@pytest.mark.parametrize(
+    "saida",
+    [saida_do_llm(False), saida_do_llm(True, ["cdc:art999_cpt"])],
+    ids=["llm-sem-base", "so-ids-inventados"],
+)
+async def test_recusa_quando_nao_ha_base_ou_citacao_valida(
+    banco_indexado: str, saida: dict[str, object]
+) -> None:
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao,
+            [BOLO],
+            VetorizadorFalso(),
+            LLMRoteirizado([saida]),
+            buscar=BuscaFalsa("art49"),
+            montar=montar_falso,
+        )
+
+    assert coleta.resultados[0].recusa is True
+    assert coleta.resultados[0].citacoes == ()
+
+
+async def test_modo_so_de_recuperacao_dispensa_o_llm(banco_indexado: str) -> None:
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao, [ARREPENDIMENTO, BOLO], VetorizadorFalso(), None, buscar=BuscaFalsa("art49")
+        )
+
+    assert [r.pergunta.id for r in coleta.resultados] == ["arrependimento", "bolo"]
+    for resultado in coleta.resultados:
+        assert [t.artigo for t in resultado.trechos] == ["cdc:art49"]
+        assert resultado.recusa is None and resultado.resposta is None
+        assert resultado.latencia_llm_ms is None
+    assert coleta.indexacao.estrategia_chunking == "v1"
+    assert coleta.indexacao.hash_modelo == VetorizadorFalso.identidade.hash
+
+
+async def test_id_esperado_fora_do_acervo_impede_a_avaliacao(banco_indexado: str) -> None:
+    errada = dataclasses.replace(
+        ARREPENDIMENTO, artigos=("cdc:art49", "cdc:art9999"), dispositivos=()
+    )
+    async with await conectar(banco_indexado) as conexao:
+        with pytest.raises(AvaliacaoImpossivel, match="cdc:art9999"):
+            await coletar(conexao, [errada], VetorizadorFalso(), None, buscar=BuscaFalsa())
+
+
+async def test_indexacao_de_outro_modelo_impede_a_avaliacao(banco_indexado: str) -> None:
+    class OutroModelo(VetorizadorFalso):
+        identidade = dataclasses.replace(VetorizadorFalso.identidade, hash="1" * 64)
+
+    async with await conectar(banco_indexado) as conexao:
+        with pytest.raises(AvaliacaoImpossivel, match="outro modelo"):
+            await coletar(conexao, [BOLO], OutroModelo(), None, buscar=BuscaFalsa())
+
+
+async def test_sem_indexacao_ativa_impede_a_avaliacao(banco_indexado: str) -> None:
+    async with await conectar(banco_indexado) as conexao:
+        await conexao.execute("UPDATE indexacao SET ativa = false")
+        with pytest.raises(AvaliacaoImpossivel, match="rode `indexar`"):
+            await coletar(conexao, [BOLO], VetorizadorFalso(), None, buscar=BuscaFalsa())
+
+
+async def coleta_completa(url: str) -> Coleta:
+    async with await conectar(url) as conexao:
+        return await coletar(
+            conexao,
+            [ARREPENDIMENTO, BOLO],
+            VetorizadorFalso(),
+            LLMRoteirizado(
+                [saida_do_llm(True, ["cdc:art49_cpt", "x:art1_cpt"]), saida_do_llm(False)]
+            ),
+            buscar=BuscaFalsa("art49", "art6"),
+            montar=montar_falso,
+        )
+
+
+def execucao(coleta: Coleta, metricas: Metricas | None, modelo_llm: str | None) -> Execucao:
+    return Execucao(
+        quando=datetime(2026, 12, 9, 14, 30).astimezone(),
+        conjunto="dados/avaliacao/conjunto.yaml",
+        hash_conjunto="ab" * 32,
+        modelo_llm=modelo_llm,
+        coleta=coleta,
+        metricas=metricas,
+    )
+
+
+async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    coleta = await coleta_completa(banco_indexado)
+
+    destino = gravar_resultados(tmp_path, execucao(coleta, None, "qwen3:8b-q4_K_M"))
+
+    assert destino == tmp_path / f"2026-12-09_indexacao-{coleta.indexacao.id}"
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["modo"] == "completo"
+    assert dados["metricas"] is None
+    assert dados["indexacao"]["id"] == coleta.indexacao.id
+    assert dados["indexacao"]["parametros"] == {"limite_artigo": 800, "tamanho_janela": 400}
+    primeiro = dados["resultados"][0]
+    assert primeiro["pergunta"]["tipo"] == "respondivel"
+    assert [t["artigo"] for t in primeiro["trechos"]] == ["cdc:art49", "cdc:art6"]
+    assert primeiro["citacoes"] == [{"marcador": 1, "dispositivos": ["cdc:art49_cpt"]}]
+    assert primeiro["citacoes_invalidas"] == ["x:art1_cpt"]
+    assert dados["resultados"][1]["recusa"] is True
+
+    tabela = (destino / "resultados.md").read_text(encoding="utf-8")
+    assert "LLM: qwen3:8b-q4_K_M" in tabela
+    assert "`calcular_metricas` é a issue #17" in tabela
+    assert (
+        "| arrependimento | respondivel | cdc:art49 | cdc:art49, cdc:art6 | não"
+        " | cdc:art49_cpt | x:art1_cpt |"
+    ) in tabela
+    assert "| bolo | fora_do_assunto | — | cdc:art49, cdc:art6 | sim | — | — |" in tabela
+
+
+async def test_tabela_mostra_metricas_e_modo_so_de_recuperacao(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(conexao, [BOLO], VetorizadorFalso(), None, buscar=BuscaFalsa())
+    metricas = Metricas(
+        recall_em_5=0.8,
+        mrr=0.6125,
+        acerto_de_artigo=None,
+        acerto_de_dispositivo=None,
+        citacoes_invalidas=None,
+        recusa_correta=None,
+        recusa_indevida=None,
+        latencia_busca_p50_ms=41.6,
+        latencia_busca_p95_ms=88.2,
+        latencia_llm_p50_ms=None,
+        latencia_llm_p95_ms=None,
+    )
+
+    destino = gravar_resultados(tmp_path, execucao(coleta, metricas, None))
+
+    assert destino.name == f"2026-12-09_indexacao-{coleta.indexacao.id}_recuperacao"
+    tabela = (destino / "resultados.md").read_text(encoding="utf-8")
+    assert "LLM: nenhum (modo só de recuperação)" in tabela
+    assert "| recall@5 | 0,80 |" in tabela
+    assert "| MRR | 0,61 |" in tabela
+    assert "| Latência da busca p95 (ms) | 88 |" in tabela
+    assert "| Recusa correta | — |" in tabela
+    assert "| bolo | fora_do_assunto | — | — | — | — | — |" in tabela
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["modo"] == "so_recuperacao"
+    assert dados["metricas"]["mrr"] == 0.6125
+
+
+def test_avaliar_com_conjunto_invalido_explica_o_erro(tmp_path: Path) -> None:
+    conjunto = tmp_path / "conjunto.yaml"
+    conjunto.write_text("perguntas: []", encoding="utf-8")
+
+    resultado = CliRunner().invoke(app, ["avaliar", "--conjunto", str(conjunto)])
+
+    assert resultado.exit_code == 1
+    assert "erro no Conjunto de avaliação: o Conjunto de avaliação está vazio" in resultado.output
