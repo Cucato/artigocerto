@@ -32,8 +32,9 @@ def palavras(texto: str) -> int:
 class Montador:
     """Monta um artigo do CDC como o `indexar` entrega: vigente, em ordem, começando pelo caput."""
 
-    def __init__(self, artigo: str, rotulo: str) -> None:
+    def __init__(self, artigo: str, rotulo: str, contexto: str = CONTEXTO) -> None:
         self._artigo = artigo
+        self._contexto = contexto
         self._ordem = count(1)
         self.artigo = self._novo(artigo, TipoDispositivo.ARTIGO, rotulo, "", None)
         self.dispositivos: list[Dispositivo] = []
@@ -54,7 +55,7 @@ class Montador:
             texto_vigente=texto,
             situacao=Situacao.VIGENTE,
             ordem=next(self._ordem),
-            contexto=CONTEXTO,
+            contexto=self._contexto,
             pai=pai,
             artigo=self._artigo,
             notas_alteracao=notas or [],
@@ -146,17 +147,10 @@ def test_cabecalho_traz_norma_hierarquia_e_artigo_antes_do_texto() -> None:
 
 
 def test_cabecalho_sem_hierarquia_vai_da_norma_direto_ao_artigo() -> None:
-    m = Montador("art1", "Art. 1º")
+    m = Montador("art1", "Art. 1º", contexto="")
     m.caput("Este Decreto regulamenta a Lei nº 8.078, de 11 de setembro de 1990.")
-    artigo = m.pronto()
-    sem_hierarquia = ArtigoParaChunking(
-        artigo.norma_nome_oficial,
-        artigo.norma_apelido,
-        Dispositivo(**{**vars(artigo.artigo), "contexto": ""}),
-        artigo.dispositivos,
-    )
 
-    (trecho,) = dividir_em_trechos(sem_hierarquia, palavras)
+    (trecho,) = dividir_em_trechos(m.pronto(), palavras)
 
     assert trecho.texto.splitlines()[0] == (
         "Lei nº 8.078, de 11 de setembro de 1990 (CDC) › Art. 1º"
@@ -262,7 +256,91 @@ def test_alineas_de_paragrafo_ficam_com_o_paragrafo() -> None:
     assert ids(trechos) == [["art79_cpt", paragrafo, a, b]]
 
 
-def test_caput_maior_que_a_janela_gera_uma_janela_por_bloco_sem_janela_vazia() -> None:
+def test_incisos_de_paragrafo_ficam_com_o_paragrafo_que_os_introduz() -> None:
+    m = Montador("art18", "Art. 18.")
+    m.caput(
+        "Os fornecedores de produtos de consumo duráveis ou não duráveis respondem "
+        "solidariamente pelos vícios de qualidade ou quantidade que os tornem impróprios."
+    )
+    par1 = m.add(
+        "par1",
+        TipoDispositivo.PARAGRAFO,
+        "§ 1º",
+        "Não sendo o vício sanado no prazo máximo de trinta dias, pode o consumidor exigir, "
+        "alternativamente e à sua escolha:",
+        "art18",
+    )
+    incisos = [
+        m.add(f"par1_inc{n}", TipoDispositivo.INCISO, ROTULOS[n - 1], texto, par1)
+        for n, texto in enumerate(
+            [
+                "a substituição do produto por outro da mesma espécie, em perfeitas condições "
+                "de uso;",
+                "a restituição imediata da quantia paga, monetariamente atualizada, sem prejuízo "
+                "de eventuais perdas e danos;",
+                "o abatimento proporcional do preço.",
+            ],
+            start=1,
+        )
+    ]
+    par2 = m.add(
+        "par2",
+        TipoDispositivo.PARAGRAFO,
+        "§ 2º",
+        "Poderão as partes convencionar a redução ou ampliação do prazo previsto no parágrafo "
+        "anterior, não podendo ser inferior a sete nem superior a cento e oitenta dias.",
+        "art18",
+    )
+
+    trechos = dividir_em_trechos(m.pronto(), palavras, limite_artigo=60, tamanho_janela=50)
+
+    assert ids(trechos) == [["art18_cpt", par1, *incisos], ["art18_cpt", par2]]
+
+
+def test_alineas_ligadas_direto_ao_caput_nao_se_repetem_em_toda_janela() -> None:
+    m = Montador("art10", "Art. 10.")
+    caput = m.caput("O fornecedor deverá, conforme o caso:")
+    a = m.add(
+        "cpt_ali1",
+        TipoDispositivo.ALINEA,
+        "a)",
+        "comunicar o fato imediatamente às autoridades competentes e aos consumidores, "
+        "mediante anúncios publicitários;",
+        caput,
+    )
+    b = m.add(
+        "cpt_ali2",
+        TipoDispositivo.ALINEA,
+        "b)",
+        "retirar o produto do mercado de consumo, às suas expensas, e indenizar os "
+        "consumidores pelos danos causados;",
+        caput,
+    )
+
+    trechos = dividir_em_trechos(m.pronto(), palavras, limite_artigo=30, tamanho_janela=20)
+
+    assert ids(trechos) == [[caput, a], [caput, b]]
+
+
+def test_itens_ficam_com_a_alinea_e_o_inciso() -> None:
+    m = Montador("art7", "Art. 7º")
+    m.caput("São deveres do locador:")
+    m.inciso(1, "entregar o imóvel em estado de servir ao uso a que se destina;")
+    inciso = m.inciso(2, "pagar as despesas extraordinárias, entendidas como:")
+    alinea = m.alinea(2, 1, "obras de reforma ou acréscimos que interessem à estrutura:")
+    itens = [
+        m.add(f"cpt_inc2_ali1_ite{n}", TipoDispositivo.ITEM, f"{n}.", texto, alinea)
+        for n, texto in enumerate(
+            ["do telhado;", "das fachadas;", "das esquadrias externas."], start=1
+        )
+    ]
+
+    trechos = dividir_em_trechos(m.pronto(), palavras, limite_artigo=30, tamanho_janela=20)
+
+    assert ids(trechos)[-1] == ["art7_cpt", inciso, alinea, *itens]
+
+
+def test_caput_maior_que_a_janela_gera_uma_janela_por_unidade_sem_janela_vazia() -> None:
     caput_enorme = " ".join([CAPUT_39] * 10)
     m = art39(caput=caput_enorme)
 

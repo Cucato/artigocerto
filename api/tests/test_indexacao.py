@@ -1,4 +1,4 @@
-"""Fiação do `indexar` com chunking e vetorizador falsos; a hidratação dos Trechos recuperados."""
+"""Fiação do `indexar` (com chunking falso e com o v1) e a hidratação dos Trechos recuperados."""
 
 from pathlib import Path
 
