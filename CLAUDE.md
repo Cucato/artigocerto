@@ -14,10 +14,19 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Regra de aprendizado
 
-O objetivo nº 1 do projeto é o Luan aprender RAG e saber explicar cada parte numa entrevista. Por isso ele escreve à mão, testes incluídos, o **núcleo do RAG**: chunking, consulta de similaridade no pgvector, montagem do prompt com Citações, métricas do Conjunto de avaliação e fusão RRF da busca híbrida. Issues do núcleo levam `ready-for-human`; todo o resto (Docker, CI, esqueletos da API e do front, parsers do normas.leg.br, verificador do Planalto, páginas legais) leva `ready-for-agent`.
+O objetivo nº 1 do projeto continua sendo o Luan saber explicar cada parte do RAG numa entrevista. A partir de 09/12/2026, o agente implementa tudo, núcleo incluído: chunking, consulta de similaridade, montagem do prompt, métricas e fusão RRF. O núcleo segue três regras:
 
-No núcleo, o agente é professor e revisor:
+- **Antes do código:** o comportamento vem de `docs/conceitos/<tema>.md`. Quando o tema ainda não tem documento, o agente escreve um, com exemplos do próprio Acervo, e o código segue o documento.
+- **No PR:** uma seção "Para explicar numa entrevista", com as decisões, os casos de borda e o porquê de cada um, em linguagem simples.
+- **Na revisão do Luan:** o agente responde às perguntas dele sobre o PR como professor, mostrando o caso concreto no código e nos testes.
 
-- **Antes da issue:** escreve `docs/conceitos/<tema>.md` explicando o conceito com exemplos do próprio Acervo.
-- **Na infraestrutura em volta:** deixa um ponto de encaixe, a função com assinatura, docstring e `raise NotImplementedError`, para o Luan preencher.
-- **Na revisão:** descreve os cenários de teste que faltam ("um inciso com alíneas que estoura a janela") e deixa o Luan escrever o teste e o código.
+Issues levam `ready-for-agent`; `ready-for-human` fica para o que só o Luan faz: o celular, o GIF, o Tailscale e as decisões de produto.
+
+## Trabalho em paralelo
+
+Vários terminais trabalham ao mesmo tempo, cada um em uma issue:
+
+- **Worktree própria:** `git worktree add C:/ArtigoCerto-<N> -b <branch> origin/main`. `C:\ArtigoCerto` fica na `main` para o Luan.
+- **Banco de teste próprio:** `artigocerto_teste_<N>`, porque o conftest recria o banco a cada sessão. O Postgres do projeto sobe com `docker compose up -d db` e fica na porta 5433.
+- **Testes em container:** no Windows do Luan, o Controle de Aplicativo bloqueia DLLs do venv, e o pytest falha ao importar o alembic. Lint, tipos e testes rodam em `python:3.13-slim`, com o repositório montado, `UV_PROJECT_ENVIRONMENT=/tmp/venv` e `TEST_DATABASE_URL` apontando para `host.docker.internal:5433`. A CLI (`python -m uv run python -m artigocerto ...`) roda no Windows.
+- **PRs:** um por issue, com `/code-review` antes. O merge é sempre do Luan. Um PR empilhado sobre outra branch não fecha a issue ao entrar: feche-a à mão quando a cadeia chegar à `main`.
