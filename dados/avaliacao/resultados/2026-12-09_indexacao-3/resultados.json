@@ -1,6 +1,6 @@
 {
   "quando": "2026-12-09T16:43:20-03:00",
-  "conjunto": "C:\\ArtigoCerto-35\\dados\\avaliacao\\conjunto.yaml",
+  "conjunto": "dados/avaliacao/conjunto.yaml",
   "hash_conjunto": "3c28bac58fb637555932e037199e413e22efaef71709b3d62434bd0b2b359145",
   "modo": "completo",
   "modelo_llm": "qwen3:8b-q4_K_M",

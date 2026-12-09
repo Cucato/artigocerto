@@ -2,7 +2,7 @@
 
 - Indexação 3: onnx-community/embeddinggemma-300m-ONNX@5090578d9565bb06545b4552f76e6bc2c93e4a66, chunking v1 (limite_artigo=800, tamanho_janela=400), criada em 2026-12-09
 - LLM: qwen3:8b-q4_K_M
-- Conjunto: `C:\ArtigoCerto-35\dados\avaliacao\conjunto.yaml` (10 Perguntas, sha256 3c28bac58fb6)
+- Conjunto: `dados/avaliacao/conjunto.yaml` (10 Perguntas, sha256 3c28bac58fb6)
 
 ## Métricas
 

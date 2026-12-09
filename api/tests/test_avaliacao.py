@@ -8,7 +8,7 @@ import dataclasses
 import json
 from collections.abc import Sequence
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 import psycopg
 import pytest
@@ -20,11 +20,12 @@ from artigocerto.__main__ import app
 from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
 from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.metricas import Metricas, calcular_metricas
-from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
+from artigocerto.avaliacao.relatorio import Execucao, caminho_do_conjunto, gravar_resultados
 from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
 from artigocerto.busca.modelos import TrechoRecuperado
+from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
 from artigocerto.resposta.fluxo import Citacao
 from artigocerto.resposta.llm import LLMRoteirizado, Mensagem
 from tests.apoio import VetorizadorFalso, um_trecho_por_artigo
@@ -319,3 +320,76 @@ def test_avaliar_com_conjunto_invalido_explica_o_erro(tmp_path: Path) -> None:
 
     assert resultado.exit_code == 1
     assert "erro no Conjunto de avaliação: o Conjunto de avaliação está vazio" in resultado.output
+
+
+@pytest.mark.parametrize(
+    ("caminho", "raiz"),
+    [
+        (
+            PureWindowsPath(r"C:\ArtigoCerto-35\dados\avaliacao\conjunto.yaml"),
+            PureWindowsPath(r"C:\ArtigoCerto-35"),
+        ),
+        (
+            PurePosixPath(
+                "/home/runner/work/artigocerto/artigocerto/dados/avaliacao/conjunto.yaml"
+            ),
+            PurePosixPath("/home/runner/work/artigocerto/artigocerto"),
+        ),
+    ],
+    ids=["windows", "linux"],
+)
+def test_conjunto_dentro_do_repositorio_grava_caminho_relativo_com_barra(
+    caminho: PurePath, raiz: PurePath
+) -> None:
+    assert caminho_do_conjunto(caminho, raiz) == "dados/avaliacao/conjunto.yaml"
+
+
+def test_conjunto_fora_do_repositorio_grava_so_o_nome() -> None:
+    caminho = PureWindowsPath(r"C:\Users\luan\Desktop\rascunho.yaml")
+
+    assert caminho_do_conjunto(caminho, PureWindowsPath(r"C:\ArtigoCerto")) == "rascunho.yaml"
+
+
+def test_conjunto_padrao_grava_o_caminho_relativo() -> None:
+    padrao = Configuracao().diretorio_dados / "avaliacao" / "conjunto.yaml"
+
+    assert caminho_do_conjunto(padrao.resolve(), RAIZ_REPOSITORIO) == (
+        "dados/avaliacao/conjunto.yaml"
+    )
+
+
+def test_avaliar_grava_o_conjunto_sem_o_caminho_local(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conjunto = tmp_path / "meu-conjunto.yaml"
+    conjunto.write_text(
+        "perguntas:\n"
+        "  - id: bolo\n"
+        "    pergunta: Qual a receita de bolo de cenoura?\n"
+        "    tipo: fora_do_assunto\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DATABASE_URL", banco_indexado)
+    monkeypatch.setattr("artigocerto.__main__.Embedder", lambda _: VetorizadorFalso())
+    resultados = tmp_path / "resultados"
+
+    resultado = CliRunner().invoke(
+        app,
+        [
+            "avaliar",
+            "--so-recuperacao",
+            "--conjunto",
+            str(conjunto),
+            "--resultados",
+            str(resultados),
+        ],
+        catch_exceptions=False,
+    )
+
+    assert resultado.exit_code == 0, resultado.output
+    (destino,) = resultados.iterdir()
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["conjunto"] == "meu-conjunto.yaml"
+    tabela = (destino / "resultados.md").read_text(encoding="utf-8")
+    assert "- Conjunto: `meu-conjunto.yaml` (1 Perguntas," in tabela
+    assert str(tmp_path) not in tabela

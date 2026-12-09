@@ -16,7 +16,7 @@ from pgvector.psycopg import register_vector_async
 from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
 from artigocerto.avaliacao.conjunto import ConjuntoInvalido, PerguntaDeAvaliacao, ler_conjunto
 from artigocerto.avaliacao.metricas import calcular_metricas
-from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
+from artigocerto.avaliacao.relatorio import Execucao, caminho_do_conjunto, gravar_resultados
 from artigocerto.busca.cache_embeddings import VetorizadorComCache
 from artigocerto.busca.embedding import (
     Embedder,
@@ -26,7 +26,7 @@ from artigocerto.busca.embedding import (
     baixar_modelo,
 )
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
-from artigocerto.config import Configuracao
+from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
 from artigocerto.normas.carga import carregar_acervo
 from artigocerto.normas.cliente import ClienteNormasLegBr, UrnInexistente
 from artigocerto.normas.ingestao import (
@@ -200,7 +200,7 @@ def avaliar(
         raise typer.Exit(1) from erro
     execucao = Execucao(
         quando=datetime.now().astimezone(),
-        conjunto=str(caminho),
+        conjunto=caminho_do_conjunto(caminho.resolve(), RAIZ_REPOSITORIO),
         hash_conjunto=hashlib.sha256(caminho.read_bytes()).hexdigest(),
         modelo_llm=None if so_recuperacao else configuracao.modelo_llm,
         coleta=coleta,
