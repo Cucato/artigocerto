@@ -173,18 +173,13 @@ def avaliar(
     except httpx2.HTTPError as erro:
         typer.echo(f"erro: o LLM não respondeu ({erro}); o Ollama está rodando?", err=True)
         raise typer.Exit(1) from erro
-    try:
-        metricas = calcular_metricas(coleta.resultados)
-    except NotImplementedError:
-        metricas = None
-        typer.echo("aviso: métricas ainda não implementadas (issue #17); gravando só a coleta")
     execucao = Execucao(
         quando=datetime.now().astimezone(),
         conjunto=str(caminho),
         hash_conjunto=hashlib.sha256(caminho.read_bytes()).hexdigest(),
         modelo_llm=None if so_recuperacao else configuracao.modelo_llm,
         coleta=coleta,
-        metricas=metricas,
+        metricas=calcular_metricas(coleta.resultados),
     )
     destino = gravar_resultados(
         resultados or configuracao.diretorio_dados / "avaliacao" / "resultados", execucao

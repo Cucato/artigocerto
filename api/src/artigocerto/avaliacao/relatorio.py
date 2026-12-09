@@ -34,8 +34,7 @@ class Execucao:
     modelo_llm: str | None
     """None no modo só de recuperação."""
     coleta: Coleta
-    metricas: Metricas | None
-    """None enquanto `calcular_metricas` não existir (issue #17)."""
+    metricas: Metricas
 
     @property
     def so_recuperacao(self) -> bool:
@@ -67,7 +66,7 @@ def _para_json(execucao: Execucao) -> dict[str, Any]:
         "modo": "so_recuperacao" if execucao.so_recuperacao else "completo",
         "modelo_llm": execucao.modelo_llm,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
-        "metricas": dataclasses.asdict(execucao.metricas) if execucao.metricas else None,
+        "metricas": dataclasses.asdict(execucao.metricas),
         "resultados": [dataclasses.asdict(r) for r in execucao.coleta.resultados],
     }
 
@@ -87,12 +86,9 @@ def _tabela(execucao: Execucao) -> str:
         "## Métricas",
         "",
     ]
-    if execucao.metricas is None:
-        linhas.append("Métricas ainda não calculadas: `calcular_metricas` é a issue #17.")
-    else:
-        linhas += ["| Métrica | Valor |", "| --- | ---: |"]
-        for campo, valor in dataclasses.asdict(execucao.metricas).items():
-            linhas.append(f"| {ROTULOS[campo]} | {_formatar(campo, valor)} |")
+    linhas += ["| Métrica | Valor |", "| --- | ---: |"]
+    for campo, valor in dataclasses.asdict(execucao.metricas).items():
+        linhas.append(f"| {ROTULOS[campo]} | {_formatar(campo, valor)} |")
     linhas += [
         "",
         "## Por Pergunta",

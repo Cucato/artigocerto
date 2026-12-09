@@ -1,13 +1,13 @@
 """Métricas da avaliação: resultados coletados → os números da tabela.
 
-Ponto de encaixe do núcleo do RAG: o Luan implementa (CLAUDE.md, "Regra de aprendizado").
-Leia antes docs/conceitos/avaliacao.md.
+Núcleo do RAG (CLAUDE.md, "Regra de aprendizado"); o conceito está em docs/conceitos/avaliacao.md.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from artigocerto.avaliacao.coleta import ResultadoColetado
+from artigocerto.avaliacao.conjunto import pertence_ao_artigo
 
 K_RECALL = 5
 
@@ -39,18 +39,93 @@ class Metricas:
 def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     """Calcula as métricas de uma execução do `avaliar` (issue #17).
 
-    Função pura. O que ela precisa garantir:
+    Função pura. O que ela garante (decisões registradas em tests/test_metricas.py):
 
     - Métricas de recuperação olham só `trechos` (ordem da busca) e os artigos esperados; elas
       existem também no modo só de recuperação.
-    - Métricas de geração ficam None no modo só de recuperação (`recusa is None` em todos).
+    - Métricas de geração olham só os resultados em que o LLM rodou (`recusa` não None); no modo
+      só de recuperação ficam todas None.
     - Uma métrica sem nenhuma Pergunta no denominador fica None, nunca 0 nem divisão por zero
       (ex.: um Conjunto sem Perguntas não respondíveis não tem Recusa correta).
     - Na posição do MRR e no recall@5 conta a posição do Trecho; várias janelas do mesmo artigo
       ocupam várias posições.
-    - Latências em milissegundos; percentis sobre todas as Perguntas da execução.
-
-    Os docstrings de `Metricas` sugerem os denominadores; confirme ou mude, e registre a decisão
-    nos testes, junto com o método de percentil.
+    - Acerto de artigo e de Dispositivo dividem por todas as respondíveis (com Dispositivos
+      esperados, no segundo caso): uma Recusa conta como erro, mesmo que traga Citações.
+    - Acerto de Dispositivo exige o id exato de um Dispositivo esperado.
+    - Citações inválidas contam ids distintos por Pergunta.
+    - Latências em milissegundos; percentis pela posição mais próxima (*nearest rank*), sobre
+      todas as Perguntas da execução.
     """
-    raise NotImplementedError("métricas da avaliação: issue #17, implementadas pelo Luan")
+    if not resultados:
+        raise ValueError("nenhum resultado para medir")
+    posicoes = [_posicao_do_esperado(r) for r in resultados if r.pergunta.respondivel]
+    com_llm = [r for r in resultados if r.recusa is not None]
+    respondiveis_com_llm = [r for r in com_llm if r.pergunta.respondivel]
+    nao_respondiveis_com_llm = [r for r in com_llm if not r.pergunta.respondivel]
+    latencias_busca = [r.latencia_busca_ms for r in resultados]
+    latencias_llm = [r.latencia_llm_ms for r in com_llm if r.latencia_llm_ms is not None]
+
+    return Metricas(
+        recall_em_5=_media([p is not None and p <= K_RECALL for p in posicoes]),
+        mrr=_media([0.0 if p is None else 1 / p for p in posicoes]),
+        acerto_de_artigo=_media([_citou_artigo_esperado(r) for r in respondiveis_com_llm]),
+        acerto_de_dispositivo=_media(
+            [
+                _citou_dispositivo_esperado(r)
+                for r in respondiveis_com_llm
+                if r.pergunta.dispositivos
+            ]
+        ),
+        # O mesmo id inventado em duas Citações da mesma Resposta é uma alucinação só.
+        citacoes_invalidas=sum(len(set(r.citacoes_invalidas)) for r in com_llm)
+        if com_llm
+        else None,
+        recusa_correta=_media([bool(r.recusa) for r in nao_respondiveis_com_llm]),
+        recusa_indevida=_media([bool(r.recusa) for r in respondiveis_com_llm]),
+        latencia_busca_p50_ms=_percentil(latencias_busca, 50),
+        latencia_busca_p95_ms=_percentil(latencias_busca, 95),
+        latencia_llm_p50_ms=_percentil(latencias_llm, 50) if latencias_llm else None,
+        latencia_llm_p95_ms=_percentil(latencias_llm, 95) if latencias_llm else None,
+    )
+
+
+def _posicao_do_esperado(resultado: ResultadoColetado) -> int | None:
+    """Posição (a partir de 1) do primeiro Trecho de um artigo esperado; None se nenhum veio."""
+    for posicao, trecho in enumerate(resultado.trechos, start=1):
+        if trecho.artigo in resultado.pergunta.artigos:
+            return posicao
+    return None
+
+
+def _ids_citados(resultado: ResultadoColetado) -> set[str]:
+    return {i for citacao in resultado.citacoes for i in citacao.dispositivos}
+
+
+def _citou_artigo_esperado(resultado: ResultadoColetado) -> bool:
+    return not resultado.recusa and any(
+        pertence_ao_artigo(i, artigo)
+        for i in _ids_citados(resultado)
+        for artigo in resultado.pergunta.artigos
+    )
+
+
+def _citou_dispositivo_esperado(resultado: ResultadoColetado) -> bool:
+    return not resultado.recusa and bool(
+        _ids_citados(resultado) & set(resultado.pergunta.dispositivos)
+    )
+
+
+def _media(valores: Sequence[float]) -> float | None:
+    """Média; de booleanos, a fração de acertos. None sem nenhum valor no denominador."""
+    return sum(valores) / len(valores) if valores else None
+
+
+def _percentil(amostras: Sequence[float], percentil: int) -> float:
+    """Posição mais próxima: o menor valor com pelo menos `percentil`% das amostras até ele.
+
+    Devolve sempre uma latência que aconteceu. Aritmética inteira na posição, para 95% de 20
+    dar exatamente a 19ª.
+    """
+    ordenadas = sorted(amostras)
+    posicao = -(-percentil * len(ordenadas) // 100)
+    return ordenadas[max(posicao, 1) - 1]

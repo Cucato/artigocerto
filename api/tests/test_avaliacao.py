@@ -1,7 +1,7 @@
 """Comando de avaliação: coleta pelo caminho da API e resultados versionados.
 
-A busca e a montagem do prompt são pontos de encaixe do Luan (#6 e #8): aqui entram falsos, e o
-LLM é o roteirizado.
+A busca e a montagem do prompt entram falsas, para fixar a ordem dos Trechos e o que o LLM
+roteirizado recebe; as reais têm testes próprios (test_busca_exata.py e test_prompt.py).
 """
 
 import dataclasses
@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 from artigocerto.__main__ import app
 from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
 from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
-from artigocerto.avaliacao.metricas import Metricas
+from artigocerto.avaliacao.metricas import Metricas, calcular_metricas
 from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
 from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
@@ -199,7 +199,7 @@ async def coleta_completa(url: str) -> Coleta:
         )
 
 
-def execucao(coleta: Coleta, metricas: Metricas | None, modelo_llm: str | None) -> Execucao:
+def execucao(coleta: Coleta, metricas: Metricas, modelo_llm: str | None) -> Execucao:
     return Execucao(
         quando=datetime(2026, 12, 9, 14, 30).astimezone(),
         conjunto="dados/avaliacao/conjunto.yaml",
@@ -215,12 +215,16 @@ async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
 ) -> None:
     coleta = await coleta_completa(banco_indexado)
 
-    destino = gravar_resultados(tmp_path, execucao(coleta, None, "qwen3:8b-q4_K_M"))
+    destino = gravar_resultados(
+        tmp_path, execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
+    )
 
     assert destino == tmp_path / f"2026-12-09_indexacao-{coleta.indexacao.id}"
     dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
     assert dados["modo"] == "completo"
-    assert dados["metricas"] is None
+    assert dados["metricas"]["acerto_de_artigo"] == 1.0
+    assert dados["metricas"]["citacoes_invalidas"] == 1
+    assert dados["metricas"]["recusa_correta"] == 1.0
     assert dados["indexacao"]["id"] == coleta.indexacao.id
     assert dados["indexacao"]["parametros"] == {"limite_artigo": 800, "tamanho_janela": 400}
     primeiro = dados["resultados"][0]
@@ -232,7 +236,7 @@ async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
 
     tabela = (destino / "resultados.md").read_text(encoding="utf-8")
     assert "LLM: qwen3:8b-q4_K_M" in tabela
-    assert "`calcular_metricas` é a issue #17" in tabela
+    assert "| Recusa indevida | 0,00 |" in tabela
     assert (
         "| arrependimento | respondivel | cdc:art49 | cdc:art49, cdc:art6 | não"
         " | cdc:art49_cpt | x:art1_cpt |"
