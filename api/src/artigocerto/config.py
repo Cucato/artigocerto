@@ -32,3 +32,5 @@ class Configuracao(BaseSettings):
     cabecalho_ip_cliente: str = "x-real-ip"
     turnstile_ativo: bool = False
     turnstile_segredo: str = ""
+    # Sem SENTRY_DSN, o Sentry fica desligado.
+    sentry_dsn: str = ""

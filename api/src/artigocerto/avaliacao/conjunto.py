@@ -104,11 +104,16 @@ def _ler_pergunta(posicao: int, item: Any) -> PerguntaDeAvaliacao:
         if not _ARTIGO.fullmatch(artigo):
             raise ConjuntoInvalido(f"{nome}: {artigo!r} não é um id de artigo (ex.: cdc:art49)")
     for dispositivo in dispositivos:
-        if not any(dispositivo.startswith(f"{a}_") for a in artigos):
+        if not any(pertence_ao_artigo(dispositivo, a) for a in artigos):
             raise ConjuntoInvalido(
                 f"{nome}: o Dispositivo {dispositivo!r} não está em nenhum artigo esperado"
             )
     return PerguntaDeAvaliacao(item["id"], texto.strip(), tipo, artigos, dispositivos)
+
+
+def pertence_ao_artigo(dispositivo: str, artigo: str) -> bool:
+    """O id de um Dispositivo é o id do artigo, "_" e o resto: "cdc:art49_cpt" é do "cdc:art49"."""
+    return dispositivo.startswith(f"{artigo}_")
 
 
 def _lista_de_ids(nome: str, item: dict[str, Any], campo: str) -> tuple[str, ...]:

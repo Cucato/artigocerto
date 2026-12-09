@@ -1,6 +1,6 @@
 # Avaliação: recall@k, MRR e as métricas da Resposta
 
-Leitura para a issue #17. O código que você vai escrever é `calcular_metricas` em `api/src/artigocerto/avaliacao/metricas.py`. Ela recebe a lista de `ResultadoColetado` que o comando `avaliar` juntou e devolve os números da tabela. Você também vai escrever as 10 Perguntas de fumaça em `dados/avaliacao/conjunto.yaml`.
+Leitura para a issue #17. As decisões tomadas (denominadores, percentil pela posição mais próxima, Dispositivo por id exato) estão nos testes de `api/tests/test_metricas.py`. O código é `calcular_metricas` em `api/src/artigocerto/avaliacao/metricas.py`. Ela recebe a lista de `ResultadoColetado` que o comando `avaliar` juntou e devolve os números da tabela. As 10 Perguntas de fumaça ficam em `dados/avaliacao/conjunto.yaml`.
 
 ## 1. Por que medir
 

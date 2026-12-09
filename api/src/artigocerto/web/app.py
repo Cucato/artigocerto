@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from pgvector.psycopg import register_vector_async
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, StringConstraints
+from sentry_sdk.transport import Transport
 
 from artigocerto.avaliacao.consultas import descrever_indexacao_ativa
 from artigocerto.busca.embedding import Embedder, Vetorizador
@@ -28,6 +29,12 @@ from artigocerto.web.limites import (
     Limites,
     Motivo,
     relogio_padrao,
+)
+from artigocerto.web.privacidade import (
+    RegistroDeRequisicoes,
+    configurar_logs,
+    iniciar_sentry,
+    registrar_pergunta,
 )
 from artigocerto.web.turnstile import VerificadorTurnstile
 
@@ -69,9 +76,12 @@ def criar_app(
     carregar_vetorizador: Callable[[], Vetorizador] | None = None,
     relogio: Callable[[], datetime] = relogio_padrao,
     transporte_turnstile: httpx2.AsyncBaseTransport | None = None,
+    transporte_sentry: Transport | None = None,
     llm: LLM | None = None,
 ) -> FastAPI:
     configuracao = configuracao or Configuracao()
+    configurar_logs()
+    iniciar_sentry(configuracao.sentry_dsn, transporte_sentry)
     ollama: OllamaLLM | None = None
     if llm is None:
         llm = ollama = criar_llm(configuracao)
@@ -128,6 +138,7 @@ def criar_app(
                     await ollama.fechar()
 
     app = FastAPI(title="ArtigoCerto", lifespan=ciclo_de_vida)
+    app.add_middleware(RegistroDeRequisicoes)
     app.state.carregamento = carregamento
     app.state.limitador = limitador
 
@@ -209,14 +220,19 @@ def criar_app(
             # Só o tipo do erro: a mensagem pode trazer a saída do LLM, que repete a Pergunta.
             registro.error("o LLM falhou: %s", type(erro).__name__)
             return resposta_de_erro(502)
-        registro.info(
-            "%d Trechos, %d Citações inválidas, recusa=%s",
-            len(recuperacao.trechos),
-            len(geracao.citacoes_invalidas),
-            geracao.recusa,
-        )
         async with pool.connection() as conexao:
-            return await montar_resposta(conexao, geracao)
+            resultado = await montar_resposta(conexao, geracao)
+        registrar_pergunta(
+            latencia_busca_ms=round(recuperacao.segundos * 1000, 1),
+            # Sem Trecho depois do corte, o LLM nem foi chamado.
+            latencia_llm_ms=round(geracao.segundos * 1000, 1) if recuperacao.trechos else None,
+            trechos=len(recuperacao.trechos),
+            recusa=isinstance(resultado, Recusa),
+            citacoes=[i for c in geracao.citacoes for i in c.dispositivos],
+            citacoes_invalidas=len(geracao.citacoes_invalidas),
+            indexacao=indexacao.id,
+        )
+        return resultado
 
     @app.get("/normas")
     async def normas(request: Request) -> list[NormaDoAcervoSaida]:

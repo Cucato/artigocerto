@@ -194,11 +194,14 @@ def test_ids_fora_dos_recuperados_sao_descartados_e_os_validos_ficam(
         )
     )
 
-    with caplog.at_level(logging.INFO, logger="artigocerto.web.app"):
+    with caplog.at_level(logging.INFO, logger="artigocerto"):
         corpo = perguntar(cliente_real, ARREPENDIMENTO)
 
-    # Contadas no log, para medir a alucinação de Citação; sem a Pergunta.
-    assert "2 Citações inválidas" in caplog.text
+    # Contadas no log estruturado, para medir a alucinação de Citação; os ids válidos também.
+    [registro] = [r for r in caplog.records if r.getMessage() == "pergunta"]
+    assert registro.citacoes_invalidas == 2  # type: ignore[attr-defined]
+    assert registro.citacoes == ["cdc:art49_cpt", "cdc:art49_par1u"]  # type: ignore[attr-defined]
+    assert registro.recusa is False  # type: ignore[attr-defined]
     assert ARREPENDIMENTO not in caplog.text
     assert 'id="lgpd:art1_cpt"' not in contexto_enviado(llm)
     assert corpo["tipo"] == "resposta"

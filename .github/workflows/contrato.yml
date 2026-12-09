@@ -1,0 +1,80 @@
+name: Contrato do normas.leg.br
+
+# A API do normas.leg.br não é documentada: toda semana os testes de contrato conferem se o
+# formato mudou. Se falharem, abrem (ou atualizam) uma issue `needs-triage`.
+on:
+  schedule:
+    # Segunda, 09:00 UTC (06:00 em Brasília).
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contrato
+  cancel-in-progress: false
+
+jobs:
+  contrato:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: api
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.12"
+      - run: uv sync --frozen
+      - name: Testes de contrato
+        # Uma segunda tentativa depois de 10 minutos: queda passageira do servidor não é
+        # mudança de formato e não deve abrir issue.
+        run: |
+          uv run pytest -m contrato -rA --tb=long 2>&1 | tee ../contrato.log && exit 0
+          echo "::warning::falhou; nova tentativa em 10 minutos"
+          sleep 600
+          uv run pytest -m contrato -rA --tb=long 2>&1 | tee -a ../contrato.log
+
+      - name: Guarda a saída dos testes
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contrato-log
+          path: contrato.log
+
+  issue:
+    needs: contrato
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Abre ou atualiza a issue needs-triage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          titulo="Contrato do normas.leg.br falhou"
+          # Uma issue aberta por vez, com ou sem `needs-triage` (a triagem troca o rótulo):
+          # enquanto ela estiver aberta, as falhas seguintes viram comentário.
+          aberta=$(gh issue list --state open --search "in:title \"$titulo\"" \
+            --json number,title --jq "map(select(.title == \"$titulo\")) | first | .number // empty")
+          if [ -n "$aberta" ]; then
+            gh issue comment "$aberta" --body "Falhou de novo: $EXECUCAO"
+            exit 0
+          fi
+          cat > corpo.md <<EOF
+          Os testes de contrato semanais falharam duas vezes seguidas, com 10 minutos de intervalo.
+          Pode ser mudança no formato da API do normas.leg.br ou o servidor fora do ar por mais
+          tempo: o traceback diz qual.
+
+          Execução: $EXECUCAO
+
+          A saída do pytest está no artefato \`contrato-log\` da execução. Para reproduzir:
+          \`cd api && uv run pytest -m contrato\`
+          EOF
+          gh issue create --title "$titulo" --label needs-triage --body-file corpo.md

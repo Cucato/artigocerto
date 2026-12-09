@@ -3,20 +3,12 @@
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
-from tests.apoio import FIXTURES, MANIFESTO, ingerir_sem_rede, preparar_dados
-
-
-def ler(dados: Path, slug: str) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
-    norma = json.loads((dados / "snapshot" / f"{slug}.norma.json").read_text("utf-8"))
-    linhas = (dados / "snapshot" / f"{slug}.dispositivos.jsonl").read_text("utf-8").splitlines()
-    dispositivos = {d["id_local"]: d for d in map(json.loads, linhas)}
-    return norma, dispositivos
+from tests.apoio import FIXTURES, MANIFESTO, ingerir_sem_rede, ler, preparar_dados
 
 
 @pytest.fixture(scope="module")

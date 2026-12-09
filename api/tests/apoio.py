@@ -1,8 +1,10 @@
 """Apoio compartilhado pelos testes: Acervo de fixtures com recortes reais do normas.leg.br."""
 
 import hashlib
+import json
 import shutil
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import psycopg
@@ -51,6 +53,13 @@ def preparar_dados(destino: Path) -> Path:
     (destino / "normas.yaml").write_text(MANIFESTO, encoding="utf-8")
     shutil.copytree(FIXTURES, destino / "brutos")
     return destino
+
+
+def ler(dados: Path, slug: str) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    norma = json.loads((dados / "snapshot" / f"{slug}.norma.json").read_text("utf-8"))
+    linhas = (dados / "snapshot" / f"{slug}.dispositivos.jsonl").read_text("utf-8").splitlines()
+    dispositivos = {d["id_local"]: d for d in map(json.loads, linhas)}
+    return norma, dispositivos
 
 
 def ingerir_sem_rede(dados: Path) -> str:
