@@ -3,7 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
-from psycopg import AsyncConnection
+from psycopg import AsyncConnection, sql
 
 from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.modelos import DispositivoRecuperado, TrechoRecuperado
@@ -27,6 +27,19 @@ async def obter_indexacao_ativa(conexao: AsyncConnection) -> IndexacaoAtiva | No
     return IndexacaoAtiva(*linha) if linha else None
 
 
+# Busca exata: sem índice vetorial, o PostgreSQL calcula a distância para todo Trecho da
+# Indexação e guarda só os `limite` menores (Seq Scan + top-N heapsort). A expressão
+# `embedding::vector(N) <=> pergunta` e o filtro por Indexação são os mesmos do índice HNSW
+# parcial da fase 2; com outra expressão, ele seria ignorado em silêncio.
+_SIMILARES = sql.SQL("""
+SELECT id, embedding::vector({dimensao}) <=> %(pergunta)s AS distancia
+FROM trecho
+WHERE indexacao_id = %(indexacao)s
+ORDER BY distancia
+LIMIT %(limite)s
+""")
+
+
 async def buscar_similares(
     conexao: AsyncConnection,
     indexacao: IndexacaoAtiva,
@@ -35,8 +48,8 @@ async def buscar_similares(
 ) -> list[TrechoSimilar]:
     """Os `limite` Trechos da Indexação mais próximos da Pergunta, do mais próximo ao mais longe.
 
-    Ponto de encaixe do núcleo do RAG (issue #6): o Luan escreve o SQL. Leia antes
-    docs/conceitos/embeddings-e-cosseno.md e docs/conceitos/busca-exata.md.
+    Núcleo do RAG (issue #6). Conceitos em docs/conceitos/embeddings-e-cosseno.md e
+    docs/conceitos/busca-exata.md.
 
     - Busca exata por distância de cosseno (sem índice vetorial na fase 1).
     - Só Trechos de `indexacao.id`.
@@ -46,7 +59,20 @@ async def buscar_similares(
     - `vetor_pergunta` é um vetor numpy normalizado; a conexão já tem o adaptador do pgvector
       registrado (`register_vector_async`), então ele pode ir direto como parâmetro.
     """
-    raise NotImplementedError("consulta de similaridade: issue #6, implementada pelo Luan")
+    if vetor_pergunta.shape != (indexacao.dimensao,):
+        # Pergunta vetorizada com outro modelo que o da Indexação: melhor falhar aqui, com
+        # mensagem clara, que num erro de tipo do banco (ADR 0005).
+        raise ValueError(
+            f"vetor da Pergunta com forma {vetor_pergunta.shape}, "
+            f"mas a Indexação {indexacao.id} tem dimensão {indexacao.dimensao}"
+        )
+    # A dimensão é um inteiro da própria Indexação; o modificador de tipo não aceita parâmetro.
+    consulta = _SIMILARES.format(dimensao=sql.Literal(indexacao.dimensao))
+    cursor = await conexao.execute(
+        consulta,
+        {"pergunta": vetor_pergunta, "indexacao": indexacao.id, "limite": limite},
+    )
+    return [TrechoSimilar(*linha) for linha in await cursor.fetchall()]
 
 
 _HIDRATAR = """
