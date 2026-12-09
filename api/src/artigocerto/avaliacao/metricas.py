@@ -50,6 +50,7 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
       ocupam várias posições.
     - Latências em milissegundos; percentis sobre todas as Perguntas da execução.
 
-    Os denominadores e o método de percentil são decisões suas: registre-as nos testes.
+    Os docstrings de `Metricas` sugerem os denominadores; confirme ou mude, e registre a decisão
+    nos testes, junto com o método de percentil.
     """
     raise NotImplementedError("métricas da avaliação: issue #17, implementadas pelo Luan")

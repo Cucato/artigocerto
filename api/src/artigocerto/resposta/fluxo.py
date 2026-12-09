@@ -1,7 +1,7 @@
 """O caminho de uma Pergunta: recuperação (embedding + busca) e geração (prompt + LLM + validação).
 
-A API (`POST /perguntas`, issue #9) e o comando `avaliar` passam pelas mesmas funções, para que a
-avaliação meça exatamente o que a pessoa recebe.
+O comando `avaliar` usa estas funções, e `POST /perguntas` (issue #9) vai usar as mesmas, para que
+a avaliação meça exatamente o que a pessoa recebe.
 """
 
 import asyncio
@@ -23,6 +23,7 @@ from artigocerto.busca.modelos import TrechoRecuperado
 from artigocerto.resposta.llm import ESQUEMA_SAIDA_LLM, LLM, Mensagem, SaidaInvalidaDoLLM
 from artigocerto.resposta.prompt import montar_prompt
 
+TAMANHO_MAXIMO_PERGUNTA = 500
 LIMITE_TRECHOS = 20
 
 Buscador = Callable[[AsyncConnection, IndexacaoAtiva, Vetores, int], Awaitable[list[TrechoSimilar]]]

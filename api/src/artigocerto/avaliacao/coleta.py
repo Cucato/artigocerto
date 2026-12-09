@@ -14,7 +14,6 @@ from artigocerto.avaliacao.consultas import (
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
 from artigocerto.resposta.fluxo import (
-    LIMITE_TRECHOS,
     Buscador,
     Citacao,
     Montador,
@@ -65,7 +64,6 @@ async def coletar(
     conjunto: Sequence[PerguntaDeAvaliacao],
     vetorizador: Vetorizador,
     llm: LLM | None,
-    limite: int = LIMITE_TRECHOS,
     buscar: Buscador = buscar_similares,
     montar: Montador = montar_prompt,
 ) -> Coleta:
@@ -85,12 +83,12 @@ async def coletar(
         )
 
     resultados = []
-    for item in conjunto:
+    for pergunta in conjunto:
         recuperacao = await recuperar(
-            conexao, vetorizador, indexacao.ativa, item.pergunta, limite, buscar
+            conexao, vetorizador, indexacao.ativa, pergunta.pergunta, buscar=buscar
         )
         resultado = ResultadoColetado(
-            pergunta=item,
+            pergunta=pergunta,
             trechos=tuple(
                 TrechoColetado(
                     t.trecho_id,
@@ -103,7 +101,7 @@ async def coletar(
             latencia_busca_ms=recuperacao.segundos * 1000,
         )
         if llm is not None:
-            geracao = await gerar(llm, item.pergunta, recuperacao.trechos, montar)
+            geracao = await gerar(llm, pergunta.pergunta, recuperacao.trechos, montar)
             resultado = replace(
                 resultado,
                 recusa=geracao.recusa,

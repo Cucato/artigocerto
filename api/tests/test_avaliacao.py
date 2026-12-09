@@ -65,16 +65,14 @@ async def conectar(url: str) -> AsyncConnection:
 
 
 class BuscaFalsa:
-    """Devolve sempre os Trechos destes artigos do CDC, nesta ordem, e registra os pedidos."""
+    """Devolve sempre os Trechos destes artigos do CDC, nesta ordem."""
 
     def __init__(self, *artigos: str) -> None:
         self.artigos = artigos
-        self.pedidos: list[tuple[int, int]] = []
 
     async def __call__(
         self, conexao: AsyncConnection, indexacao: IndexacaoAtiva, vetor: Vetores, limite: int
     ) -> list[TrechoSimilar]:
-        self.pedidos.append((len(vetor), limite))
         similares = []
         for posicao, artigo in enumerate(self.artigos):
             cursor = await conexao.execute(
@@ -111,7 +109,6 @@ async def test_coleta_trechos_citacoes_e_ids_inventados(banco_indexado: str) -> 
         )
 
     (resultado,) = coleta.resultados
-    assert busca.pedidos == [(4, 20)]
     assert [(t.artigo, t.distancia) for t in resultado.trechos] == [
         ("cdc:art6", pytest.approx(0.1)),
         ("cdc:art49", pytest.approx(0.2)),

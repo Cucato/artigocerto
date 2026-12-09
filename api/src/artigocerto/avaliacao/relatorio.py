@@ -11,7 +11,7 @@ from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado
 from artigocerto.avaliacao.metricas import K_RECALL, Metricas
 
 ROTULOS = {
-    "recall_em_5": f"recall@{K_RECALL}",
+    "recall_em_5": "recall@5",
     "mrr": "MRR",
     "acerto_de_artigo": "Acerto de artigo",
     "acerto_de_dispositivo": "Acerto de Dispositivo",
@@ -37,9 +37,13 @@ class Execucao:
     metricas: Metricas | None
     """None enquanto `calcular_metricas` não existir (issue #17)."""
 
+    @property
+    def so_recuperacao(self) -> bool:
+        return self.modelo_llm is None
+
 
 def nome_do_diretorio(execucao: Execucao) -> str:
-    modo = "" if execucao.modelo_llm else "_recuperacao"
+    modo = "_recuperacao" if execucao.so_recuperacao else ""
     return f"{execucao.quando:%Y-%m-%d}_indexacao-{execucao.coleta.indexacao.id}{modo}"
 
 
@@ -60,7 +64,7 @@ def _para_json(execucao: Execucao) -> dict[str, Any]:
         "quando": execucao.quando.isoformat(timespec="seconds"),
         "conjunto": execucao.conjunto,
         "hash_conjunto": execucao.hash_conjunto,
-        "modo": "completo" if execucao.modelo_llm else "so_recuperacao",
+        "modo": "so_recuperacao" if execucao.so_recuperacao else "completo",
         "modelo_llm": execucao.modelo_llm,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
         "metricas": dataclasses.asdict(execucao.metricas) if execucao.metricas else None,

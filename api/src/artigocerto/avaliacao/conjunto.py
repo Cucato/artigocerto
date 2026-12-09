@@ -18,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from artigocerto.web.app import TAMANHO_MAXIMO_PERGUNTA
+from artigocerto.resposta.fluxo import TAMANHO_MAXIMO_PERGUNTA
 
 
 class ConjuntoInvalido(Exception):
@@ -86,7 +86,7 @@ def _ler_pergunta(posicao: int, item: Any) -> PerguntaDeAvaliacao:
         raise ConjuntoInvalido(f"{nome}: falta o texto da `pergunta`")
     if len(texto.strip()) > TAMANHO_MAXIMO_PERGUNTA:
         raise ConjuntoInvalido(
-            f"{nome}: a Pergunta passa de {TAMANHO_MAXIMO_PERGUNTA} caracteres, e a API a recusaria"
+            f"{nome}: a Pergunta passa de {TAMANHO_MAXIMO_PERGUNTA} caracteres; a API a bloquearia"
         )
     try:
         tipo = TipoDePergunta(str(item.get("tipo")))
