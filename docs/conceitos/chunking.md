@@ -15,7 +15,7 @@ O chunking v1 (decidido na entrevista de design, Q12) equilibra os dois.
 
 1. **Um Trecho por artigo** (caput, parágrafos, incisos e alíneas vigentes). O artigo é a unidade da Citação, então é a unidade natural da busca.
 2. **Artigos longos viram janelas.** Acima de `limite_artigo` (800 tokens), o artigo é cortado em janelas de Dispositivos consecutivos de cerca de `tamanho_janela` (400 tokens), **cada uma começando pelo caput**. O caput repetido é a sobreposição que mantém o sentido.
-3. **Nunca cortar um Dispositivo.** Um inciso com suas alíneas é indivisível: a alínea "a)" sem o inciso perde o sentido do mesmo jeito que o inciso sem o caput.
+3. **Nunca cortar um Dispositivo.** Um inciso com suas alíneas é indivisível: a alínea "a)" sem o inciso perde o sentido do mesmo jeito que o inciso sem o caput. Pelo mesmo motivo, um parágrafo leva junto os incisos que ele introduz (o § 1º do art. 52 da LGPD, com 11 incisos). A janela é repartida em **unidades**: cada inciso do caput e cada parágrafo, com tudo o que vem abaixo dele.
 4. **Cabeçalho de contexto** no começo do texto: Norma › hierarquia › artigo. Ele ajuda a busca a casar "lei do consumidor" ou "contrato" mesmo quando o artigo não usa essas palavras.
 5. **Cada Trecho informa os Dispositivos que cobre** (`id_local`). É isso que permite validar as Citações: o LLM só pode citar Dispositivos que estavam nos Trechos recuperados. O `indexar` rejeita Trecho vazio ou que aponte Dispositivo de outro artigo.
 
@@ -37,7 +37,9 @@ Tamanho dos 118 artigos vigentes do CDC, em tokens do EmbeddingGemma:
 | art. 18 (vício do produto) | 512 |
 | menor (art. 119, "Revogam-se as disposições em contrário.") | 10 |
 
-**Nenhum artigo do CDC passa de 800 tokens.** Com o Acervo da fase 1, o ramo das janelas não vai ser exercitado pelos dados reais; ele importa de verdade com a CF na fase 2 (o art. 5º tem cerca de 13,5 mil caracteres). Os seus testes precisam cobrir as janelas mesmo assim, com um artigo montado para isso ou com `limite_artigo` baixo.
+**Nenhum artigo do CDC passa de 800 tokens.** A tabela mede só o texto dos Dispositivos; o Trecho de verdade leva também o cabeçalho e os rótulos ("I -", "§ 1º"), e é ele que entra na conta. Com isso o art. 51 vai a 773 tokens, perto do limite, e a mediana dos Trechos do CDC fica em 165.
+
+No resto do Acervo da fase 1 o ramo das janelas já roda: na primeira Indexação, os arts. 5º, 52 e 55-J da LGPD e o art. 23 da Lei do Inquilinato viraram de 3 a 5 janelas cada. Ele importa de verdade com a CF na fase 2 (o art. 5º tem cerca de 13,5 mil caracteres).
 
 ## 5. Como saber se ficou bom
 
