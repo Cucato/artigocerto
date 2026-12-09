@@ -29,7 +29,9 @@ function esperar(ms: number) {
 
 /** Consulta o /pronto até o servidor acordar; false se ele falhar ou demorar demais. */
 async function esperarAcordar(vigente: () => boolean): Promise<boolean> {
-  for (let esperado = 0; esperado < ESPERA_MAXIMA_ACORDAR_MS; esperado += INTERVALO_PRONTO_MS) {
+  // Pelo relógio, não pela soma dos intervalos: cada consulta também leva tempo.
+  const limite = Date.now() + ESPERA_MAXIMA_ACORDAR_MS
+  while (Date.now() < limite) {
     await esperar(INTERVALO_PRONTO_MS)
     if (!vigente()) return false
     const estado = await consultarPronto()
@@ -60,12 +62,16 @@ export default function PaginaPergunta() {
       let resultado = await perguntar(texto)
       if (resultado.tipo === 'indisponivel') {
         // O mesmo 503 serve para "modelo carregando" e para falhas que esperar não resolve.
-        if ((await consultarPronto()) !== 'carregando') throw new Error('servidor indisponível')
+        const servidor = await consultarPronto()
+        if (servidor === 'erro') throw new Error('servidor indisponível')
         if (!vigente()) return
-        setEstado({ fase: 'acordando' })
-        if (!(await esperarAcordar(vigente))) throw new Error('o servidor não acordou')
-        if (!vigente()) return
-        setEstado({ fase: 'carregando' })
+        // "pronto" aqui: o modelo terminou de carregar entre o 503 e a consulta; reenvia já.
+        if (servidor === 'carregando') {
+          setEstado({ fase: 'acordando' })
+          if (!(await esperarAcordar(vigente))) throw new Error('o servidor não acordou')
+          if (!vigente()) return
+          setEstado({ fase: 'carregando' })
+        }
         resultado = await perguntar(texto)
         if (resultado.tipo === 'indisponivel') throw new Error('servidor indisponível')
       }
@@ -115,7 +121,8 @@ export default function PaginaPergunta() {
       </form>
 
       <div className={estilos.resultado}>
-        {/* Só mensagens curtas na região viva: o leitor de tela lê tudo o que muda aqui. */}
+        {/* O leitor de tela lê tudo o que muda aqui: só a mensagem e o texto da Resposta (de 2 a 5
+            frases, pelo prompt); os cartões ficam fora, para navegar com calma. */}
         <div role="status">
           {estado.fase === 'carregando' && <p>Procurando nas normas…</p>}
           {estado.fase === 'acordando' && (

@@ -150,8 +150,9 @@ class LLMRoteirizadoPorPergunta:
     async def gerar_json(
         self, mensagens: Sequence[Mensagem], esquema: dict[str, Any]
     ) -> dict[str, Any]:
-        # Só o que vem depois de <pergunta>: o contexto pode conter a mesma palavra.
-        pergunta = mensagens[-1].conteudo.rpartition("<pergunta>")[2].casefold()
+        # Só o que fica entre <pergunta> e </pergunta>: o contexto pode conter a mesma palavra.
+        depois_da_abertura = mensagens[-1].conteudo.rpartition("<pergunta>")[2]
+        pergunta = depois_da_abertura.partition("</pergunta>")[0].casefold()
         for regra in self.regras:
             if regra.pergunta_contem.casefold() in pergunta:
                 return copy.deepcopy(regra.saida)

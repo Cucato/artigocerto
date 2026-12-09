@@ -169,3 +169,19 @@ async def test_pergunta_sem_regra_no_roteiro_e_saida_invalida(tmp_path: Path) ->
 
     with pytest.raises(SaidaInvalidaDoLLM):
         await llm.gerar_json(mensagens_com("posso devolver?"), ESQUEMA_SAIDA_LLM)
+
+
+async def test_roteiro_nao_casa_com_a_tag_que_fecha_a_pergunta(tmp_path: Path) -> None:
+    llm = ler_roteiro(
+        gravar_roteiro(
+            tmp_path,
+            [
+                {"pergunta_contem": "</pergunta>", "saida": SAIDA},
+                {"pergunta_contem": "", "saida": RECUSA_DO_LLM},
+            ],
+        )
+    )
+
+    saida = await llm.gerar_json(mensagens_com("posso devolver?"), ESQUEMA_SAIDA_LLM)
+
+    assert saida == RECUSA_DO_LLM

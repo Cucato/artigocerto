@@ -510,3 +510,39 @@ test('depois de um erro, perguntar de novo funciona', async () => {
   expect(await screen.findByText(RESPOSTA.texto)).toBeVisible()
   expect(screen.queryByText(/Algo deu errado/)).not.toBeInTheDocument()
 })
+
+test('se o servidor acordou entre o 503 e o /pronto, reenvia na hora em vez de dar erro', async () => {
+  const fetchFalso = apiComFilas({
+    '/api/perguntas': [ACORDANDO, [RESPOSTA]],
+    '/api/pronto': [[{ status: 'pronto' }]],
+  })
+  vi.stubGlobal('fetch', fetchFalso)
+  await enviarPergunta()
+
+  expect(await within(screen.getByRole('status')).findByText(RESPOSTA.texto)).toBeVisible()
+  expect(screen.queryByText(/Algo deu errado/)).not.toBeInTheDocument()
+})
+
+test('o teto de espera conta o tempo real, mesmo com o /pronto demorando a responder', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const demorar = () => new Promise((resolver) => setTimeout(resolver, 30_000))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/perguntas') return respostaJson(...ACORDANDO)
+        await demorar()
+        return respostaJson(...CARREGANDO)
+      }),
+    )
+    await enviarPergunta(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }))
+    await vi.advanceTimersByTimeAsync(30_000)
+    await screen.findByText(/O servidor está acordando/)
+
+    await vi.advanceTimersByTimeAsync(ESPERA_MAXIMA_ACORDAR_MS + 40_000)
+
+    expect(await screen.findByText(/Algo deu errado do nosso lado/)).toBeVisible()
+  } finally {
+    vi.useRealTimers()
+  }
+})

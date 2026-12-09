@@ -92,7 +92,8 @@ export async function perguntar(pergunta: string): Promise<ResultadoPergunta | I
 
 /** GET /pronto: só diz "pronto" depois que o modelo de embedding carregou. */
 export async function consultarPronto(): Promise<EstadoDoServidor> {
-  const retorno = await fetch('/api/pronto')
+  // Sem resposta em 10 s conta como erro: a espera tem teto (PaginaPergunta.tsx).
+  const retorno = await fetch('/api/pronto', { signal: AbortSignal.timeout(10_000) })
   // Um 502 do nginx (API fora do ar) não traz JSON: conta como erro.
   const corpo = (await retorno.json().catch(() => ({}))) as { status?: string }
   if (retorno.ok && corpo.status === 'pronto') return 'pronto'

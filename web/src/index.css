@@ -30,8 +30,9 @@
 
 body {
   margin: 0;
-  /* Palavras longas (links, ids) quebram em vez de alargar a página no celular. */
-  overflow-wrap: anywhere;
+  /* Palavras longas (links, ids) quebram em vez de alargar a página no celular. Ao contrário de
+     "anywhere", "break-word" não muda a largura mínima dos itens de flex e grid. */
+  overflow-wrap: break-word;
 }
 
 /* A cor padrão do navegador (azul e roxo) não tem contraste no fundo escuro. */

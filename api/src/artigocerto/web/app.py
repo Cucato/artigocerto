@@ -184,6 +184,12 @@ def criar_app(
     async def perguntar(
         pedido: PedidoPergunta, request: Request
     ) -> Resposta | Recusa | JSONResponse:
+        # Antes do limite: com o modelo carregando, a Pergunta não é processada e não deve contar
+        # (a página reenvia sozinha quando o servidor acorda).
+        vetorizador = carregamento.vetorizador
+        if vetorizador is None:
+            # Com erro na carga, esperar não adianta: o motivo está no log e em /pronto.
+            return resposta_de_erro(503, MENSAGEM_ERRO if carregamento.erro else MENSAGEM_ACORDANDO)
         # O limite vem antes do Turnstile: é local e barato, e poupa chamadas à Cloudflare.
         pool: AsyncConnectionPool = request.app.state.pool
         async with pool.connection() as conexao:
@@ -193,10 +199,6 @@ def criar_app(
         if turnstile is not None and not await turnstile.verificar(pedido.token_turnstile):
             return resposta_de_bloqueio(BLOQUEIO_VERIFICACAO)
 
-        vetorizador = carregamento.vetorizador
-        if vetorizador is None:
-            # Com erro na carga, esperar não adianta: o motivo está no log e em /pronto.
-            return resposta_de_erro(503, MENSAGEM_ERRO if carregamento.erro else MENSAGEM_ACORDANDO)
         async with pool.connection() as conexao:
             indexacao = await descrever_indexacao_ativa(conexao)
             if indexacao is None:
