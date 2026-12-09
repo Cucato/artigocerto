@@ -250,6 +250,14 @@ def test_citacoes_invalidas_somam_os_ids_de_todas_as_perguntas() -> None:
     assert metricas.citacoes_invalidas == 3
 
 
+def test_o_mesmo_id_inventado_em_duas_citacoes_conta_uma_vez() -> None:
+    metricas = calcular_metricas(
+        [com_llm(ARREPENDIMENTO, recusa=True, invalidas=("cdc:art49_par2", "cdc:art49_par2"))]
+    )
+
+    assert metricas.citacoes_invalidas == 1
+
+
 def test_sem_ids_inventados_as_citacoes_invalidas_sao_zero() -> None:
     metricas = calcular_metricas([com_llm(BOLO, recusa=True)])
 

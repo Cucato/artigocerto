@@ -3,10 +3,11 @@
 Núcleo do RAG (CLAUDE.md, "Regra de aprendizado"); o conceito está em docs/conceitos/avaliacao.md.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from artigocerto.avaliacao.coleta import ResultadoColetado
+from artigocerto.avaliacao.conjunto import pertence_ao_artigo
 
 K_RECALL = 5
 
@@ -51,32 +52,38 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     - Acerto de artigo e de Dispositivo dividem por todas as respondíveis (com Dispositivos
       esperados, no segundo caso): uma Recusa conta como erro, mesmo que traga Citações.
     - Acerto de Dispositivo exige o id exato de um Dispositivo esperado.
+    - Citações inválidas contam ids distintos por Pergunta.
     - Latências em milissegundos; percentis pela posição mais próxima (*nearest rank*), sobre
       todas as Perguntas da execução.
     """
     if not resultados:
         raise ValueError("nenhum resultado para medir")
-    respondiveis = [r for r in resultados if r.pergunta.respondivel]
+    posicoes = [_posicao_do_esperado(r) for r in resultados if r.pergunta.respondivel]
     com_llm = [r for r in resultados if r.recusa is not None]
     respondiveis_com_llm = [r for r in com_llm if r.pergunta.respondivel]
     nao_respondiveis_com_llm = [r for r in com_llm if not r.pergunta.respondivel]
+    latencias_busca = [r.latencia_busca_ms for r in resultados]
     latencias_llm = [r.latencia_llm_ms for r in com_llm if r.latencia_llm_ms is not None]
 
     return Metricas(
-        recall_em_5=_fracao(
-            respondiveis, lambda r: (p := _posicao_do_esperado(r)) is not None and p <= K_RECALL
+        recall_em_5=_media([p is not None and p <= K_RECALL for p in posicoes]),
+        mrr=_media([0.0 if p is None else 1 / p for p in posicoes]),
+        acerto_de_artigo=_media([_citou_artigo_esperado(r) for r in respondiveis_com_llm]),
+        acerto_de_dispositivo=_media(
+            [
+                _citou_dispositivo_esperado(r)
+                for r in respondiveis_com_llm
+                if r.pergunta.dispositivos
+            ]
         ),
-        mrr=_media(respondiveis, _reciprocal_rank),
-        acerto_de_artigo=_fracao(respondiveis_com_llm, _citou_artigo_esperado),
-        acerto_de_dispositivo=_fracao(
-            [r for r in respondiveis_com_llm if r.pergunta.dispositivos],
-            _citou_dispositivo_esperado,
-        ),
-        citacoes_invalidas=(sum(len(r.citacoes_invalidas) for r in com_llm) if com_llm else None),
-        recusa_correta=_fracao(nao_respondiveis_com_llm, lambda r: bool(r.recusa)),
-        recusa_indevida=_fracao(respondiveis_com_llm, lambda r: bool(r.recusa)),
-        latencia_busca_p50_ms=_percentil([r.latencia_busca_ms for r in resultados], 50),
-        latencia_busca_p95_ms=_percentil([r.latencia_busca_ms for r in resultados], 95),
+        # O mesmo id inventado em duas Citações da mesma Resposta é uma alucinação só.
+        citacoes_invalidas=sum(len(set(r.citacoes_invalidas)) for r in com_llm)
+        if com_llm
+        else None,
+        recusa_correta=_media([bool(r.recusa) for r in nao_respondiveis_com_llm]),
+        recusa_indevida=_media([bool(r.recusa) for r in respondiveis_com_llm]),
+        latencia_busca_p50_ms=_percentil(latencias_busca, 50),
+        latencia_busca_p95_ms=_percentil(latencias_busca, 95),
         latencia_llm_p50_ms=_percentil(latencias_llm, 50) if latencias_llm else None,
         latencia_llm_p95_ms=_percentil(latencias_llm, 95) if latencias_llm else None,
     )
@@ -90,19 +97,13 @@ def _posicao_do_esperado(resultado: ResultadoColetado) -> int | None:
     return None
 
 
-def _reciprocal_rank(resultado: ResultadoColetado) -> float:
-    posicao = _posicao_do_esperado(resultado)
-    return 0.0 if posicao is None else 1 / posicao
-
-
 def _ids_citados(resultado: ResultadoColetado) -> set[str]:
     return {i for citacao in resultado.citacoes for i in citacao.dispositivos}
 
 
 def _citou_artigo_esperado(resultado: ResultadoColetado) -> bool:
-    # Id de Dispositivo = id do artigo + "_" + resto ("cdc:art49_cpt"), como em conjunto.py.
     return not resultado.recusa and any(
-        i.startswith(f"{artigo}_")
+        pertence_ao_artigo(i, artigo)
         for i in _ids_citados(resultado)
         for artigo in resultado.pergunta.artigos
     )
@@ -114,18 +115,9 @@ def _citou_dispositivo_esperado(resultado: ResultadoColetado) -> bool:
     )
 
 
-def _fracao(
-    resultados: Sequence[ResultadoColetado], acertou: Callable[[ResultadoColetado], bool]
-) -> float | None:
-    return _media(resultados, lambda r: 1.0 if acertou(r) else 0.0)
-
-
-def _media(
-    resultados: Sequence[ResultadoColetado], valor: Callable[[ResultadoColetado], float]
-) -> float | None:
-    if not resultados:
-        return None
-    return sum(valor(r) for r in resultados) / len(resultados)
+def _media(valores: Sequence[float]) -> float | None:
+    """Média; de booleanos, a fração de acertos. None sem nenhum valor no denominador."""
+    return sum(valores) / len(valores) if valores else None
 
 
 def _percentil(amostras: Sequence[float], percentil: int) -> float:
