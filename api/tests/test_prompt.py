@@ -98,9 +98,7 @@ def test_devolve_uma_mensagem_de_sistema_e_uma_do_usuario() -> None:
     assert [m.papel for m in mensagens] == ["system", "user"]
 
 
-def test_janelas_do_mesmo_artigo_viram_um_artigo_com_caput_uma_vez_e_dispositivos_em_ordem() -> (
-    None
-):
+def test_janelas_do_mesmo_artigo_viram_um_artigo_com_caput_uma_vez_e_em_ordem() -> None:
     # As janelas chegam por distância, não por posição na lei: a segunda janela é a mais próxima.
     janela_2 = trecho(11, "art6", (CAPUT_6, INC3_6, INC4_6), 0.1)
     janela_1 = trecho(10, "art6", (CAPUT_6, INC1_6, INC2_6), 0.3)
@@ -253,6 +251,16 @@ def test_texto_da_lei_com_sinais_de_marcacao_nao_quebra_os_delimitadores() -> No
     mensagens = montar_prompt(PERGUNTA, [trecho(1, "art7", (estranho,), 0.1)])
 
     assert mensagem_do_usuario(mensagens).count("</d>") == 1
+
+
+def test_texto_da_lei_sem_marcacao_chega_ao_modelo_como_esta() -> None:
+    # Só o que poderia abrir ou fechar uma tag é neutralizado; "&" e aspas não viram entidades.
+    texto = 'multa de R$ 10 & juros, chamada "cláusula penal"'
+    comum = DispositivoRecuperado("cdc:art7_cpt", "caput", "caput", texto, 1)
+
+    mensagens = montar_prompt(PERGUNTA, [trecho(1, "art7", (comum,), 0.1)])
+
+    assert f'<d id="cdc:art7_cpt">{texto}</d>' in mensagem_do_usuario(mensagens)
 
 
 def test_sem_trechos_o_prompt_ainda_traz_a_pergunta_e_o_contexto_vazio() -> None:

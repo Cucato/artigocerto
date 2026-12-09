@@ -6,7 +6,6 @@ Leia antes docs/conceitos/montagem-do-prompt.md.
 
 import math
 from collections.abc import Callable, Sequence
-from html import escape
 
 from artigocerto.busca.modelos import DispositivoRecuperado, TrechoRecuperado
 from artigocerto.resposta.llm import Mensagem
@@ -72,11 +71,14 @@ def montar_prompt(
     # próximas. Para no primeiro que não cabe, para nunca trocar um Trecho mais próximo por um
     # mais distante só porque o mais distante é menor.
     aceitos: list[TrechoRecuperado] = []
+    contexto = _contexto(aceitos)
     for trecho in trechos:
-        if contar_tokens(_contexto([*aceitos, trecho])) > orcamento_tokens:
+        candidato = _contexto([*aceitos, trecho])
+        if contar_tokens(candidato) > orcamento_tokens:
             break
         aceitos.append(trecho)
-    usuario = f"{_contexto(aceitos)}\n\n<pergunta>\n{escape(pergunta, quote=False)}\n</pergunta>"
+        contexto = candidato
+    usuario = f"{contexto}\n\n<pergunta>\n{_texto(pergunta)}\n</pergunta>"
     return [Mensagem("system", PROMPT_DE_SISTEMA), Mensagem("user", usuario)]
 
 
@@ -94,8 +96,9 @@ def _artigo(janelas: list[TrechoRecuperado]) -> str:
     dispositivos = {d.id_citavel: d for janela in janelas for d in janela.dispositivos}
     cabecalho = janelas[0]
     linhas = [
-        f'<artigo norma="{escape(cabecalho.norma_nome_oficial)}" '
-        f'rotulo="{escape(cabecalho.artigo_rotulo)}" hierarquia="{escape(cabecalho.contexto)}">',
+        f'<artigo norma="{_atributo(cabecalho.norma_nome_oficial)}" '
+        f'rotulo="{_atributo(cabecalho.artigo_rotulo)}" '
+        f'hierarquia="{_atributo(cabecalho.contexto)}">',
         *(_dispositivo(d) for d in sorted(dispositivos.values(), key=lambda d: d.ordem)),
         "</artigo>",
     ]
@@ -107,4 +110,13 @@ def _dispositivo(dispositivo: DispositivoRecuperado) -> str:
     texto = dispositivo.texto_vigente
     if dispositivo.tipo != "caput":
         texto = f"{dispositivo.rotulo} {texto}"
-    return f'<d id="{escape(dispositivo.id_citavel)}">{escape(texto, quote=False)}</d>'
+    return f'<d id="{_atributo(dispositivo.id_citavel)}">{_texto(texto)}</d>'
+
+
+def _texto(texto: str) -> str:
+    """Neutraliza só o que abriria ou fecharia uma tag; o resto chega ao modelo como está."""
+    return texto.replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _atributo(valor: str) -> str:
+    return _texto(valor).replace('"', "&quot;")
