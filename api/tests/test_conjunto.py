@@ -10,6 +10,10 @@ from artigocerto.avaliacao.conjunto import (
     TipoDePergunta,
     ler_conjunto,
 )
+from artigocerto.normas.modelos import Situacao
+from artigocerto.normas.snapshot import ler_snapshot
+
+DADOS = Path(__file__).resolve().parents[2] / "dados"
 
 VALIDO = """
 perguntas:
@@ -95,3 +99,26 @@ def test_dispositivo_esperado_nao_confunde_artigos_de_prefixo_igual(tmp_path: Pa
 
     with pytest.raises(ConjuntoInvalido, match="não está em nenhum artigo"):
         ler_conjunto(escrever(tmp_path, conteudo))
+
+
+def test_perguntas_de_fumaca_cobrem_as_normas_e_os_tipos() -> None:
+    perguntas = ler_conjunto(DADOS / "avaliacao" / "conjunto.yaml")
+
+    assert len(perguntas) == 10
+    assert {p.tipo for p in perguntas} == set(TipoDePergunta)
+    normas = {a.split(":")[0] for p in perguntas for a in p.artigos}
+    assert normas == {norma.slug for norma, _ in ler_snapshot(DADOS / "snapshot")}
+
+
+def test_ids_esperados_existem_vigentes_no_snapshot() -> None:
+    # O `avaliar` confere no banco; aqui o erro aparece antes, sem Indexação.
+    vigentes = {
+        f"{norma.slug}:{d.id_local}"
+        for norma, dispositivos in ler_snapshot(DADOS / "snapshot")
+        for d in dispositivos
+        if d.situacao is Situacao.VIGENTE
+    }
+    perguntas = ler_conjunto(DADOS / "avaliacao" / "conjunto.yaml")
+
+    esperados = {i for p in perguntas for i in (*p.artigos, *p.dispositivos)}
+    assert esperados - vigentes == set()
