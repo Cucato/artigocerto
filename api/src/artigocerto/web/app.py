@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from pgvector.psycopg import register_vector_async
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, StringConstraints
+from sentry_sdk.transport import Transport
 
 from artigocerto.busca.embedding import Embedder, Vetorizador
 from artigocerto.config import Configuracao
@@ -26,6 +27,7 @@ from artigocerto.web.limites import (
     Motivo,
     relogio_padrao,
 )
+from artigocerto.web.privacidade import RegistroDeRequisicoes, configurar_logs, iniciar_sentry
 from artigocerto.web.turnstile import VerificadorTurnstile
 
 # Janelas vencidas somem em até 10 minutos (a Política de privacidade promete "em seguida").
@@ -60,8 +62,11 @@ def criar_app(
     carregar_vetorizador: Callable[[], Vetorizador] | None = None,
     relogio: Callable[[], datetime] = relogio_padrao,
     transporte_turnstile: httpx2.AsyncBaseTransport | None = None,
+    transporte_sentry: Transport | None = None,
 ) -> FastAPI:
     configuracao = configuracao or Configuracao()
+    configurar_logs()
+    iniciar_sentry(configuracao.sentry_dsn, transporte_sentry)
     diretorio_modelo = configuracao.diretorio_modelo
     carregamento = CarregamentoDoModelo(
         carregar_vetorizador or (lambda: Embedder(diretorio_modelo))
@@ -113,6 +118,7 @@ def criar_app(
                     await turnstile.fechar()
 
     app = FastAPI(title="ArtigoCerto", lifespan=ciclo_de_vida)
+    app.add_middleware(RegistroDeRequisicoes)
     app.state.carregamento = carregamento
     app.state.limitador = limitador
 
