@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -12,6 +13,7 @@ from artigocerto.resposta.llm import (
     OllamaLLM,
     SaidaInvalidaDoLLM,
     criar_llm,
+    ler_roteiro,
 )
 
 pytestmark = pytest.mark.anyio
@@ -107,3 +109,79 @@ async def test_alterar_a_saida_nao_muda_o_roteiro() -> None:
     segunda = await llm.gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
 
     assert segunda == SAIDA
+
+
+RECUSA_DO_LLM = {"encontrou": False, "resposta": "", "citacoes": []}
+
+
+def mensagens_com(pergunta: str, contexto: str = "<contexto>\n</contexto>") -> list[Mensagem]:
+    return [
+        Mensagem("system", "Responda só com base no contexto."),
+        Mensagem("user", f"{contexto}\n\n<pergunta>\n{pergunta}\n</pergunta>"),
+    ]
+
+
+def gravar_roteiro(destino: Path, regras: list[dict[str, Any]]) -> Path:
+    caminho = destino / "roteiro.json"
+    caminho.write_text(json.dumps(regras), encoding="utf-8")
+    return caminho
+
+
+async def test_roteiro_em_arquivo_escolhe_a_saida_pela_pergunta(tmp_path: Path) -> None:
+    llm = ler_roteiro(
+        gravar_roteiro(
+            tmp_path,
+            [
+                {"pergunta_contem": "me arrependi", "saida": SAIDA},
+                {"pergunta_contem": "", "saida": RECUSA_DO_LLM},
+            ],
+        )
+    )
+
+    arrependimento = await llm.gerar_json(
+        mensagens_com("Comprei e ME ARREPENDI, posso devolver?"), ESQUEMA_SAIDA_LLM
+    )
+    outra = await llm.gerar_json(mensagens_com("Qual o prazo do aviso prévio?"), ESQUEMA_SAIDA_LLM)
+
+    assert arrependimento == SAIDA
+    assert outra == RECUSA_DO_LLM
+
+
+async def test_roteiro_olha_so_a_pergunta_e_nao_o_contexto(tmp_path: Path) -> None:
+    llm = ler_roteiro(
+        gravar_roteiro(
+            tmp_path,
+            [
+                {"pergunta_contem": "arrependimento", "saida": SAIDA},
+                {"pergunta_contem": "", "saida": RECUSA_DO_LLM},
+            ],
+        )
+    )
+    contexto = '<contexto>\n<d id="cdc:art49_par1u">o direito de arrependimento</d>\n</contexto>'
+
+    saida = await llm.gerar_json(mensagens_com("posso devolver?", contexto), ESQUEMA_SAIDA_LLM)
+
+    assert saida == RECUSA_DO_LLM
+
+
+async def test_pergunta_sem_regra_no_roteiro_e_saida_invalida(tmp_path: Path) -> None:
+    llm = ler_roteiro(gravar_roteiro(tmp_path, [{"pergunta_contem": "aluguel", "saida": SAIDA}]))
+
+    with pytest.raises(SaidaInvalidaDoLLM):
+        await llm.gerar_json(mensagens_com("posso devolver?"), ESQUEMA_SAIDA_LLM)
+
+
+async def test_roteiro_nao_casa_com_a_tag_que_fecha_a_pergunta(tmp_path: Path) -> None:
+    llm = ler_roteiro(
+        gravar_roteiro(
+            tmp_path,
+            [
+                {"pergunta_contem": "</pergunta>", "saida": SAIDA},
+                {"pergunta_contem": "", "saida": RECUSA_DO_LLM},
+            ],
+        )
+    )
+
+    saida = await llm.gerar_json(mensagens_com("posso devolver?"), ESQUEMA_SAIDA_LLM)
+
+    assert saida == RECUSA_DO_LLM

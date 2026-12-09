@@ -57,12 +57,17 @@ export type Bloqueio = {
   mensagem: string
 }
 
+/** 503: o modelo de embedding ainda carrega, ou a API não tem como responder (ver /pronto). */
+export type Indisponivel = { tipo: 'indisponivel' }
+
 export type ResultadoPergunta = Resposta | Recusa | Bloqueio
+
+export type EstadoDoServidor = 'pronto' | 'carregando' | 'erro'
 
 // O mesmo limite que a API aplica.
 export const TAMANHO_MAXIMO_PERGUNTA = 500
 
-export async function perguntar(pergunta: string): Promise<ResultadoPergunta> {
+export async function perguntar(pergunta: string): Promise<ResultadoPergunta | Indisponivel> {
   const retorno = await fetch('/api/perguntas', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -79,7 +84,21 @@ export async function perguntar(pergunta: string): Promise<ResultadoPergunta> {
       mensagem: `A pergunta pode ter no máximo ${TAMANHO_MAXIMO_PERGUNTA} caracteres.`,
     }
   }
+  if (retorno.status === 503) {
+    return { tipo: 'indisponivel' }
+  }
   return lerJson<Resposta | Recusa>(retorno)
+}
+
+/** GET /pronto: só diz "pronto" depois que o modelo de embedding carregou. */
+export async function consultarPronto(): Promise<EstadoDoServidor> {
+  // Sem resposta em 10 s conta como erro: a espera tem teto (PaginaPergunta.tsx).
+  const retorno = await fetch('/api/pronto', { signal: AbortSignal.timeout(10_000) })
+  // Um 502 do nginx (API fora do ar) não traz JSON: conta como erro.
+  const corpo = (await retorno.json().catch(() => ({}))) as { status?: string }
+  if (retorno.ok && corpo.status === 'pronto') return 'pronto'
+  if (corpo.status === 'carregando') return 'carregando'
+  return 'erro'
 }
 
 export async function listarAcervo(): Promise<NormaDoAcervo[]> {

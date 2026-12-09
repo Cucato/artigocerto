@@ -4,12 +4,14 @@ import threading
 from collections.abc import Callable
 
 import numpy as np
+import psycopg
 from fastapi.testclient import TestClient
 
 from artigocerto.busca.embedding import Vetorizador
 from artigocerto.config import Configuracao
+from artigocerto.resposta.llm import LLMRoteirizado
 from artigocerto.web.app import criar_app
-from tests.apoio import VetorizadorFalso
+from tests.apoio import VetorizadorFalso, ativar_indexacao_vazia
 
 
 def carga_controlada() -> tuple[Callable[[], Vetorizador], threading.Event]:
@@ -62,3 +64,25 @@ def test_conexoes_do_pool_aceitam_vetores_numpy(cliente: TestClient) -> None:
             return int(linha[0])
 
     assert cliente.portal.call(dimensoes) == 3  # type: ignore[union-attr]
+
+
+def test_pergunta_com_o_modelo_carregando_nao_gasta_o_limite(url_banco: str) -> None:
+    # A página reenvia sozinha quando o servidor acorda: o 503 não pode contar como Pergunta.
+    with psycopg.connect(url_banco, autocommit=True) as conexao:
+        conexao.execute("DELETE FROM contador")
+    ativar_indexacao_vazia(url_banco)
+    carregar, liberar = carga_controlada()
+    app = criar_app(
+        Configuracao(database_url=url_banco, limite_por_minuto=1),
+        carregar_vetorizador=carregar,
+        llm=LLMRoteirizado([]),
+    )
+
+    with TestClient(app) as cliente:
+        acordando = [cliente.post("/perguntas", json={"pergunta": "posso devolver?"}) for _ in "ab"]
+        liberar.set()
+        assert app.state.carregamento.aguardar(5)
+        depois = cliente.post("/perguntas", json={"pergunta": "posso devolver?"})
+
+    assert [r.status_code for r in acordando] == [503, 503]
+    assert depois.status_code == 200

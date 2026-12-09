@@ -1,13 +1,13 @@
-import type { CartaoDeCitacao, DispositivoExibido, Resposta } from './api.ts'
+import type { CartaoDeCitacao, DispositivoExibido } from './api.ts'
 import { formatarData } from './datas.ts'
-import estilos from './RespostaComCitacoes.module.css'
+import estilos from './CartoesDeCitacao.module.css'
 
-export default function RespostaComCitacoes({ resposta }: { resposta: Resposta }) {
+/** Os cartões da Resposta; o texto dela fica na região aria-live da página. */
+export default function CartoesDeCitacao({ cartoes }: { cartoes: CartaoDeCitacao[] }) {
   return (
     <>
-      <p className={estilos.texto}>{resposta.texto}</p>
       <h2 className={estilos.titulo}>Artigos citados</h2>
-      {resposta.cartoes.map((cartao, indice) => (
+      {cartoes.map((cartao, indice) => (
         <Cartao key={indice} cartao={cartao} id={`cartao-${indice}`} />
       ))}
     </>

@@ -4,6 +4,7 @@ import copy
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal, Protocol
 
 import httpx2
@@ -115,8 +116,7 @@ class PedidoAoLLM:
 class LLMRoteirizado:
     """LLM falso: devolve as respostas do roteiro, em ordem, e registra os pedidos.
 
-    Fica no código de produção porque o teste de ponta a ponta com a stack do Compose (#15)
-    também o usa. Depois da última resposta do roteiro, repete a última.
+    Depois da última resposta do roteiro, repete a última.
     """
 
     roteiro: list[dict[str, Any]]
@@ -128,6 +128,43 @@ class LLMRoteirizado:
         self.pedidos.append(PedidoAoLLM(list(mensagens), esquema))
         indice = min(len(self.pedidos), len(self.roteiro)) - 1
         return copy.deepcopy(self.roteiro[indice])
+
+
+@dataclass(frozen=True)
+class RegraDoRoteiro:
+    pergunta_contem: str
+    """Trecho procurado na Pergunta, sem diferenciar maiúsculas; vazio vale para qualquer uma."""
+    saida: dict[str, Any]
+
+
+@dataclass
+class LLMRoteirizadoPorPergunta:
+    """LLM falso que escolhe a saída pela Pergunta: a primeira regra cujo trecho aparece nela.
+
+    Fica no código de produção porque a stack do Compose do teste de ponta a ponta (web/e2e)
+    o liga com LLM_ROTEIRO. A ordem dos testes não importa, ao contrário do `LLMRoteirizado`.
+    """
+
+    regras: list[RegraDoRoteiro]
+
+    async def gerar_json(
+        self, mensagens: Sequence[Mensagem], esquema: dict[str, Any]
+    ) -> dict[str, Any]:
+        # Só o que fica entre <pergunta> e </pergunta>: o contexto pode conter a mesma palavra.
+        depois_da_abertura = mensagens[-1].conteudo.rpartition("<pergunta>")[2]
+        pergunta = depois_da_abertura.partition("</pergunta>")[0].casefold()
+        for regra in self.regras:
+            if regra.pergunta_contem.casefold() in pergunta:
+                return copy.deepcopy(regra.saida)
+        raise SaidaInvalidaDoLLM("nenhuma regra do roteiro vale para a Pergunta")
+
+
+def ler_roteiro(caminho: Path) -> LLMRoteirizadoPorPergunta:
+    """Lê um roteiro JSON: lista de {"pergunta_contem": str, "saida": objeto}."""
+    regras = json.loads(caminho.read_text(encoding="utf-8"))
+    return LLMRoteirizadoPorPergunta(
+        [RegraDoRoteiro(r["pergunta_contem"], r["saida"]) for r in regras]
+    )
 
 
 def criar_llm(
