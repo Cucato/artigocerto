@@ -28,7 +28,8 @@ class CarregamentoDoModelo:
             self.vetorizador = self._carregar()
         except Exception as erro:
             self.erro = str(erro)
-            registro.exception("falha ao carregar o modelo de embedding")
+            # A mensagem vai explícita: o log descarta a das exceções (ver web/privacidade.py).
+            registro.exception("falha ao carregar o modelo de embedding: %s", self.erro)
         finally:
             self._terminou.set()
 

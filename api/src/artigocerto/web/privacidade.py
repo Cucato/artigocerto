@@ -10,7 +10,8 @@ Três barreiras, cada uma coberta pelo teste da sentinela:
   `_limpar_evento` remove do evento o que ainda sobrar (corpo, variáveis, mensagem da exceção).
 
 A mensagem da exceção fica de fora porque pode carregar a Pergunta: a `SaidaInvalidaDoLLM`,
-por exemplo, guarda o começo do que o LLM devolveu, e o LLM pode repetir a Pergunta.
+por exemplo, guarda o começo do que o LLM devolveu, e o LLM pode repetir a Pergunta. Onde a
+mensagem é útil e não pode conter Pergunta (ex.: a carga do modelo), registre-a explicitamente.
 """
 
 import json
@@ -24,6 +25,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import sentry_sdk
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.transport import Transport
 from sentry_sdk.types import Event, Hint
 from starlette.responses import JSONResponse
@@ -135,7 +137,8 @@ def configurar_logs() -> None:
         saida = _SaidaPadrao()
         saida.setFormatter(FormatoJson())
         raiz.addHandler(saida)
-    raiz.setLevel(logging.INFO)
+    # Só os loggers do ArtigoCerto sobem para INFO; o uvicorn segue o seu `--log-level`.
+    logging.getLogger("artigocerto").setLevel(logging.INFO)
     # O uvicorn configura handlers próprios, em texto e com o traceback completo; sem eles,
     # os registros sobem para a raiz e passam pelo FormatoJson.
     for nome in ("uvicorn", "uvicorn.error"):
@@ -168,6 +171,9 @@ def iniciar_sentry(dsn: str, transporte: Transport | None = None) -> None:
             "database_query_data": False,
         },
         before_send=_limpar_evento,
+        # Ela mandaria mensagens e `extra` dos logs ao Sentry sem passar por CAMPOS_PERMITIDOS.
+        # Não vem ligada por padrão no sentry-sdk 3; fica desligada aqui caso isso mude.
+        disabled_integrations=[LoggingIntegration],
     )
 
 
@@ -203,7 +209,15 @@ class RegistroDeRequisicoes:
             return
         id_requisicao = uuid.uuid4().hex
         token = _id_requisicao.set(id_requisicao)
-        sentry_sdk.set_tag("requisicao", id_requisicao)
+        try:
+            # Escopo próprio: a tag não vaza para requisições simultâneas.
+            with sentry_sdk.isolation_scope() as escopo:
+                escopo.set_tag("requisicao", id_requisicao)
+                await self._registrar(scope, receive, send)
+        finally:
+            _id_requisicao.reset(token)
+
+    async def _registrar(self, scope: Scope, receive: Receive, send: Send) -> None:
         inicio = time.perf_counter()
         status = 500
         respondeu = False
@@ -235,4 +249,3 @@ class RegistroDeRequisicoes:
                     "duracao_ms": round((time.perf_counter() - inicio) * 1000, 1),
                 },
             )
-            _id_requisicao.reset(token)

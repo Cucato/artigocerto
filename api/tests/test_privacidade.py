@@ -6,6 +6,7 @@ logs ou num envelope enviado ao Sentry, a Pergunta vazou.
 
 import json
 import logging
+import logging.config
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from typing import Any
@@ -16,6 +17,7 @@ import sentry_sdk
 from fastapi.testclient import TestClient
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
+from uvicorn.config import LOGGING_CONFIG
 
 from artigocerto.config import Configuracao
 from artigocerto.web.app import criar_app
@@ -134,6 +136,8 @@ def test_pergunta_que_falha_nao_deixa_texto_nem_ip_nos_logs_nem_no_sentry(
 def test_access_log_do_uvicorn_fica_desligado(
     url_banco: str, sentry: SentryCapturado, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    # Como o uvicorn faz antes de chamar a factory: access log ligado, em INFO.
+    logging.config.dictConfig(LOGGING_CONFIG)
     criar_cliente(url_banco, sentry)
 
     # O formato do access log do uvicorn: o primeiro argumento é o endereço do cliente.
@@ -141,7 +145,8 @@ def test_access_log_do_uvicorn_fica_desligado(
         '%s - "%s %s HTTP/%s" %d', f"{IP}:51000", "POST", "/perguntas", "1.1", 200
     )
 
-    assert IP not in capsys.readouterr().err
+    saida = capsys.readouterr()
+    assert IP not in saida.out + saida.err
 
 
 def test_log_da_pergunta_tem_so_os_campos_do_log_estruturado(
@@ -161,7 +166,8 @@ def test_log_da_pergunta_tem_so_os_campos_do_log_estruturado(
         "campo fora da lista", extra={"pergunta": SENTINELA, "trechos": 5}
     )
 
-    pergunta, fora_da_lista = linhas_de_log(capsys.readouterr().err)
+    linhas = {linha["mensagem"]: linha for linha in linhas_de_log(capsys.readouterr().err)}
+    pergunta, fora_da_lista = linhas["pergunta"], linhas["campo fora da lista"]
     assert {k: v for k, v in pergunta.items() if k not in {"momento", "origem"}} == {
         "nivel": "info",
         "mensagem": "pergunta",
