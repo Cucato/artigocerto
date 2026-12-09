@@ -204,7 +204,9 @@ async def _coletar(
             configuracao.database_url, autocommit=True
         ) as conexao:
             await register_vector_async(conexao)
-            return await coletar(conexao, perguntas, embedder, llm)
+            return await coletar(
+                conexao, perguntas, embedder, llm, corte_distancia=configuracao.corte_distancia
+            )
     finally:
         if llm is not None:
             await llm.fechar()

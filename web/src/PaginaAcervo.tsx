@@ -1,16 +1,12 @@
 import { useEffect, useState } from 'react'
 import { listarAcervo, type NormaDoAcervo } from './api.ts'
+import { formatarData } from './datas.ts'
 import estilos from './PaginaAcervo.module.css'
 
 type Estado =
   | { fase: 'carregando' }
   | { fase: 'pronto'; normas: NormaDoAcervo[] }
   | { fase: 'erro' }
-
-function formatarData(iso: string): string {
-  const [ano, mes, dia] = iso.split('-')
-  return `${dia}/${mes}/${ano}`
-}
 
 export default function PaginaAcervo() {
   const [estado, setEstado] = useState<Estado>({ fase: 'carregando' })

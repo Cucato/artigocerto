@@ -5,11 +5,13 @@ import shutil
 from pathlib import Path
 
 import numpy as np
+import psycopg
 from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
 from artigocerto.busca.chunking import ArtigoParaChunking, TrechoNovo
 from artigocerto.busca.embedding import IdentidadeDoModelo, Vetores
+from artigocerto.busca.indexacao import indexar
 
 FIXTURES = Path(__file__).parent / "fixtures" / "brutos"
 
@@ -68,6 +70,16 @@ def um_trecho_por_artigo(
             dispositivos=tuple(d.id_local for d in artigo.dispositivos),
         )
     ]
+
+
+def ativar_indexacao_vazia(url_banco: str) -> None:
+    """Indexação ativa do VetorizadorFalso sem Trechos: toda Pergunta vira Recusa sem LLM.
+
+    Para testar o que vem antes da busca (limites, Turnstile, validação) sem depender de qual
+    Indexação outro teste deixou ativa.
+    """
+    with psycopg.connect(url_banco, autocommit=True) as conexao:
+        indexar(conexao, VetorizadorFalso(), lambda *_: [])
 
 
 class VetorizadorFalso:

@@ -4,6 +4,35 @@ export type Recusa = {
   link_acervo: string
 }
 
+export type DispositivoExibido = {
+  id: string
+  rotulo: string
+  texto_vigente: string
+  notas_alteracao: string[]
+  /** Só em artigo longo: o caput e os Dispositivos citados. */
+  destacado: boolean
+}
+
+/** Montado do banco pela API, nunca do texto do LLM. */
+export type CartaoDeCitacao = {
+  marcador: number
+  norma_nome_oficial: string
+  norma_apelido: string
+  artigo_rotulo: string
+  notas_alteracao: string[]
+  dispositivos: DispositivoExibido[]
+  link_normas_leg_br: string
+  link_planalto: string
+  consultada_em: string
+}
+
+export type Resposta = {
+  tipo: 'resposta'
+  /** Com marcadores [n]; cada um aponta para os cartões de mesmo marcador. */
+  texto: string
+  cartoes: CartaoDeCitacao[]
+}
+
 export type NormaDoAcervo = {
   urn: string
   tipo: string
@@ -28,7 +57,7 @@ export type Bloqueio = {
   mensagem: string
 }
 
-export type ResultadoPergunta = Recusa | Bloqueio
+export type ResultadoPergunta = Resposta | Recusa | Bloqueio
 
 // O mesmo limite que a API aplica.
 export const TAMANHO_MAXIMO_PERGUNTA = 500
@@ -50,7 +79,7 @@ export async function perguntar(pergunta: string): Promise<ResultadoPergunta> {
       mensagem: `A pergunta pode ter no máximo ${TAMANHO_MAXIMO_PERGUNTA} caracteres.`,
     }
   }
-  return lerJson<Recusa>(retorno)
+  return lerJson<Resposta | Recusa>(retorno)
 }
 
 export async function listarAcervo(): Promise<NormaDoAcervo[]> {

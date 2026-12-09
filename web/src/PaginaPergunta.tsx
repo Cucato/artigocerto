@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
 import { perguntar, type ResultadoPergunta, TAMANHO_MAXIMO_PERGUNTA } from './api.ts'
 import estilos from './PaginaPergunta.module.css'
+import RespostaComCitacoes from './RespostaComCitacoes.tsx'
 
 type Estado =
   | { fase: 'inicial' }
@@ -61,6 +62,9 @@ export default function PaginaPergunta() {
         )}
         {estado.fase === 'resultado' && estado.resultado.tipo === 'bloqueio' && (
           <p>{estado.resultado.mensagem}</p>
+        )}
+        {estado.fase === 'resultado' && estado.resultado.tipo === 'resposta' && (
+          <RespostaComCitacoes resposta={estado.resultado} />
         )}
         {estado.fase === 'resultado' && estado.resultado.tipo === 'recusa' && (
           <>

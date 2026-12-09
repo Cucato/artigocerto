@@ -12,10 +12,13 @@ from pgvector.psycopg import register_vector_async
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, StringConstraints
 
+from artigocerto.busca.consultas import obter_indexacao_ativa
 from artigocerto.busca.embedding import Embedder, Vetorizador
 from artigocerto.config import Configuracao
 from artigocerto.normas.consultas import listar_acervo
-from artigocerto.resposta.fluxo import TAMANHO_MAXIMO_PERGUNTA
+from artigocerto.resposta.cartoes import Resposta, montar_resposta
+from artigocerto.resposta.fluxo import TAMANHO_MAXIMO_PERGUNTA, gerar, recuperar
+from artigocerto.resposta.llm import LLM, OllamaLLM, SaidaInvalidaDoLLM, criar_llm
 from artigocerto.resposta.recusa import Recusa
 from artigocerto.web.carregamento import CarregamentoDoModelo
 from artigocerto.web.limites import (
@@ -30,6 +33,8 @@ from artigocerto.web.turnstile import VerificadorTurnstile
 
 # Janelas vencidas somem em até 10 minutos (a Política de privacidade promete "em seguida").
 INTERVALO_LIMPEZA_SEGUNDOS = 600
+MENSAGEM_ACORDANDO = "O servidor está acordando. Tente de novo em alguns segundos."
+MENSAGEM_ERRO = "Algo deu errado do nosso lado. Tente de novo em alguns instantes."
 registro = logging.getLogger(__name__)
 
 
@@ -43,6 +48,10 @@ class PedidoPergunta(BaseModel):
 
 class BloqueioSaida(BaseModel):
     motivo: Motivo
+    mensagem: str
+
+
+class ErroSaida(BaseModel):
     mensagem: str
 
 
@@ -60,8 +69,12 @@ def criar_app(
     carregar_vetorizador: Callable[[], Vetorizador] | None = None,
     relogio: Callable[[], datetime] = relogio_padrao,
     transporte_turnstile: httpx2.AsyncBaseTransport | None = None,
+    llm: LLM | None = None,
 ) -> FastAPI:
     configuracao = configuracao or Configuracao()
+    ollama: OllamaLLM | None = None
+    if llm is None:
+        llm = ollama = criar_llm(configuracao)
     diretorio_modelo = configuracao.diretorio_modelo
     carregamento = CarregamentoDoModelo(
         carregar_vetorizador or (lambda: Embedder(diretorio_modelo))
@@ -111,6 +124,8 @@ def criar_app(
                 limpeza.cancel()
                 if turnstile is not None:
                     await turnstile.fechar()
+                if ollama is not None:
+                    await ollama.fechar()
 
     app = FastAPI(title="ArtigoCerto", lifespan=ciclo_de_vida)
     app.state.carregamento = carregamento
@@ -139,15 +154,22 @@ def criar_app(
             return JSONResponse({"status": "erro"}, status_code=503)
         return JSONResponse({"status": "carregando"}, status_code=503)
 
+    def resposta_de_erro(status: int, mensagem: str = MENSAGEM_ERRO) -> JSONResponse:
+        return JSONResponse({"mensagem": mensagem}, status_code=status)
+
     @app.post(
         "/perguntas",
-        response_model=Recusa,
+        response_model=Resposta | Recusa,
         responses={
             403: {"model": BloqueioSaida, "description": "Verificação anti-robô recusada"},
             429: {"model": BloqueioSaida, "description": "Limite por IP ou teto global"},
+            502: {"model": ErroSaida, "description": "O LLM falhou ou fugiu do esquema"},
+            503: {"model": ErroSaida, "description": "Modelo carregando ou sem Indexação ativa"},
         },
     )
-    async def perguntar(pedido: PedidoPergunta, request: Request) -> Recusa | JSONResponse:
+    async def perguntar(
+        pedido: PedidoPergunta, request: Request
+    ) -> Resposta | Recusa | JSONResponse:
         # O limite vem antes do Turnstile: é local e barato, e poupa chamadas à Cloudflare.
         pool: AsyncConnectionPool = request.app.state.pool
         async with pool.connection() as conexao:
@@ -156,7 +178,31 @@ def criar_app(
             return resposta_de_bloqueio(bloqueio)
         if turnstile is not None and not await turnstile.verificar(pedido.token_turnstile):
             return resposta_de_bloqueio(BLOQUEIO_VERIFICACAO)
-        return Recusa()
+
+        vetorizador = carregamento.vetorizador
+        if vetorizador is None:
+            return resposta_de_erro(503, MENSAGEM_ACORDANDO)
+        async with pool.connection() as conexao:
+            indexacao = await obter_indexacao_ativa(conexao)
+            if indexacao is None:
+                registro.error("não há Indexação ativa; rode `indexar`")
+                return resposta_de_erro(503)
+            recuperacao = await recuperar(
+                conexao,
+                vetorizador,
+                indexacao,
+                pedido.pergunta,
+                corte_distancia=configuracao.corte_distancia,
+            )
+        # A conexão volta ao pool antes do LLM, que pode levar dezenas de segundos.
+        try:
+            geracao = await gerar(llm, pedido.pergunta, recuperacao.trechos)
+        except (SaidaInvalidaDoLLM, httpx2.HTTPError) as erro:
+            # Só o tipo do erro: a mensagem pode trazer a saída do LLM, que repete a Pergunta.
+            registro.error("o LLM falhou: %s", type(erro).__name__)
+            return resposta_de_erro(502)
+        async with pool.connection() as conexao:
+            return await montar_resposta(conexao, geracao)
 
     @app.get("/normas")
     async def normas(request: Request) -> list[NormaDoAcervoSaida]:

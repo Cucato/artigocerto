@@ -14,6 +14,7 @@ from artigocerto.avaliacao.consultas import (
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
 from artigocerto.resposta.fluxo import (
+    CORTE_DISTANCIA,
     Buscador,
     Citacao,
     Montador,
@@ -66,6 +67,7 @@ async def coletar(
     llm: LLM | None,
     buscar: Buscador = buscar_similares,
     montar: Montador = montar_prompt,
+    corte_distancia: float = CORTE_DISTANCIA,
 ) -> Coleta:
     """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno)."""
     indexacao = await descrever_indexacao_ativa(conexao)
@@ -85,7 +87,12 @@ async def coletar(
     resultados = []
     for pergunta in conjunto:
         recuperacao = await recuperar(
-            conexao, vetorizador, indexacao.ativa, pergunta.pergunta, buscar=buscar
+            conexao,
+            vetorizador,
+            indexacao.ativa,
+            pergunta.pergunta,
+            buscar=buscar,
+            corte_distancia=corte_distancia,
         )
         resultado = ResultadoColetado(
             pergunta=pergunta,

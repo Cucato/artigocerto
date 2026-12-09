@@ -24,6 +24,7 @@ services:
       # O Ollama roda nativo no Windows, fora do Compose, para usar a GPU sem atrito.
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       DIRETORIO_MODELO: /modelos/embeddinggemma-300m-int8
+      CORTE_DISTANCIA: ${CORTE_DISTANCIA:-0.75}
       # Segredo mestre dos limites contra abuso; vazio = aleatório a cada reinício.
       SEGREDO_LIMITES: ${SEGREDO_LIMITES:-}
       LIMITE_POR_MINUTO: ${LIMITE_POR_MINUTO:-5}

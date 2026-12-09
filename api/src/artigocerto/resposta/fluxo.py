@@ -1,7 +1,7 @@
 """O caminho de uma Pergunta: recuperação (embedding + busca) e geração (prompt + LLM + validação).
 
-O comando `avaliar` usa estas funções, e `POST /perguntas` (issue #9) vai usar as mesmas, para que
-a avaliação meça exatamente o que a pessoa recebe.
+O comando `avaliar` e `POST /perguntas` usam as mesmas funções, com o mesmo corte de similaridade,
+para que a avaliação meça exatamente o que a pessoa recebe.
 """
 
 import asyncio
@@ -25,6 +25,13 @@ from artigocerto.resposta.prompt import montar_prompt
 
 TAMANHO_MAXIMO_PERGUNTA = 500
 LIMITE_TRECHOS = 20
+CORTE_DISTANCIA = 0.75
+"""Corte de similaridade frouxo: Trechos mais distantes que isto da Pergunta nem chegam ao LLM.
+
+Só barra o obviamente sem relação. Medido com o EmbeddingGemma no Acervo da fase 1: Perguntas
+respondíveis têm o Trecho mais próximo entre 0,43 e 0,47 (e o 20º abaixo de 0,67); receita de
+bolo, futebol, manipulação e texto sem sentido ficam acima de 0,78. A calibração é da fase 2.
+"""
 
 Buscador = Callable[[AsyncConnection, IndexacaoAtiva, Vetores, int], Awaitable[list[TrechoSimilar]]]
 Montador = Callable[[str, Sequence[TrechoRecuperado]], list[Mensagem]]
@@ -45,12 +52,14 @@ async def recuperar(
     pergunta: str,
     limite: int = LIMITE_TRECHOS,
     buscar: Buscador = buscar_similares,
+    corte_distancia: float = CORTE_DISTANCIA,
 ) -> Recuperacao:
     inicio = time.perf_counter()
     # O embedding ocupa a CPU por dezenas de milissegundos: fora do laço de eventos.
     vetores = await asyncio.to_thread(vetorizador.vetorizar_perguntas, [pergunta])
     similares = await buscar(conexao, indexacao, vetores[0], limite)
-    trechos = await hidratar_trechos(conexao, similares)
+    proximos = [s for s in similares if s.distancia <= corte_distancia]
+    trechos = await hidratar_trechos(conexao, proximos)
     return Recuperacao(trechos, time.perf_counter() - inicio)
 
 
@@ -96,6 +105,11 @@ async def gerar(
     trechos: Sequence[TrechoRecuperado],
     montar: Montador = montar_prompt,
 ) -> Geracao:
+    if not trechos:
+        # Nada passou do corte de similaridade: Recusa sem gastar uma chamada ao LLM.
+        return Geracao(
+            encontrou=False, resposta="", citacoes=(), citacoes_invalidas=(), segundos=0.0
+        )
     mensagens = montar(pergunta, trechos)
     inicio = time.perf_counter()
     bruto = await llm.gerar_json(mensagens, ESQUEMA_SAIDA_LLM)

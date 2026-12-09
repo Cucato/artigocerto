@@ -145,6 +145,39 @@ async def test_recusa_quando_nao_ha_base_ou_citacao_valida(
     assert coleta.resultados[0].citacoes == ()
 
 
+async def test_corte_de_similaridade_e_o_mesmo_da_api(banco_indexado: str) -> None:
+    llm = LLMRoteirizado([saida_do_llm(True, ["cdc:art6_cpt"])])
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao,
+            [ARREPENDIMENTO, BOLO],
+            VetorizadorFalso(),
+            llm,
+            buscar=BuscaFalsa("art6", "art49"),
+            montar=montar_falso,
+            corte_distancia=0.15,
+        )
+        sem_nada = await coletar(
+            conexao,
+            [BOLO],
+            VetorizadorFalso(),
+            llm,
+            buscar=BuscaFalsa("art6"),
+            montar=montar_falso,
+            corte_distancia=0.05,
+        )
+
+    # 0,2 passa do corte: o art. 49 nem chega ao LLM.
+    assert [[t.artigo for t in r.trechos] for r in coleta.resultados] == [["cdc:art6"]] * 2
+    assert llm.pedidos[0].mensagens == [Mensagem("user", f"{ARREPENDIMENTO.pergunta} | 1 Trechos")]
+    # Sem Trecho abaixo do corte, a Recusa vem sem chamar o LLM.
+    assert len(llm.pedidos) == 2
+    (resultado,) = sem_nada.resultados
+    assert resultado.trechos == ()
+    assert resultado.recusa is True
+    assert resultado.citacoes == ()
+
+
 async def test_modo_so_de_recuperacao_dispensa_o_llm(banco_indexado: str) -> None:
     async with await conectar(banco_indexado) as conexao:
         coleta = await coletar(

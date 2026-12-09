@@ -12,10 +12,17 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from psycopg import sql
 
+from artigocerto.busca.embedding import Embedder, ModeloAusente
 from artigocerto.config import Configuracao
 from artigocerto.normas.carga import carregar_acervo
+from artigocerto.resposta.llm import LLMRoteirizado
 from artigocerto.web.app import criar_app
-from tests.apoio import VetorizadorFalso, ingerir_sem_rede, preparar_dados
+from tests.apoio import (
+    VetorizadorFalso,
+    ativar_indexacao_vazia,
+    ingerir_sem_rede,
+    preparar_dados,
+)
 
 if sys.platform == "win32":
     # psycopg assíncrono não funciona com o ProactorEventLoop padrão do Windows.
@@ -56,8 +63,14 @@ def cliente(url_banco: str) -> Iterator[TestClient]:
     # Contadores zerados: os limites contra abuso não podem vazar de um teste para outro.
     with psycopg.connect(url_banco, autocommit=True) as conexao:
         conexao.execute("DELETE FROM contador")
-    app = criar_app(Configuracao(database_url=url_banco), carregar_vetorizador=VetorizadorFalso)
+    ativar_indexacao_vazia(url_banco)
+    app = criar_app(
+        Configuracao(database_url=url_banco),
+        carregar_vetorizador=VetorizadorFalso,
+        llm=LLMRoteirizado([]),
+    )
     with TestClient(app) as cliente:
+        assert app.state.carregamento.aguardar(5)
         yield cliente
 
 
@@ -68,3 +81,14 @@ def banco_com_acervo(url_banco: str, tmp_path: Path) -> str:
     with psycopg.connect(url_banco) as conexao:
         carregar_acervo(conexao, dados / "snapshot")
     return url_banco
+
+
+@pytest.fixture(scope="session")
+def embedder() -> Embedder:
+    """O EmbeddingGemma real. Sem o modelo baixado, pula; com EXIGIR_MODELO=1 (CI), falha."""
+    try:
+        return Embedder(Configuracao().diretorio_modelo)
+    except ModeloAusente:
+        if os.environ.get("EXIGIR_MODELO") == "1":
+            raise
+        pytest.skip("modelo de embedding não baixado")
