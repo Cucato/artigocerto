@@ -65,3 +65,49 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+
+  e2e:
+    # Playwright com axe contra a stack do Compose (compose.e2e.yaml), com o LLM roteirizado.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # A stack fica de pé no fim para o passo de logs; o runner é descartado de qualquer jeito.
+      E2E_MANTER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.12"
+      - name: Cache do modelo de embedding
+        uses: actions/cache@v4
+        with:
+          path: dados/modelos
+          key: embeddinggemma-${{ hashFiles('api/src/artigocerto/busca/embedding.py') }}
+      - name: Baixa o modelo de embedding
+        working-directory: api
+        run: uv run python -m artigocerto baixar-modelo
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: web
+      - run: pnpm e2e
+        working-directory: web
+      - name: Logs da stack
+        if: failure()
+        run: docker compose -p artigocerto-e2e logs --no-color
+      - name: Guarda o relatório do Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright
+          path: |
+            web/playwright-report
+            web/test-results

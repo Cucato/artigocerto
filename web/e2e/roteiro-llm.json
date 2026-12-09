@@ -1,0 +1,18 @@
+[
+  {
+    "pergunta_contem": "me arrependi",
+    "saida": {
+      "encontrou": true,
+      "resposta": "Você pode desistir da compra feita pela internet em até 7 dias [1].",
+      "citacoes": [{ "marcador": 1, "dispositivos": ["cdc:art49_cpt"] }]
+    }
+  },
+  {
+    "pergunta_contem": "fiador",
+    "saida": { "resposta": "Saída fora do esquema: sem o campo encontrou, a API responde 502." }
+  },
+  {
+    "pergunta_contem": "",
+    "saida": { "encontrou": false, "resposta": "", "citacoes": [] }
+  }
+]

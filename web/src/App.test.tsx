@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
+import { ESPERA_MAXIMA_ACORDAR_MS, INTERVALO_PRONTO_MS } from './PaginaPergunta.tsx'
 
 const RECUSA = {
   tipo: 'recusa',
@@ -328,4 +329,184 @@ test('rodapé com e-mail e Pix configurados', () => {
   )
   expect(screen.getByText(/Apoio voluntário por Pix, sem contrapartida/)).toBeInTheDocument()
   expect(screen.getByText('123e4567-e89b-12d3-a456-426614174000')).toBeInTheDocument()
+})
+
+// Estados da tela de Pergunta (#15), contra o contrato HTTP de POST /perguntas e GET /pronto.
+
+type Retorno = [corpo: unknown, status?: number]
+
+/** API simulada por rota; cada rota devolve a sua fila em ordem e depois repete o último. */
+function apiComFilas(filas: Record<string, Retorno[]>) {
+  return vi.fn(async (url: string) => {
+    const fila = filas[url]
+    if (!fila) return respostaJson({}, 404)
+    const [corpo, status] = fila.length > 1 ? fila.shift()! : fila[0]
+    return respostaJson(corpo, status)
+  })
+}
+
+const ACORDANDO: Retorno = [
+  { mensagem: 'O servidor está acordando. Tente de novo em alguns segundos.' },
+  503,
+]
+const CARREGANDO: Retorno = [{ status: 'carregando' }, 503]
+const ERRO_DO_SERVIDOR: Retorno = [
+  { mensagem: 'Algo deu errado do nosso lado. Tente de novo em alguns instantes.' },
+  502,
+]
+
+async function enviarPergunta(usuario = userEvent.setup()) {
+  renderizar()
+  await usuario.type(screen.getByLabelText('Sua pergunta'), 'comprei e me arrependi')
+  await usuario.click(screen.getByRole('button', { name: 'Perguntar' }))
+  return usuario
+}
+
+test('enquanto procura, anuncia o carregamento e não envia a Pergunta de novo', async () => {
+  const fetchPendente = vi.fn(() => new Promise<Response>(() => {}))
+  vi.stubGlobal('fetch', fetchPendente)
+
+  const usuario = await enviarPergunta()
+  await usuario.click(screen.getByRole('button', { name: 'Perguntar' }))
+
+  expect(screen.getByRole('status')).toHaveTextContent('Procurando nas normas…')
+  expect(screen.getByRole('button', { name: 'Perguntar' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+  expect(fetchPendente).toHaveBeenCalledTimes(1)
+})
+
+test('o botão continua focável durante a busca, sem perder o foco do teclado', async () => {
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+  const usuario = userEvent.setup()
+  renderizar()
+
+  await usuario.type(screen.getByLabelText('Sua pergunta'), 'posso devolver?')
+  await usuario.tab()
+  await usuario.keyboard('{Enter}')
+
+  const botao = screen.getByRole('button', { name: 'Perguntar' })
+  expect(botao).toBeEnabled()
+  expect(botao).toHaveFocus()
+})
+
+test('a Resposta é anunciada pela região aria-live, e os cartões ficam fora dela', async () => {
+  await perguntarComResposta()
+
+  const regiao = screen.getByRole('status')
+  expect(regiao).toHaveTextContent(RESPOSTA.texto)
+  expect(within(regiao).queryAllByRole('article')).toHaveLength(0)
+  expect(screen.getAllByRole('article')).toHaveLength(2)
+})
+
+test('a Recusa é anunciada pela região aria-live', async () => {
+  vi.stubGlobal('fetch', apiFalsa())
+  await enviarPergunta()
+
+  expect(await within(screen.getByRole('status')).findByText(/Não encontrei base/)).toBeVisible()
+})
+
+test.each([
+  ['limite_ip', 'Você fez muitas perguntas em pouco tempo. Tente de novo em um minuto.'],
+  ['teto_global', 'O ArtigoCerto atingiu o limite de perguntas de hoje. Volte amanhã.'],
+])('o bloqueio (%s) é anunciado pela região aria-live', async (motivo, mensagem) => {
+  vi.stubGlobal('fetch', vi.fn(async () => respostaJson({ motivo, mensagem }, 429)))
+  await enviarPergunta()
+
+  expect(await within(screen.getByRole('status')).findByText(mensagem)).toBeVisible()
+})
+
+test('servidor acordando (503 e /pronto carregando) mostra a espera, não um erro', async () => {
+  vi.stubGlobal(
+    'fetch',
+    apiComFilas({ '/api/perguntas': [ACORDANDO], '/api/pronto': [CARREGANDO] }),
+  )
+  await enviarPergunta()
+
+  expect(
+    await within(screen.getByRole('status')).findByText(/O servidor está acordando/),
+  ).toBeVisible()
+  expect(screen.queryByText(/Algo deu errado/)).not.toBeInTheDocument()
+})
+
+test('quando o servidor acorda, a Pergunta é reenviada sozinha e a Resposta aparece', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const fetchFalso = apiComFilas({
+      '/api/perguntas': [ACORDANDO, [RESPOSTA]],
+      '/api/pronto': [CARREGANDO, CARREGANDO, [{ status: 'pronto' }]],
+    })
+    vi.stubGlobal('fetch', fetchFalso)
+    await enviarPergunta(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }))
+    await screen.findByText(/O servidor está acordando/)
+
+    await vi.advanceTimersByTimeAsync(INTERVALO_PRONTO_MS * 2)
+
+    expect(await within(screen.getByRole('status')).findByText(RESPOSTA.texto)).toBeVisible()
+    const perguntas = fetchFalso.mock.calls.filter(([url]) => url === '/api/perguntas')
+    expect(perguntas).toHaveLength(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('se o modelo falhou ao carregar (/pronto erro), mostra o erro e não a espera', async () => {
+  vi.stubGlobal(
+    'fetch',
+    apiComFilas({ '/api/perguntas': [ACORDANDO], '/api/pronto': [[{ status: 'erro' }, 503]] }),
+  )
+  await enviarPergunta()
+
+  expect(
+    await within(screen.getByRole('status')).findByText(/Algo deu errado do nosso lado/),
+  ).toBeVisible()
+  expect(screen.queryByText(/acordando/)).not.toBeInTheDocument()
+})
+
+test('servidor que não acorda a tempo vira erro, em vez de esperar para sempre', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    vi.stubGlobal(
+      'fetch',
+      apiComFilas({ '/api/perguntas': [ACORDANDO], '/api/pronto': [CARREGANDO] }),
+    )
+    await enviarPergunta(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }))
+    await screen.findByText(/O servidor está acordando/)
+
+    await vi.advanceTimersByTimeAsync(ESPERA_MAXIMA_ACORDAR_MS)
+
+    expect(await screen.findByText(/Algo deu errado do nosso lado/)).toBeVisible()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test.each([
+  ['o LLM falhou (502)', apiComFilas({ '/api/perguntas': [ERRO_DO_SERVIDOR] })],
+  [
+    'erro interno sem JSON (500)',
+    vi.fn(async () => new Response('Internal Server Error', { status: 500 })),
+  ],
+  ['sem rede', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch')))],
+])('erro: %s mostra a mensagem de erro', async (_caso, fetchFalso) => {
+  vi.stubGlobal('fetch', fetchFalso)
+  await enviarPergunta()
+
+  expect(
+    await within(screen.getByRole('status')).findByText(
+      'Algo deu errado do nosso lado. Tente de novo em alguns instantes.',
+    ),
+  ).toBeVisible()
+})
+
+test('depois de um erro, perguntar de novo funciona', async () => {
+  vi.stubGlobal('fetch', apiComFilas({ '/api/perguntas': [ERRO_DO_SERVIDOR, [RESPOSTA]] }))
+  const usuario = await enviarPergunta()
+  await screen.findByText(/Algo deu errado/)
+
+  await usuario.click(screen.getByRole('button', { name: 'Perguntar' }))
+
+  expect(await screen.findByText(RESPOSTA.texto)).toBeVisible()
+  expect(screen.queryByText(/Algo deu errado/)).not.toBeInTheDocument()
 })

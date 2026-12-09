@@ -1,30 +1,88 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { perguntar, type ResultadoPergunta, TAMANHO_MAXIMO_PERGUNTA } from './api.ts'
+import {
+  consultarPronto,
+  perguntar,
+  type ResultadoPergunta,
+  TAMANHO_MAXIMO_PERGUNTA,
+} from './api.ts'
+import CartoesDeCitacao from './CartoesDeCitacao.tsx'
 import estilos from './PaginaPergunta.module.css'
-import RespostaComCitacoes from './RespostaComCitacoes.tsx'
+
+/** De quanto em quanto tempo a página pergunta ao /pronto se o servidor já acordou. */
+export const INTERVALO_PRONTO_MS = 2000
+/** Depois disso acordando, desiste e mostra o erro: a carga do modelo leva segundos, não minutos. */
+export const ESPERA_MAXIMA_ACORDAR_MS = 120_000
+
+const MENSAGEM_ERRO = 'Algo deu errado do nosso lado. Tente de novo em alguns instantes.'
 
 type Estado =
   | { fase: 'inicial' }
   | { fase: 'carregando' }
+  | { fase: 'acordando' }
   | { fase: 'resultado'; resultado: ResultadoPergunta }
   | { fase: 'erro' }
+
+function esperar(ms: number) {
+  return new Promise((resolver) => setTimeout(resolver, ms))
+}
+
+/** Consulta o /pronto até o servidor acordar; false se ele falhar ou demorar demais. */
+async function esperarAcordar(vigente: () => boolean): Promise<boolean> {
+  for (let esperado = 0; esperado < ESPERA_MAXIMA_ACORDAR_MS; esperado += INTERVALO_PRONTO_MS) {
+    await esperar(INTERVALO_PRONTO_MS)
+    if (!vigente()) return false
+    const estado = await consultarPronto()
+    if (estado !== 'carregando') return estado === 'pronto'
+  }
+  return false
+}
 
 export default function PaginaPergunta() {
   const [pergunta, setPergunta] = useState('')
   const [estado, setEstado] = useState<Estado>({ fase: 'inicial' })
+  // Cada envio ganha um número; o que chega de um envio antigo (ou da página fechada) é ignorado.
+  const envioAtual = useRef(0)
+  const ocupado = estado.fase === 'carregando' || estado.fase === 'acordando'
 
-  async function enviar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault()
-    const texto = pergunta.trim()
-    if (!texto) return
+  useEffect(
+    () => () => {
+      envioAtual.current += 1
+    },
+    [],
+  )
+
+  async function processar(texto: string) {
+    const envio = ++envioAtual.current
+    const vigente = () => envioAtual.current === envio
     setEstado({ fase: 'carregando' })
     try {
-      setEstado({ fase: 'resultado', resultado: await perguntar(texto) })
+      let resultado = await perguntar(texto)
+      if (resultado.tipo === 'indisponivel') {
+        // O mesmo 503 serve para "modelo carregando" e para falhas que esperar não resolve.
+        if ((await consultarPronto()) !== 'carregando') throw new Error('servidor indisponível')
+        if (!vigente()) return
+        setEstado({ fase: 'acordando' })
+        if (!(await esperarAcordar(vigente))) throw new Error('o servidor não acordou')
+        if (!vigente()) return
+        setEstado({ fase: 'carregando' })
+        resultado = await perguntar(texto)
+        if (resultado.tipo === 'indisponivel') throw new Error('servidor indisponível')
+      }
+      if (vigente()) setEstado({ fase: 'resultado', resultado })
     } catch {
-      setEstado({ fase: 'erro' })
+      if (vigente()) setEstado({ fase: 'erro' })
     }
   }
+
+  function enviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    const texto = pergunta.trim()
+    if (!texto || ocupado) return
+    void processar(texto)
+  }
+
+  const resultado = estado.fase === 'resultado' ? estado.resultado : null
 
   return (
     <>
@@ -46,7 +104,8 @@ export default function PaginaPergunta() {
           onChange={(evento) => setPergunta(evento.target.value)}
         />
         <div className={estilos.acoes}>
-          <button type="submit" className={estilos.botao} disabled={estado.fase === 'carregando'}>
+          {/* aria-disabled em vez de disabled: um botão desabilitado perde o foco do teclado. */}
+          <button type="submit" className={estilos.botao} aria-disabled={ocupado}>
             Perguntar
           </button>
           <span id="pergunta-contador" className={estilos.contador}>
@@ -55,24 +114,28 @@ export default function PaginaPergunta() {
         </div>
       </form>
 
-      <section aria-live="polite" className={estilos.resultado}>
-        {estado.fase === 'carregando' && <p>Procurando nas normas…</p>}
-        {estado.fase === 'erro' && (
-          <p>Algo deu errado do nosso lado. Tente de novo em alguns instantes.</p>
+      <div className={estilos.resultado}>
+        {/* Só mensagens curtas na região viva: o leitor de tela lê tudo o que muda aqui. */}
+        <div role="status">
+          {estado.fase === 'carregando' && <p>Procurando nas normas…</p>}
+          {estado.fase === 'acordando' && (
+            <p>
+              O servidor está acordando. Sua pergunta será enviada assim que ele estiver pronto,
+              em alguns segundos.
+            </p>
+          )}
+          {estado.fase === 'erro' && <p className={estilos.alerta}>{MENSAGEM_ERRO}</p>}
+          {resultado?.tipo === 'bloqueio' && (
+            <p className={estilos.alerta}>{resultado.mensagem}</p>
+          )}
+          {resultado?.tipo === 'recusa' && <p>{resultado.mensagem}</p>}
+          {resultado?.tipo === 'resposta' && <p className={estilos.texto}>{resultado.texto}</p>}
+        </div>
+        {resultado?.tipo === 'recusa' && (
+          <Link to={resultado.link_acervo}>Ver as normas que o ArtigoCerto conhece</Link>
         )}
-        {estado.fase === 'resultado' && estado.resultado.tipo === 'bloqueio' && (
-          <p>{estado.resultado.mensagem}</p>
-        )}
-        {estado.fase === 'resultado' && estado.resultado.tipo === 'resposta' && (
-          <RespostaComCitacoes resposta={estado.resultado} />
-        )}
-        {estado.fase === 'resultado' && estado.resultado.tipo === 'recusa' && (
-          <>
-            <p>{estado.resultado.mensagem}</p>
-            <Link to={estado.resultado.link_acervo}>Ver as normas que o ArtigoCerto conhece</Link>
-          </>
-        )}
-      </section>
+        {resultado?.tipo === 'resposta' && <CartoesDeCitacao cartoes={resultado.cartoes} />}
+      </div>
     </>
   )
 }

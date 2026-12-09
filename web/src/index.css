@@ -6,6 +6,8 @@
   --cor-destaque: #1f5f8b;
   --cor-sobre-destaque: #ffffff;
   --cor-fundo-aviso: #eef4f9;
+  --cor-alerta: #9a4a00;
+  --cor-fundo-alerta: #fdf3e7;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
   color: var(--cor-texto);
@@ -21,11 +23,20 @@
     --cor-destaque: #7fb8e0;
     --cor-sobre-destaque: #0b1a26;
     --cor-fundo-aviso: #1b2630;
+    --cor-alerta: #f0a35e;
+    --cor-fundo-alerta: #2a2016;
   }
 }
 
 body {
   margin: 0;
+  /* Palavras longas (links, ids) quebram em vez de alargar a página no celular. */
+  overflow-wrap: anywhere;
+}
+
+/* A cor padrão do navegador (azul e roxo) não tem contraste no fundo escuro. */
+a {
+  color: var(--cor-destaque);
 }
 
 :focus-visible {

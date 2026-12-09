@@ -16,3 +16,7 @@ dados/brutos/
 
 # Modelo de embedding baixado do Hugging Face (python -m artigocerto baixar-modelo)
 dados/modelos/
+
+# Playwright
+web/test-results/
+web/playwright-report/

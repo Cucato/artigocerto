@@ -47,11 +47,23 @@
   cursor: pointer;
 }
 
-.botao:disabled {
+.botao[aria-disabled='true'] {
   opacity: 0.6;
   cursor: progress;
 }
 
 .resultado {
   margin-top: 2rem;
+}
+
+.texto {
+  font-size: 1.125rem;
+  /* Mantém os parágrafos que o LLM separa com linhas em branco. */
+  white-space: pre-line;
+}
+
+.alerta {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--cor-alerta);
+  background: var(--cor-fundo-alerta);
 }

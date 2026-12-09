@@ -65,6 +65,16 @@ pnpm dev     # http://127.0.0.1:5173, com /api encaminhado para a API em 127.0.0
 pnpm test && pnpm lint && pnpm build
 ```
 
+Ponta a ponta (Playwright com axe), contra a stack do Compose com o LLM roteirizado (`compose.e2e.yaml`, sem Ollama). Precisa do modelo de embedding baixado (`python -m artigocerto baixar-modelo`); a stack sobe do zero com o Acervo indexado e é derrubada no fim:
+
+```sh
+cd web
+pnpm exec playwright install chromium   # uma vez
+pnpm e2e
+```
+
+`E2E_MANTER=1` deixa a stack de pé no fim; `E2E_URL=http://127.0.0.1:8081` reusa uma stack já de pé. Numa worktree sem `dados/modelos`, aponte `DIRETORIO_MODELOS` para o do clone principal.
+
 Para rodar a API fora do Compose: `uv run uvicorn --factory artigocerto.web.app:criar_app --reload`.
 
 ### Notas para Windows

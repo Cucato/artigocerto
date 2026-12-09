@@ -1,0 +1,34 @@
+# Stack do teste de ponta a ponta (web/e2e), por cima do compose.yaml:
+#   docker compose -p artigocerto-e2e -f compose.yaml -f compose.e2e.yaml up --build --wait
+# O `pnpm e2e` em web/ faz isso sozinho. Projeto, banco e portas próprios: não toca na stack normal.
+services:
+  db:
+    # Sem porta no host: só a API usa este banco.
+    ports: !reset []
+
+  api:
+    environment:
+      # O LLM é um roteiro (resposta/llm.py): sem Ollama, e a mesma saída a cada execução.
+      LLM_ROTEIRO: /e2e/roteiro-llm.json
+      DIRETORIO_DADOS: /dados
+      SEGREDO_LIMITES: e2e
+      # Cada teste pergunta de um IP próprio (X-Forwarded-For); o de limite estoura este.
+      LIMITE_POR_MINUTO: 3
+      LIMITE_POR_DIA: 1000
+      TETO_DIARIO_GLOBAL: 100000
+    volumes:
+      # Numa worktree, aponte DIRETORIO_MODELOS para o dados/modelos do clone principal.
+      - ${DIRETORIO_MODELOS:-./dados/modelos}:/modelos:ro
+      - ./web/e2e/roteiro-llm.json:/e2e/roteiro-llm.json:ro
+      # Para o `carregar` dentro do container.
+      - ./dados/snapshot:/dados/snapshot:ro
+    healthcheck:
+      # Saudável só com o modelo de embedding carregado: o `--wait` espera por isso.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/pronto')"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  web:
+    ports: !override
+      - "127.0.0.1:${PORTA_WEB_E2E:-8081}:80"

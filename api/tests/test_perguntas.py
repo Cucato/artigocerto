@@ -7,6 +7,7 @@ montagem do prompt de verdade; só o LLM é o roteirizado, que devolve o JSON pe
 import json
 import logging
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -462,6 +463,30 @@ def test_sem_indexacao_ativa_responde_503(
 
     assert retorno.status_code == 503
     assert llm.pedidos == []
+
+
+def test_llm_roteiro_no_ambiente_troca_o_ollama_pelo_roteiro(
+    url_banco: str,
+    embedder: Embedder,
+    indexacao_real: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Assim a stack do Compose roda o Playwright sem Ollama (web/e2e).
+    roteiro = tmp_path / "roteiro.json"
+    saida = resposta_do_llm("Você pode desistir em 7 dias [1].", (1, ["cdc:art49_cpt"]))
+    roteiro.write_text(json.dumps([{"pergunta_contem": "", "saida": saida}]), encoding="utf-8")
+    monkeypatch.setenv("LLM_ROTEIRO", str(roteiro))
+    ativar(url_banco, indexacao_real)
+    app = criar_app(Configuracao(database_url=url_banco), carregar_vetorizador=lambda: embedder)
+
+    with TestClient(app) as cliente:
+        assert app.state.carregamento.aguardar(30)
+        resultado = perguntar(cliente, ARREPENDIMENTO)
+
+    assert resultado["tipo"] == "resposta"
+    assert resultado["texto"] == "Você pode desistir em 7 dias [1]."
+    assert resultado["cartoes"][0]["artigo_rotulo"] == "Art. 49."
 
 
 def test_pergunta_vazia_e_rejeitada(cliente: TestClient) -> None:

@@ -19,7 +19,7 @@ from artigocerto.config import Configuracao
 from artigocerto.normas.consultas import listar_acervo
 from artigocerto.resposta.cartoes import Resposta, montar_resposta
 from artigocerto.resposta.fluxo import TAMANHO_MAXIMO_PERGUNTA, gerar, recuperar
-from artigocerto.resposta.llm import LLM, OllamaLLM, SaidaInvalidaDoLLM, criar_llm
+from artigocerto.resposta.llm import LLM, OllamaLLM, SaidaInvalidaDoLLM, criar_llm, ler_roteiro
 from artigocerto.resposta.recusa import Recusa
 from artigocerto.web.carregamento import CarregamentoDoModelo
 from artigocerto.web.limites import (
@@ -83,6 +83,9 @@ def criar_app(
     configurar_logs()
     iniciar_sentry(configuracao.sentry_dsn, transporte_sentry)
     ollama: OllamaLLM | None = None
+    if llm is None and configuracao.llm_roteiro is not None:
+        registro.warning("LLM_ROTEIRO ligado: as Respostas vêm de um roteiro, não do Ollama")
+        llm = ler_roteiro(configuracao.llm_roteiro)
     if llm is None:
         llm = ollama = criar_llm(configuracao)
     diretorio_modelo = configuracao.diretorio_modelo

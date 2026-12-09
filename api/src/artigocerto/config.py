@@ -18,6 +18,8 @@ class Configuracao(BaseSettings):
     num_ctx_llm: int = 8192
     temperatura_llm: float = 0.0
     pensar_llm: bool = False
+    # Só para o teste de ponta a ponta (web/e2e): troca o Ollama por um roteiro JSON.
+    llm_roteiro: Path | None = None
     # Chunking v1 (issue #5): limites em tokens do tokenizer do modelo de embedding.
     limite_artigo_tokens: int = 800
     tamanho_janela_tokens: int = 400
