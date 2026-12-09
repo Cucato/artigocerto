@@ -1,7 +1,7 @@
 """Comando de avaliação: coleta pelo caminho da API e resultados versionados.
 
-A busca e a montagem do prompt são pontos de encaixe do Luan (#6 e #8): aqui entram falsos, e o
-LLM é o roteirizado.
+A busca e a montagem do prompt entram falsas, para fixar a ordem dos Trechos e o que o LLM
+roteirizado recebe; as reais têm testes próprios (test_busca_exata.py e test_prompt.py).
 """
 
 import dataclasses
