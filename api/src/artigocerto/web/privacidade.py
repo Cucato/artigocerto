@@ -44,6 +44,7 @@ CAMPOS_PERMITIDOS = frozenset(
         "trechos",
         "recusa",
         "citacoes",
+        "citacoes_invalidas",
         "indexacao",
     }
 )
@@ -59,11 +60,14 @@ def registrar_pergunta(
     trechos: int,
     recusa: bool,
     citacoes: list[str],
+    citacoes_invalidas: int,
     indexacao: int,
 ) -> None:
     """Registra uma Pergunta processada; `citacoes` são ids de Dispositivo.
 
     `latencia_llm_ms` é None quando o corte de similaridade recusou antes do LLM.
+    `citacoes_invalidas` é só a contagem: o LLM pode escrever qualquer coisa no lugar de um id,
+    inclusive a Pergunta.
     """
     registro.info(
         "pergunta",
@@ -73,6 +77,7 @@ def registrar_pergunta(
             "trechos": trechos,
             "recusa": recusa,
             "citacoes": citacoes,
+            "citacoes_invalidas": citacoes_invalidas,
             "indexacao": indexacao,
         },
     )

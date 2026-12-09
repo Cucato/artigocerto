@@ -21,6 +21,8 @@ class Configuracao(BaseSettings):
     # Chunking v1 (issue #5): limites em tokens do tokenizer do modelo de embedding.
     limite_artigo_tokens: int = 800
     tamanho_janela_tokens: int = 400
+    # Corte de similaridade frouxo (distância de cosseno); ver resposta/fluxo.py.
+    corte_distancia: float = 0.75
     # Limites contra abuso (Q22). Sem SEGREDO_LIMITES, um aleatório por processo.
     segredo_limites: str = ""
     limite_por_minuto: int = 5

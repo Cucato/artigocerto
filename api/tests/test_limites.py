@@ -12,9 +12,10 @@ from fastapi.testclient import TestClient
 from psycopg_pool import AsyncConnectionPool
 
 from artigocerto.config import Configuracao
+from artigocerto.resposta.llm import LLMRoteirizado
 from artigocerto.web.app import criar_app
 from artigocerto.web.limites import Limitador
-from tests.apoio import VetorizadorFalso
+from tests.apoio import VetorizadorFalso, ativar_indexacao_vazia
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 PERGUNTA = {"pergunta": "comprei pela internet e me arrependi, o que faço?"}
@@ -44,6 +45,7 @@ def criar_cliente(
 ) -> TestClient:
     with psycopg.connect(url_banco, autocommit=True) as conexao:
         conexao.execute("DELETE FROM contador")
+    ativar_indexacao_vazia(url_banco)
     valores: dict[str, object] = {
         "database_url": url_banco,
         "segredo_limites": "segredo-de-teste",
@@ -57,7 +59,11 @@ def criar_cliente(
         carregar_vetorizador=VetorizadorFalso,
         relogio=relogio,
         transporte_turnstile=transporte,
+        llm=LLMRoteirizado([]),
     )
+    # Modelo (falso) já carregado: a Pergunta que passa pelos limites chega à Recusa, com 200.
+    app.state.carregamento.iniciar()
+    assert app.state.carregamento.aguardar(5)
     return TestClient(app)
 
 

@@ -13,9 +13,13 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, StringConstraints
 from sentry_sdk.transport import Transport
 
+from artigocerto.avaliacao.consultas import descrever_indexacao_ativa
 from artigocerto.busca.embedding import Embedder, Vetorizador
 from artigocerto.config import Configuracao
 from artigocerto.normas.consultas import listar_acervo
+from artigocerto.resposta.cartoes import Resposta, montar_resposta
+from artigocerto.resposta.fluxo import TAMANHO_MAXIMO_PERGUNTA, gerar, recuperar
+from artigocerto.resposta.llm import LLM, OllamaLLM, SaidaInvalidaDoLLM, criar_llm
 from artigocerto.resposta.recusa import Recusa
 from artigocerto.web.carregamento import CarregamentoDoModelo
 from artigocerto.web.limites import (
@@ -26,12 +30,18 @@ from artigocerto.web.limites import (
     Motivo,
     relogio_padrao,
 )
-from artigocerto.web.privacidade import RegistroDeRequisicoes, configurar_logs, iniciar_sentry
+from artigocerto.web.privacidade import (
+    RegistroDeRequisicoes,
+    configurar_logs,
+    iniciar_sentry,
+    registrar_pergunta,
+)
 from artigocerto.web.turnstile import VerificadorTurnstile
 
-TAMANHO_MAXIMO_PERGUNTA = 500
 # Janelas vencidas somem em até 10 minutos (a Política de privacidade promete "em seguida").
 INTERVALO_LIMPEZA_SEGUNDOS = 600
+MENSAGEM_ACORDANDO = "O servidor está acordando. Tente de novo em alguns segundos."
+MENSAGEM_ERRO = "Algo deu errado do nosso lado. Tente de novo em alguns instantes."
 registro = logging.getLogger(__name__)
 
 
@@ -45,6 +55,10 @@ class PedidoPergunta(BaseModel):
 
 class BloqueioSaida(BaseModel):
     motivo: Motivo
+    mensagem: str
+
+
+class ErroSaida(BaseModel):
     mensagem: str
 
 
@@ -63,10 +77,14 @@ def criar_app(
     relogio: Callable[[], datetime] = relogio_padrao,
     transporte_turnstile: httpx2.AsyncBaseTransport | None = None,
     transporte_sentry: Transport | None = None,
+    llm: LLM | None = None,
 ) -> FastAPI:
     configuracao = configuracao or Configuracao()
     configurar_logs()
     iniciar_sentry(configuracao.sentry_dsn, transporte_sentry)
+    ollama: OllamaLLM | None = None
+    if llm is None:
+        llm = ollama = criar_llm(configuracao)
     diretorio_modelo = configuracao.diretorio_modelo
     carregamento = CarregamentoDoModelo(
         carregar_vetorizador or (lambda: Embedder(diretorio_modelo))
@@ -116,6 +134,8 @@ def criar_app(
                 limpeza.cancel()
                 if turnstile is not None:
                     await turnstile.fechar()
+                if ollama is not None:
+                    await ollama.fechar()
 
     app = FastAPI(title="ArtigoCerto", lifespan=ciclo_de_vida)
     app.add_middleware(RegistroDeRequisicoes)
@@ -145,15 +165,22 @@ def criar_app(
             return JSONResponse({"status": "erro"}, status_code=503)
         return JSONResponse({"status": "carregando"}, status_code=503)
 
+    def resposta_de_erro(status: int, mensagem: str = MENSAGEM_ERRO) -> JSONResponse:
+        return JSONResponse({"mensagem": mensagem}, status_code=status)
+
     @app.post(
         "/perguntas",
-        response_model=Recusa,
+        response_model=Resposta | Recusa,
         responses={
             403: {"model": BloqueioSaida, "description": "Verificação anti-robô recusada"},
             429: {"model": BloqueioSaida, "description": "Limite por IP ou teto global"},
+            502: {"model": ErroSaida, "description": "O LLM falhou ou fugiu do esquema"},
+            503: {"model": ErroSaida, "description": "Modelo carregando ou sem Indexação ativa"},
         },
     )
-    async def perguntar(pedido: PedidoPergunta, request: Request) -> Recusa | JSONResponse:
+    async def perguntar(
+        pedido: PedidoPergunta, request: Request
+    ) -> Resposta | Recusa | JSONResponse:
         # O limite vem antes do Turnstile: é local e barato, e poupa chamadas à Cloudflare.
         pool: AsyncConnectionPool = request.app.state.pool
         async with pool.connection() as conexao:
@@ -162,7 +189,50 @@ def criar_app(
             return resposta_de_bloqueio(bloqueio)
         if turnstile is not None and not await turnstile.verificar(pedido.token_turnstile):
             return resposta_de_bloqueio(BLOQUEIO_VERIFICACAO)
-        return Recusa()
+
+        vetorizador = carregamento.vetorizador
+        if vetorizador is None:
+            # Com erro na carga, esperar não adianta: o motivo está no log e em /pronto.
+            return resposta_de_erro(503, MENSAGEM_ERRO if carregamento.erro else MENSAGEM_ACORDANDO)
+        async with pool.connection() as conexao:
+            indexacao = await descrever_indexacao_ativa(conexao)
+            if indexacao is None:
+                registro.error("não há Indexação ativa; rode `indexar`")
+                return resposta_de_erro(503)
+            if indexacao.hash_modelo != vetorizador.identidade.hash:
+                # Comparar vetores de modelos diferentes daria uma busca errada em silêncio.
+                registro.error(
+                    "a Indexação ativa (%d) é de outro modelo de embedding", indexacao.id
+                )
+                return resposta_de_erro(503)
+            recuperacao = await recuperar(
+                conexao,
+                vetorizador,
+                indexacao.ativa,
+                pedido.pergunta,
+                corte_distancia=configuracao.corte_distancia,
+            )
+        # A conexão volta ao pool antes do LLM, que pode levar dezenas de segundos.
+        try:
+            geracao = await gerar(llm, pedido.pergunta, recuperacao.trechos)
+        except (SaidaInvalidaDoLLM, httpx2.HTTPError, ValueError, KeyError) as erro:
+            # Inclui um 200 do Ollama com corpo inesperado (JSON inválido, sem "message").
+            # Só o tipo do erro: a mensagem pode trazer a saída do LLM, que repete a Pergunta.
+            registro.error("o LLM falhou: %s", type(erro).__name__)
+            return resposta_de_erro(502)
+        async with pool.connection() as conexao:
+            resultado = await montar_resposta(conexao, geracao)
+        registrar_pergunta(
+            latencia_busca_ms=round(recuperacao.segundos * 1000, 1),
+            # Sem Trecho depois do corte, o LLM nem foi chamado.
+            latencia_llm_ms=round(geracao.segundos * 1000, 1) if recuperacao.trechos else None,
+            trechos=len(recuperacao.trechos),
+            recusa=isinstance(resultado, Recusa),
+            citacoes=[i for c in geracao.citacoes for i in c.dispositivos],
+            citacoes_invalidas=len(geracao.citacoes_invalidas),
+            indexacao=indexacao.id,
+        )
+        return resultado
 
     @app.get("/normas")
     async def normas(request: Request) -> list[NormaDoAcervoSaida]:

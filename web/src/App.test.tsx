@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -95,6 +95,116 @@ test('o link da Recusa leva ao Acervo', async () => {
   expect(
     await screen.findByRole('heading', { name: 'Normas que o ArtigoCerto conhece' }),
   ).toBeInTheDocument()
+})
+
+function dispositivo(
+  id: string,
+  rotulo: string,
+  texto: string,
+  destacado = false,
+  notas: string[] = [],
+) {
+  return { id, rotulo, texto_vigente: texto, notas_alteracao: notas, destacado }
+}
+
+const CARTAO_ART49 = {
+  marcador: 1,
+  norma_nome_oficial: 'Lei nº 8.078, de 11 de setembro de 1990',
+  norma_apelido: 'CDC',
+  artigo_rotulo: 'Art. 49.',
+  notas_alteracao: [],
+  dispositivos: [
+    dispositivo(
+      'cdc:art49_cpt',
+      'caput',
+      'O consumidor pode desistir do contrato, no prazo de 7 dias.',
+    ),
+    dispositivo(
+      'cdc:art49_par1u',
+      'Parágrafo único.',
+      'Os valores pagos serão devolvidos.',
+      false,
+      ['Redação dada pela Lei nº 99, de 2099'],
+    ),
+  ],
+  link_normas_leg_br: 'https://normas.leg.br/?urn=urn:lex:br:federal:lei:1990-09-11;8078!art49',
+  link_planalto: 'https://www.planalto.gov.br/ccivil_03/leis/l8078.htm#art49',
+  consultada_em: '2026-12-03',
+}
+
+const CARTAO_ART6 = {
+  ...CARTAO_ART49,
+  marcador: 2,
+  artigo_rotulo: 'Art. 6º',
+  notas_alteracao: ['Artigo com redação de teste'],
+  dispositivos: [
+    dispositivo('cdc:art6_cpt', 'caput', 'São direitos básicos do consumidor:', true),
+    dispositivo('cdc:art6_cpt_inc1', 'I -', 'a proteção da vida, saúde e segurança;'),
+    dispositivo(
+      'cdc:art6_cpt_inc13',
+      'XIII -',
+      'a informação acerca dos preços por quilo.',
+      true,
+    ),
+  ],
+  link_planalto: 'https://www.planalto.gov.br/ccivil_03/leis/l8078.htm#art6',
+}
+
+const RESPOSTA = {
+  tipo: 'resposta',
+  texto: 'Você pode desistir em 7 dias [1]. O preço por quilo deve aparecer [2].',
+  cartoes: [CARTAO_ART49, CARTAO_ART6],
+}
+
+async function perguntarComResposta() {
+  vi.stubGlobal('fetch', vi.fn(async () => respostaJson(RESPOSTA)))
+  const usuario = userEvent.setup()
+  renderizar()
+  await usuario.type(screen.getByLabelText('Sua pergunta'), 'comprei e me arrependi')
+  await usuario.click(screen.getByRole('button', { name: 'Perguntar' }))
+  await screen.findByText(RESPOSTA.texto)
+}
+
+test('mostra a Resposta com marcadores e um cartão por Citação, sem o link da Recusa', async () => {
+  await perguntarComResposta()
+
+  const cartao = screen.getByRole('article', {
+    name: /\[1\] Lei nº 8.078.*\(CDC\), Art\. 49\./,
+  })
+  expect(cartao).toHaveTextContent('O consumidor pode desistir do contrato, no prazo de 7 dias.')
+  expect(cartao).toHaveTextContent('Parágrafo único. Os valores pagos serão devolvidos.')
+  expect(cartao).toHaveTextContent('Redação dada pela Lei nº 99, de 2099')
+  expect(cartao).toHaveTextContent('Texto consultado em 03/12/2026')
+  expect(cartao).not.toHaveTextContent('caput')
+  expect(screen.getAllByRole('article')).toHaveLength(2)
+  expect(
+    screen.queryByRole('link', { name: 'Ver as normas que o ArtigoCerto conhece' }),
+  ).not.toBeInTheDocument()
+})
+
+test('cada cartão leva à fonte oficial e ao artigo no Planalto', async () => {
+  await perguntarComResposta()
+
+  const cartao = screen.getByRole('article', { name: /Art\. 49\./ })
+  expect(within(cartao).getByRole('link', { name: /Fonte: normas.leg.br/ })).toHaveAttribute(
+    'href',
+    CARTAO_ART49.link_normas_leg_br,
+  )
+  expect(within(cartao).getByRole('link', { name: /Ver no Planalto/ })).toHaveAttribute(
+    'href',
+    CARTAO_ART49.link_planalto,
+  )
+})
+
+test('artigo longo mostra os destacados e guarda o resto em "Ver o artigo inteiro"', async () => {
+  await perguntarComResposta()
+
+  const cartao = screen.getByRole('article', { name: /Art\. 6º/ })
+  expect(cartao).toHaveTextContent('Artigo com redação de teste')
+  const [destacado] = within(cartao).getAllByText('a informação acerca dos preços por quilo.')
+  expect(destacado).toBeVisible()
+  expect(within(cartao).getByText('a proteção da vida, saúde e segurança;')).not.toBeVisible()
+  expect(within(cartao).getByText('Ver o artigo inteiro')).toBeInTheDocument()
 })
 
 test('o Acervo lista as Normas com nome oficial, link da fonte e data de consulta', async () => {

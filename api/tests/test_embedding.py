@@ -5,28 +5,16 @@ exceto com EXIGIR_MODELO=1 (o CI define), em que a ausência vira falha.
 """
 
 import json
-import os
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from artigocerto.busca.embedding import DIMENSAO, REVISAO, Embedder, ModeloAusente
-from artigocerto.config import Configuracao
+from artigocerto.busca.embedding import DIMENSAO, REVISAO, Embedder
 
 REFERENCIA = json.loads(
     (Path(__file__).parent / "fixtures" / "embeddings_referencia.json").read_text("utf-8")
 )
-
-
-@pytest.fixture(scope="module")
-def embedder() -> Embedder:
-    try:
-        return Embedder(Configuracao().diretorio_modelo)
-    except ModeloAusente:
-        if os.environ.get("EXIGIR_MODELO") == "1":
-            raise
-        pytest.skip("modelo de embedding não baixado")
 
 
 def vetorizar(embedder: Embedder, tipo: str, texto: str) -> np.ndarray:

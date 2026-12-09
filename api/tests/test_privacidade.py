@@ -20,10 +20,11 @@ from sentry_sdk.transport import Transport
 from uvicorn.config import LOGGING_CONFIG
 
 from artigocerto.config import Configuracao
+from artigocerto.resposta.llm import LLMRoteirizado
 from artigocerto.web.app import criar_app
 from artigocerto.web.limites import relogio_padrao
 from artigocerto.web.privacidade import registrar_pergunta
-from tests.apoio import VetorizadorFalso
+from tests.apoio import VetorizadorFalso, ativar_indexacao_vazia
 
 SENTINELA = "sentinela-lgpd-5f2a9c"
 IP = "203.0.113.77"
@@ -61,6 +62,8 @@ def criar_cliente(
 ) -> TestClient:
     with psycopg.connect(url_banco, autocommit=True) as conexao:
         conexao.execute("DELETE FROM contador")
+    # Indexação vazia: a Pergunta passa por todo o fluxo e termina em Recusa, sem LLM de verdade.
+    ativar_indexacao_vazia(url_banco)
     configuracao = Configuracao(
         database_url=url_banco,
         segredo_limites="segredo-de-teste",
@@ -71,7 +74,10 @@ def criar_cliente(
         carregar_vetorizador=VetorizadorFalso,
         relogio=relogio,
         transporte_sentry=sentry,
+        llm=LLMRoteirizado([]),
     )
+    app.state.carregamento.iniciar()
+    assert app.state.carregamento.aguardar(5)
     return TestClient(app)
 
 
@@ -98,6 +104,9 @@ def test_pergunta_nao_deixa_texto_nem_ip_nos_logs(
     assert acesso[0]["metodo"] == "POST"
     assert acesso[0]["status"] == 200
     assert len(acesso[0]["requisicao"]) == 32
+    [pergunta] = [linha for linha in linhas_de_log(saida) if linha["mensagem"] == "pergunta"]
+    assert pergunta["recusa"] is True
+    assert pergunta["requisicao"] == acesso[0]["requisicao"]
 
 
 def test_pergunta_que_falha_nao_deixa_texto_nem_ip_nos_logs_nem_no_sentry(
@@ -160,6 +169,7 @@ def test_log_da_pergunta_tem_so_os_campos_do_log_estruturado(
         trechos=20,
         recusa=False,
         citacoes=["art49_cpt", "art49_par1u"],
+        citacoes_invalidas=1,
         indexacao=3,
     )
     logging.getLogger("artigocerto").info(
@@ -176,6 +186,7 @@ def test_log_da_pergunta_tem_so_os_campos_do_log_estruturado(
         "trechos": 20,
         "recusa": False,
         "citacoes": ["art49_cpt", "art49_par1u"],
+        "citacoes_invalidas": 1,
         "indexacao": 3,
     }
     assert "pergunta" not in fora_da_lista
