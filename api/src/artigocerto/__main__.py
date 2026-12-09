@@ -135,8 +135,6 @@ def indexar_acervo(
         vetorizador: Vetorizador = Embedder(configuracao.diretorio_modelo)
         if cache_embeddings is not None:
             vetorizador = cache = VetorizadorComCache(vetorizador, cache_embeddings)
-            for aviso in cache.avisos:
-                typer.echo(f"aviso: {aviso}")
         with psycopg.connect(configuracao.database_url, autocommit=True) as conexao:
             relatorio = indexar(
                 conexao,
@@ -155,6 +153,8 @@ def indexar_acervo(
         f"{relatorio.trechos} Trechos de {relatorio.artigos} artigos"
     )
     if cache is not None:
+        for aviso in cache.avisos:
+            typer.echo(f"aviso: {aviso}")
         typer.echo(
             f"Cache de embeddings: {cache.reaproveitados} reaproveitados, "
             f"{cache.calculados} calculados ({cache.arquivo})"

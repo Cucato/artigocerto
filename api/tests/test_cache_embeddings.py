@@ -71,6 +71,16 @@ def test_outro_modelo_nao_reaproveita_vetores(tmp_path: Path) -> None:
     assert len(list(tmp_path.glob("*.npz"))) == 2
 
 
+def test_outro_codigo_de_vetorizador_usa_outro_arquivo(tmp_path: Path) -> None:
+    # Mesma identidade, código diferente (aqui, outra classe em outro arquivo): o truncamento ou
+    # a normalização podem ter mudado sem a identidade mudar.
+    assert VetorizadorContado.identidade == VetorizadorFalso.identidade
+    assert (
+        VetorizadorComCache(VetorizadorContado(), tmp_path).arquivo
+        != VetorizadorComCache(VetorizadorFalso(), tmp_path).arquivo
+    )
+
+
 def test_trechos_com_o_mesmo_texto_passam_uma_vez_pelo_modelo(tmp_path: Path) -> None:
     modelo = VetorizadorContado()
     cache = VetorizadorComCache(modelo, tmp_path)
@@ -110,6 +120,46 @@ def test_cache_com_outra_dimensao_e_descartado(tmp_path: Path) -> None:
     np.savez(cache.arquivo, chaves=np.array(["x" * 64]), vetores=np.zeros((1, 8), np.float32))
 
     assert len(VetorizadorComCache(VetorizadorContado(), tmp_path).avisos) == 1
+
+
+def test_cache_vazio_no_disco_vira_aviso(tmp_path: Path) -> None:
+    VetorizadorComCache(VetorizadorContado(), tmp_path).arquivo.write_bytes(b"")
+
+    assert len(VetorizadorComCache(VetorizadorContado(), tmp_path).avisos) == 1
+
+
+def test_acervo_sem_trechos_nao_apaga_o_cache(tmp_path: Path) -> None:
+    VetorizadorComCache(VetorizadorContado(), tmp_path).vetorizar_trechos(["Art. 49. caput"])
+
+    vazio = VetorizadorComCache(VetorizadorContado(), tmp_path).vetorizar_trechos([])
+
+    modelo = VetorizadorContado()
+    VetorizadorComCache(modelo, tmp_path).vetorizar_trechos(["Art. 49. caput"])
+    assert vazio.shape == (0, 4)
+    assert modelo.vetorizados == []
+
+
+def test_nada_mudou_nada_e_regravado(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    VetorizadorComCache(VetorizadorContado(), tmp_path).vetorizar_trechos(["a", "b"])
+    gravacoes: list[None] = []
+    monkeypatch.setattr(VetorizadorComCache, "_gravar", lambda _: gravacoes.append(None))
+
+    VetorizadorComCache(VetorizadorContado(), tmp_path).vetorizar_trechos(["b", "a"])
+
+    assert gravacoes == []
+
+
+def test_falha_ao_gravar_vira_aviso_e_os_vetores_saem_mesmo_assim(tmp_path: Path) -> None:
+    ocupado = tmp_path / "ocupado"
+    ocupado.write_text("um arquivo onde deveria estar o diretório do cache")
+    cache = VetorizadorComCache(VetorizadorContado(), ocupado)
+
+    vetores = cache.vetorizar_trechos(["Art. 49. caput"])
+
+    np.testing.assert_array_equal(vetores, VetorizadorFalso().vetorizar_trechos(["Art. 49. caput"]))
+    assert len(cache.avisos) == 1
+    assert "não gravado" in cache.avisos[0]
+    assert list(tmp_path.iterdir()) == [ocupado]
 
 
 def test_perguntas_e_contagem_de_tokens_nao_passam_pelo_cache(tmp_path: Path) -> None:
