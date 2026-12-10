@@ -67,10 +67,38 @@ A Pergunta precisa ser vetorizada exatamente como os Trechos foram: mesmo modelo
 - a Indexação registra modelo, runtime, arquivo, hash e prompts;
 - o teste de consistência compara embeddings de frases fixas com vetores de referência versionados (`tests/fixtures/embeddings_referencia.json`).
 
-## 6. Para conseguir explicar numa entrevista
+## 6. Quantização: menor no disco, nem sempre menor na memória
+
+O EmbeddingGemma tem cerca de 300 milhões de pesos. Em float32, cada peso ocupa 4 bytes, cerca de 1,2 GB. A versão **int8** guarda cada peso em 1 byte e mais uma escala, e o arquivo cai para 309 MB. Para voltar ao número real, a conta é `(q - zero_point) * escala`. Essa operação, no grafo ONNX, é o `DequantizeLinear`.
+
+O onnxruntime multiplica em float32, então em algum momento os pesos são convertidos. O que decide a memória é **quanto** se converte de cada vez. O maior peso do modelo é a tabela de embeddings: uma linha de 768 números para cada um dos 262.144 tokens do vocabulário, cerca de 200 MB em int8 e 805 MB em float32. Uma Pergunta usa só as linhas de uns 20 tokens. No grafo publicado, porém, a ordem era:
+
+```text
+tabela int8 (262.144 × 768) → DequantizeLinear → tabela float32 (805 MB) → Gather(tokens) → 20 linhas
+```
+
+A cada inferência, a tabela inteira era convertida para escolher 20 linhas. O `baixar-modelo` grava um grafo derivado (`onnx/model_quantized_gather.onnx`) com a ordem trocada:
+
+```text
+tabela int8 → Gather(tokens) → 20 linhas int8 → DequantizeLinear → 20 linhas float32
+```
+
+Os números são os mesmos, porque a conversão é feita elemento a elemento com uma escala única para a tabela: converter e depois escolher dá o mesmo que escolher e depois converter. A diferença máxima medida entre os vetores dos dois grafos foi 0,0. Com isso:
+
+| Pico de memória | Grafo publicado | Grafo derivado |
+| --- | ---: | ---: |
+| API, numa Pergunta | 1.638 MB | 692 MB |
+| embedding sozinho, lote de 16 Trechos (`indexar`) | 1.975 MB | 974 MB |
+
+Os pesos das outras camadas seguem o mesmo padrão: ficam em int8 no disco e viram float32 na hora de rodar. Para chegar aos 512 MB da demo da fase 5 é preciso mexer nelas, e aí os vetores mudam (#50).
+
+Como os vetores não mudam, o `hash` da identidade do modelo continua sendo o dos arquivos originais, e as Indexações antigas continuam valendo. O campo `arquivo` registra o grafo que de fato roda.
+
+## 7. Para conseguir explicar numa entrevista
 
 - O que um embedding captura que a busca por palavra-chave não captura?
 - Por que normalizar os vetores, e o que muda entre `<->`, `<#>` e `<=>`?
 - Por que distância = 1 − similaridade, e por que "menor é melhor"?
 - Por que um corte fixo de similaridade é frágil?
 - O que acontece se a Pergunta for vetorizada com outro modelo, quantização ou prompt?
+- Por que um modelo int8 de 309 MB chegava a 1,6 GB de memória, e por que trocar a ordem do `Gather` e do `DequantizeLinear` não muda os vetores?

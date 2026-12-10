@@ -20,6 +20,7 @@ from artigocerto.avaliacao.relatorio import Execucao, caminho_do_conjunto, grava
 from artigocerto.busca.cache_embeddings import VetorizadorComCache
 from artigocerto.busca.embedding import (
     Embedder,
+    GrafoInesperado,
     ModeloAusente,
     ModeloCorrompido,
     Vetorizador,
@@ -112,7 +113,7 @@ def baixar_modelo_de_embedding() -> None:
     destino = Configuracao().diretorio_modelo
     try:
         baixados = baixar_modelo(destino)
-    except ModeloCorrompido as erro:
+    except (ModeloCorrompido, GrafoInesperado) as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro
     typer.echo(f"Modelo em {destino}: {', '.join(baixados) or 'já estava completo'}")
