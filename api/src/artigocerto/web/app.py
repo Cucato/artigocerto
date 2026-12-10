@@ -229,8 +229,7 @@ def criar_app(
             resultado = await montar_resposta(conexao, geracao)
         registrar_pergunta(
             latencia_busca_ms=round(recuperacao.segundos * 1000, 1),
-            # Sem Trecho depois do corte, o LLM nem foi chamado.
-            latencia_llm_ms=round(geracao.segundos * 1000, 1) if recuperacao.trechos else None,
+            latencia_llm_ms=None if geracao.segundos is None else round(geracao.segundos * 1000, 1),
             trechos=len(recuperacao.trechos),
             recusa=isinstance(resultado, Recusa),
             citacoes=[i for c in geracao.citacoes for i in c.dispositivos],

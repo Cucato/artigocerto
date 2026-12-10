@@ -90,8 +90,8 @@ class Geracao:
     """Só as que sobraram com pelo menos um id válido."""
     citacoes_invalidas: tuple[str, ...]
     """Ids devolvidos pelo LLM que não estão entre os recuperados: descartados e contados."""
-    segundos: float
-    """Só a chamada ao LLM."""
+    segundos: float | None
+    """Só a chamada ao LLM; None quando o corte de similaridade dispensou a chamada."""
 
     @property
     def recusa(self) -> bool:
@@ -108,7 +108,7 @@ async def gerar(
     if not trechos:
         # Nada passou do corte de similaridade: Recusa sem gastar uma chamada ao LLM.
         return Geracao(
-            encontrou=False, resposta="", citacoes=(), citacoes_invalidas=(), segundos=0.0
+            encontrou=False, resposta="", citacoes=(), citacoes_invalidas=(), segundos=None
         )
     mensagens = montar(pergunta, trechos)
     inicio = time.perf_counter()

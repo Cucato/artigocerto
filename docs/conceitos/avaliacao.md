@@ -121,6 +121,14 @@ A média é 59,9 ms, e nenhuma Pergunta levou isso. O **p50** (mediana) diz como
 
 Com poucas amostras, o p95 é praticamente o máximo. Escolha um método, registre num teste e saiba explicar a escolha. Busca e LLM têm latências separadas: a busca leva dezenas de milissegundos, o LLM leva segundos, e somar as duas esconde a busca.
 
+**Pergunta barrada pelo corte não tem latência do LLM.** Quando nenhum Trecho passa do corte de similaridade, a Recusa sai sem chamar o LLM. Gravar 0 ms para essa Pergunta seria gravar uma medição que não aconteceu, e o 0 entraria no percentil. Na avaliação de 2026-12-09 com o prompt da #41, `pao-de-fermentacao-natural` foi barrada, e as latências do LLM, em ms, ficaram assim:
+
+```text
+0, 9582, 11202, 12070, 12301, 13923, 14732, 15244, 17675, 18857
+```
+
+Com o 0, o p50 é 12.301 ms. Sem ele, sobram 9 amostras e o p50 é 13.923 ms. Quanto mais Perguntas o corte barrar, mais o p50 cairia sem o LLM ter ficado mais rápido. Por isso, quem gera a Resposta devolve `None` em vez de 0 quando não chamou o LLM, a coleta grava `latencia_llm_ms: null` no JSON, e os percentis do LLM usam só as Perguntas em que ele rodou. A Recusa dessa Pergunta continua contando na Recusa correta, e a latência da busca dela continua nos percentis da busca, porque a busca rodou.
+
 ## 8. Escrever Perguntas sem vazar o vocabulário
 
 O caput do art. 49 do CDC diz: "O consumidor pode **desistir do contrato**, no **prazo de 7 dias** [...] sempre que a contratação [...] ocorrer **fora do estabelecimento comercial**".
@@ -155,6 +163,7 @@ A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, 
 - Duas janelas do mesmo artigo esperado, nas posições 2 e 4: o MRR usa a 2.
 - Citação válida de um Dispositivo que não é o esperado, mas está no artigo esperado: acerta artigo e erra Dispositivo.
 - Uma Pergunta só, para os percentis.
+- Pergunta barrada pelo corte, sem chamada ao LLM: Recusa com `latencia_llm_ms` None, fora dos percentis do LLM e dentro dos da busca.
 - Resposta com `[2]` no texto cuja Citação 2 só tinha ids inventados: fora do formato.
 - Recusa com texto cheio de ids: não conta, porque a pessoa não vê o texto.
 
@@ -165,5 +174,6 @@ A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, 
 - O que o MRR mede que o recall@k não mede?
 - Por que medir Recusa correta e Recusa indevida juntas?
 - Por que p50 e p95, e não a média? O que muda com 10 amostras?
+- Por que uma Pergunta barrada pelo corte fica fora da latência do LLM, e por que gravar `null` em vez de 0?
 - Como uma Pergunta que copia o artigo infla as métricas?
 - Por que a métrica de formato olha o texto antes da renumeração do servidor, e o que ela tem em comum com as Citações inválidas?

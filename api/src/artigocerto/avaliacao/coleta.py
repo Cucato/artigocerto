@@ -52,6 +52,7 @@ class ResultadoColetado:
     citacoes: tuple[Citacao, ...] = ()
     citacoes_invalidas: tuple[str, ...] = ()
     latencia_llm_ms: float | None = None
+    """None também quando o corte de similaridade recusou sem chamar o LLM."""
 
 
 @dataclass(frozen=True)
@@ -115,7 +116,7 @@ async def coletar(
                 resposta=geracao.resposta,
                 citacoes=geracao.citacoes,
                 citacoes_invalidas=geracao.citacoes_invalidas,
-                latencia_llm_ms=geracao.segundos * 1000,
+                latencia_llm_ms=None if geracao.segundos is None else geracao.segundos * 1000,
             )
         resultados.append(resultado)
     return Coleta(indexacao, resultados)

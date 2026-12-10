@@ -178,6 +178,8 @@ async def test_corte_de_similaridade_e_o_mesmo_da_api(banco_indexado: str) -> No
     assert resultado.trechos == ()
     assert resultado.recusa is True
     assert resultado.citacoes == ()
+    # Sem chamada ao LLM não há latência do LLM: None, não um 0 que entraria no percentil.
+    assert resultado.latencia_llm_ms is None
 
 
 async def test_modo_so_de_recuperacao_dispensa_o_llm(banco_indexado: str) -> None:
