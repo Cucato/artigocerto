@@ -287,6 +287,18 @@ test('campo de Pergunta avisa sobre dados pessoais e conta os caracteres', async
   expect(campo).toHaveAttribute('maxLength', '500')
 })
 
+test('caminho desconhecido diz que a página não existe e leva de volta à Pergunta', async () => {
+  // #52: o nginx entrega o index.html para qualquer caminho; sem rota, o miolo ficava vazio.
+  vi.stubGlobal('fetch', apiFalsa())
+  const usuario = userEvent.setup()
+  renderizar('/login')
+
+  expect(screen.getByRole('heading', { name: 'Página não encontrada' })).toBeInTheDocument()
+
+  await usuario.click(screen.getByRole('link', { name: 'Fazer uma pergunta' }))
+  expect(screen.getByLabelText('Sua pergunta')).toBeInTheDocument()
+})
+
 test('rodapé leva às páginas de fontes, termos e privacidade', async () => {
   vi.stubGlobal('fetch', apiFalsa())
   const usuario = userEvent.setup()
