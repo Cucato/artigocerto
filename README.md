@@ -1,8 +1,76 @@
 # ArtigoCerto
 
-Perguntas sobre leis federais brasileiras com resposta citando o artigo e a fonte oficial (RAG com pgvector).
+Perguntas sobre leis federais brasileiras, em linguagem do dia a dia, com uma Resposta curta que cita o artigo de cada afirmação e mostra o texto oficial logo abaixo. É um RAG feito à mão, sem framework: embedding em processo com ONNX, busca exata no pgvector, prompt montado com orçamento de tokens, Citações validadas contra o que foi recuperado, e uma avaliação versionada que mede cada etapa.
 
-> Em construção: a fase 1 está descrita na [issue #1](https://github.com/Cucato/artigocerto/issues/1). Vocabulário em [GLOSSARY.md](GLOSSARY.md) e decisões em [docs/adr/](docs/adr/).
+<!-- GIF de Pergunta e Resposta pelo celular: docs/demo.gif (#19) -->
+
+A fase 1 cobre 4 Normas: o Código de Defesa do Consumidor, o Decreto do Comércio Eletrônico (7.962/2013), a Lei do Inquilinato e a LGPD. A spec está na [issue #1](https://github.com/Cucato/artigocerto/issues/1), o vocabulário em [GLOSSARY.md](GLOSSARY.md) e os conceitos do núcleo do RAG, com exemplos do próprio Acervo, em [`docs/conceitos/`](docs/conceitos/).
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    subgraph ingestao["Ingestão (CLI, uma vez por versão das Normas)"]
+        direction TB
+        N["normas.leg.br<br/>API pública"] --> P["parsers<br/>HTML e estruturado"]
+        P --> S["snapshot versionado<br/>1 Dispositivo por linha"]
+        S --> C["chunking v1<br/>artigo inteiro ou janelas"]
+        C --> E1["EmbeddingGemma 300M<br/>ONNX int8"]
+    end
+
+    subgraph pergunta["Pergunta (API)"]
+        direction TB
+        Q["Pergunta"] --> E2["mesmo embedding<br/>em processo"]
+        E2 --> B["busca exata<br/>20 Trechos mais próximos"]
+        B --> K{"corte de<br/>similaridade"}
+        K -- "nenhum passa" --> R["Recusa<br/>sem chamar o LLM"]
+        K --> M["montagem do prompt<br/>3.500 tokens de contexto"]
+        M --> L["qwen3 8B<br/>no Ollama"]
+        L --> V["validação das Citações<br/>contra o recuperado"]
+        V --> T["Resposta com cartões<br/>ou Recusa"]
+    end
+
+    E1 --> DB[("PostgreSQL<br/>+ pgvector")]
+    DB --> B
+```
+
+No navegador, o front (React) e a API (FastAPI) ficam na mesma origem, atrás do nginx: a página em `/` e a API em `/api`. O LLM roda no Ollama, nativo no Windows, para usar a GPU; o embedding roda dentro da API, para que a Pergunta e os Trechos passem exatamente pelo mesmo modelo.
+
+## Resultados da avaliação
+
+Linha de base da fase 1, sobre 10 Perguntas de fumaça escritas como uma pessoa perguntaria: 6 respondíveis e 4 que devem terminar em Recusa (fora do assunto, lei estadual, Norma ainda não ingerida e tentativa de manipulação). Execução de [2026-12-10](dados/avaliacao/resultados/2026-12-10_indexacao-3/resultados.md), com EmbeddingGemma 300M int8, chunking v1 e qwen3 8B no Ollama local:
+
+| Métrica | Valor | O que mede |
+| --- | ---: | --- |
+| recall@5 | 0,67 | o artigo esperado aparece entre os 5 primeiros Trechos |
+| MRR | 0,62 | em que posição o primeiro artigo esperado aparece |
+| Acerto de artigo | 0,83 | a Resposta cita um artigo esperado |
+| Acerto de Dispositivo | 0,50 | a Resposta cita o parágrafo ou inciso exato |
+| Citações inválidas | 0 | ids inventados pelo LLM, descartados pela validação |
+| Respostas fora do formato | 0 | ids no texto, marcador sem Citação ou sem marcador |
+| Recusa correta | 1,00 | as 4 não respondíveis terminaram em Recusa |
+| Recusa indevida | 0,17 | 1 das 6 respondíveis terminou em Recusa |
+| Busca p50 / p95 | 145 / 448 ms | embedding da Pergunta e busca exata |
+| LLM p50 / p95 | 13,7 / 20,9 s | só as Perguntas em que o LLM foi chamado |
+
+Com 6 Perguntas respondíveis, cada uma vale 17 pontos percentuais: a fase 2 sobe o Conjunto para cerca de 40. Métricas e decisões de cálculo em [`docs/conceitos/avaliacao.md`](docs/conceitos/avaliacao.md).
+
+O que a avaliação já mostrou, registrado para a fase 2:
+
+- A busca se prende à história contada na Pergunta, e não à dúvida ([#46](https://github.com/Cucato/artigocerto/issues/46)).
+- O corte de similaridade só barra o que está claramente fora do assunto; as outras Recusas vêm do LLM ([#45](https://github.com/Cucato/artigocerto/issues/45)).
+- Uma Resposta pode contrariar a lei citando artigos válidos, e nenhuma métrica de Citação percebe ([#44](https://github.com/Cucato/artigocerto/issues/44)).
+- A API chega a 1,6 GB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)).
+
+## Decisões
+
+| ADR | Decisão |
+| --- | --- |
+| [0001](docs/adr/0001-fastapi-em-vez-de-django.md) | FastAPI em vez de Django para a API |
+| [0002](docs/adr/0002-sql-a-mao-sem-orm.md) | SQL escrito à mão com psycopg 3, sem ORM |
+| [0003](docs/adr/0003-normas-leg-br-com-correcoes-de-fonte.md) | normas.leg.br como fonte, com Correções de fonte manuais |
+| [0004](docs/adr/0004-indexacoes-lado-a-lado.md) | Indexações lado a lado numa coluna `vector` sem dimensão |
+| [0005](docs/adr/0005-embedding-em-processo-com-onnx.md) | Embedding dentro do processo com ONNX Runtime, não no Ollama |
 
 ## Como rodar
 
@@ -27,6 +95,25 @@ uv run python -m artigocerto indexar         # Trechos + embeddings → nova Ind
 ```
 
 `/api/pronto` responde 200 quando o modelo de embedding terminou de carregar na API.
+
+## No celular, pelo Tailscale Funnel
+
+O [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) publica a porta 8080 do PC num endereço HTTPS público (`https://<máquina>.<tailnet>.ts.net`). Como a página e a API estão na mesma origem, basta expor essa porta: nada de CORS nem de segunda URL.
+
+1. Instale o [Tailscale para Windows](https://tailscale.com/download/windows) e entre na sua conta.
+2. Suba a stack (seção acima), com o Ollama aberto. Confira que http://127.0.0.1:8080 responde.
+3. Num terminal:
+
+   ```sh
+   tailscale funnel --bg 8080
+   ```
+
+   Na primeira vez, o comando mostra um link para ligar o HTTPS e o Funnel no painel do Tailscale. Abra o link, aprove e rode o comando de novo. Ele imprime o endereço público.
+4. Abra o endereço no celular. O nome público pode levar alguns minutos para começar a resolver.
+
+`tailscale funnel status` mostra o que está publicado; `tailscale funnel reset` tira do ar.
+
+Os limites contra abuso valem para quem chega pelo Funnel: 5 Perguntas por minuto e 50 por dia por IP. O nginx usa o IP do `X-Forwarded-For` quando a conexão vem da rede do Docker, o caminho do Funnel. Se o Tailscale não mandar esse cabeçalho, todo acesso pelo Funnel divide o mesmo limite. Para os contadores não zerarem a cada reinício da API, defina `SEGREDO_LIMITES` no `.env`.
 
 ## Acervo
 
@@ -99,3 +186,7 @@ Para rodar a API fora do Compose: `uv run uvicorn --factory artigocerto.web.app:
 Código sob [licença MIT](LICENSE).
 
 O texto das Normas vem do [normas.leg.br](https://normas.leg.br), portal do Congresso Nacional, sob a licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.pt_BR). O snapshot em `dados/snapshot/` é uma adaptação: separa cada Dispositivo, sua situação e suas notas de alteração. A fonte oficial prevalece.
+
+O modelo de embedding é o [EmbeddingGemma 300M](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX), baixado pelo `baixar-modelo` e não distribuído neste repositório. Gemma is provided under and subject to the Gemma Terms of Use found at [ai.google.dev/gemma/terms](https://ai.google.dev/gemma/terms). O uso também segue a [Gemma Prohibited Use Policy](https://ai.google.dev/gemma/prohibited_use_policy).
+
+O LLM é o [Qwen3 8B](https://ollama.com/library/qwen3), sob a licença Apache 2.0, rodando no Ollama.
