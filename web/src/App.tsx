@@ -2,6 +2,7 @@ import { Link, Route, Routes } from 'react-router'
 import estilos from './App.module.css'
 import PaginaAcervo from './PaginaAcervo.tsx'
 import PaginaFontes from './PaginaFontes.tsx'
+import PaginaNaoEncontrada from './PaginaNaoEncontrada.tsx'
 import PaginaPergunta from './PaginaPergunta.tsx'
 import PaginaPrivacidade from './PaginaPrivacidade.tsx'
 import PaginaTermos from './PaginaTermos.tsx'
@@ -31,6 +32,7 @@ export default function App() {
           <Route path="/termos" element={<PaginaTermos />} />
           <Route path="/privacidade" element={<PaginaPrivacidade />} />
           <Route path="/fontes" element={<PaginaFontes />} />
+          <Route path="*" element={<PaginaNaoEncontrada />} />
         </Routes>
       </main>
       <Rodape />
