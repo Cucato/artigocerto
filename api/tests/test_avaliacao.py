@@ -259,6 +259,7 @@ async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
     assert dados["modo"] == "completo"
     assert dados["metricas"]["acerto_de_artigo"] == 1.0
     assert dados["metricas"]["citacoes_invalidas"] == 1
+    assert dados["metricas"]["respostas_fora_do_formato"] == 0
     assert dados["metricas"]["recusa_correta"] == 1.0
     assert dados["indexacao"]["id"] == coleta.indexacao.id
     assert dados["indexacao"]["parametros"] == {"limite_artigo": 800, "tamanho_janela": 400}
@@ -274,9 +275,26 @@ async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
     assert "| Recusa indevida | 0,00 |" in tabela
     assert (
         "| arrependimento | respondivel | cdc:art49 | cdc:art49, cdc:art6 | não"
-        " | cdc:art49_cpt | x:art1_cpt |"
+        " | cdc:art49_cpt | x:art1_cpt | ok |"
     ) in tabela
-    assert "| bolo | fora_do_assunto | — | cdc:art49, cdc:art6 | sim | — | — |" in tabela
+    assert "| bolo | fora_do_assunto | — | cdc:art49, cdc:art6 | sim | — | — | — |" in tabela
+
+
+async def test_tabela_mostra_os_problemas_de_formato_de_cada_resposta(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    coleta = await coleta_completa(banco_indexado)
+    arrependimento, bolo = coleta.resultados
+    com_ids = dataclasses.replace(arrependimento, resposta="Em 7 dias. [cdc:art49_cpt]")
+    coleta = dataclasses.replace(coleta, resultados=[com_ids, bolo])
+
+    destino = gravar_resultados(
+        tmp_path, execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
+    )
+
+    tabela = (destino / "resultados.md").read_text(encoding="utf-8")
+    assert "| Respostas fora do formato | 1 |" in tabela
+    assert "| x:art1_cpt | id no texto, sem marcador |" in tabela
 
 
 async def test_tabela_mostra_metricas_e_modo_so_de_recuperacao(
@@ -290,6 +308,7 @@ async def test_tabela_mostra_metricas_e_modo_so_de_recuperacao(
         acerto_de_artigo=None,
         acerto_de_dispositivo=None,
         citacoes_invalidas=None,
+        respostas_fora_do_formato=None,
         recusa_correta=None,
         recusa_indevida=None,
         latencia_busca_p50_ms=41.6,
@@ -307,7 +326,8 @@ async def test_tabela_mostra_metricas_e_modo_so_de_recuperacao(
     assert "| MRR | 0,61 |" in tabela
     assert "| Latência da busca p95 (ms) | 88 |" in tabela
     assert "| Recusa correta | — |" in tabela
-    assert "| bolo | fora_do_assunto | — | — | — | — | — |" in tabela
+    assert "| Respostas fora do formato | — |" in tabela
+    assert "| bolo | fora_do_assunto | — | — | — | — | — | — |" in tabela
     dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
     assert dados["modo"] == "so_recuperacao"
     assert dados["metricas"]["mrr"] == 0.6125
