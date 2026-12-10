@@ -77,11 +77,28 @@ _SITUACAO_POR_NOTA = [
 # provisória que caducou ou não foi mantida na conversão, e declaração de inconstitucionalidade.
 # Só quando a nota fala do Dispositivo ("Artigo declarado inconstitucional"), não de uma
 # expressão dele ("Expressão 'x' declarada inconstitucional").
+# Só quando o Dispositivo foi acrescido pela MP: "redação dada pela MP X, não mantida" quer dizer
+# que vale a redação anterior, que é a que a fonte mostra.
 _NAO_VIGE = re.compile(
-    r"^[“\"]?(?:caput|artigo|par[áa]grafo|inciso|al[íi]nea|item|dispositivo)\b.*"
-    r"(?:inconstitucional|vig[êe]ncia encerrad|n[ãa]o mantid)",
+    r"^[“\"]?(?:caput|artigo|par[áa]grafo|inciso|al[íi]nea|item|dispositivo)\b"
+    r"(?:.*\b(?:acrescid|inclu[íi]d)[oa]s?\b.*(?:vig[êe]ncia encerrad|n[ãa]o mantid)"
+    r"|.*declarad[oa]s?\s+inconstitucional)",
     re.IGNORECASE,
 )
+# A nota sobre o artigo inteiro ("Artigo declarado inconstitucional") pode vir no fim de qualquer
+# parágrafo dele; vale para o artigo todo, depois de `_realocar_notas`.
+_DO_ARTIGO = re.compile(r"^[“\"]?artigo\b", re.IGNORECASE)
+# Linha colada no nome de um título que abre outro título, e não continua o nome.
+_NOVO_TITULO = re.compile(r"^(?:disposi[çc]|d[oa]s?\s)", re.IGNORECASE)
+# Nota sem parêntese de fechamento só vale se citar a Norma (data ou número).
+_CITA_NORMA = re.compile(r"\d{1,2}/\d{1,2}/\d{4}|n[ºo°]\s*\d")
+_PROFUNDIDADE = {
+    TipoDispositivo.ARTIGO: 0,
+    TipoDispositivo.PARAGRAFO: 1,
+    TipoDispositivo.INCISO: 2,
+    TipoDispositivo.ALINEA: 3,
+    TipoDispositivo.ITEM: 4,
+}
 # "Pena - Detenção de..." e "Medida Administrativa - interdição..." (ECA) nos artigos penais
 # fazem parte do Dispositivo anterior.
 _PENA = re.compile(r"^(?:Pena|Medida Administrativa)\s*[-–:]")
@@ -167,7 +184,12 @@ def separar_notas(texto: str) -> tuple[str, list[str]]:
             # 20/6/2008" (Lei 8.213, art. 11, § 9º).
             abre = sem_pontuacao.rfind("(")
             conteudo = sem_pontuacao[abre + 1 :].strip()
-            if abre != -1 and ")" not in conteudo and _parece_nota(conteudo):
+            if (
+                abre != -1
+                and ")" not in conteudo
+                and _parece_nota(conteudo)
+                and _CITA_NORMA.search(conteudo)
+            ):
                 notas.insert(0, conteudo)
                 texto = sem_pontuacao[:abre].rstrip()
                 continue
@@ -255,7 +277,7 @@ def _romano_para_int(romano: str) -> int:
 
 def _texto_e_situacao(resto: str, notas: list[str]) -> tuple[str, list[str], Situacao]:
     """'(VETADO).' e '(Revogado).' viram nota: o Texto vigente de quem não vige fica vazio."""
-    if any(_NAO_VIGE.match(nota) for nota in notas):
+    if any(_NAO_VIGE.match(nota) and not _DO_ARTIGO.match(nota) for nota in notas):
         return "", notas, Situacao.REVOGADO
     for padrao in (_SO_VETADO, _SO_REVOGADO):
         if m := padrao.match(resto):
@@ -285,22 +307,32 @@ class _Leitor:
         # parágrafos centralizados seguidos). Uma linha em branco ou outro bloco encerra o nome.
         self.titulo_em_aberto: str | None = None
         self.linha_de_tabela: Tag | None = None
+        # Já houve algum artigo, mesmo um marcador ignorado: liga a detecção do fecho.
+        self.viu_artigo = False
+        # Nível de um marcador sem texto ignorado: os filhos dele também ficam de fora.
+        self.pulado: TipoDispositivo | None = None
+        # Rubrica em letras normais (ex.: nome do crime) vale só para o artigo seguinte.
+        self.rubrica_de_um_artigo = False
+        self.rubrica_usada = False
 
     def ler(self, sopa: BeautifulSoup) -> ResultadoParse:
         elementos = sopa.find_all(["p", "h1", "h2", "h3", "h4", "h5", "h6"])
         for posicao, elemento in enumerate(elementos):
             if (linha := elemento.find_parent("tr")) is not None:
-                self._linha_de_tabela(linha)
+                if self._linha_de_tabela(linha):
+                    self._avisar_artigos_depois_do_fecho(elementos[posicao + 1 :])
+                    break
                 continue
             bloco = _ler_bloco(elemento)
             if not bloco.texto and not bloco.notas:
                 self.titulo_em_aberto = None
                 continue
-            if self.artigo is not None and not self.em_citacao and _FECHO.match(bloco.texto):
+            if self._fecho(bloco.texto):
                 self._avisar_artigos_depois_do_fecho(elementos[posicao + 1 :])
                 break
             self._processar(bloco)
         _realocar_notas(self.dispositivos)
+        _artigos_fora_de_vigencia(self.dispositivos)
         consolidar_situacao_dos_artigos(self.dispositivos)
         return ResultadoParse(self.dispositivos, self.avisos)
 
@@ -313,16 +345,32 @@ class _Leitor:
                 "esta Norma precisa de tratamento próprio"
             )
 
-    def _linha_de_tabela(self, linha: Tag) -> None:
+    def _fecho(self, texto: str) -> bool:
+        return self.viu_artigo and not self.em_citacao and bool(_FECHO.match(texto))
+
+    def _linha_de_tabela(self, linha: Tag) -> bool:
         """Cada linha de uma tabela (ex.: carência no art. 142 da Lei 8.213) vira uma linha do
-        texto do Dispositivo, com as células separadas por " | "."""
+        texto do Dispositivo, com as células separadas por " | ". Devolve True se a linha é o
+        fecho (a assinatura às vezes vem numa tabela)."""
         if linha is self.linha_de_tabela:
-            return
+            return False
         self.linha_de_tabela = linha
-        celulas = [_normalizar(celula.get_text()) for celula in linha.find_all(["td", "th"])]
+        # Linha que contém outra tabela: as linhas de dentro entram sozinhas.
+        if linha.find("table") is not None:
+            return False
+        celulas = [_normalizar(c.get_text()) for c in linha.find_all(["td", "th"], recursive=False)]
         texto = " | ".join(celula for celula in celulas if celula)
-        if texto and self.artigo is not None:
+        if not texto:
+            return False
+        if self._fecho(texto):
+            return True
+        if self.artigo is not None and self.pulado is None:
             self._continuar_ultimo(_Bloco(texto, []))
+        elif self.viu_artigo:
+            self.avisos.append(
+                f"linha de tabela fora de um Dispositivo ficou de fora: {texto[:80]}"
+            )
+        return False
 
     def _processar(self, bloco: _Bloco) -> None:
         if self.artigo is not None and self._citacao(bloco):
@@ -336,6 +384,12 @@ class _Leitor:
             return
         if self._titulo_sem_rotulo(bloco, em_aberto):
             self.ultimo_foi_dispositivo = False
+            return
+        if self.pulado is not None:
+            if bloco.texto:
+                self.avisos.append(
+                    f"texto de um marcador sem texto ficou de fora: {bloco.texto[:80]}"
+                )
             return
         if self.artigo is None:
             return
@@ -432,7 +486,7 @@ class _Leitor:
         # Antes do primeiro título, linhas assim são a epígrafe e a ementa da Norma.
         if self.artigo is None and not self.hierarquia:
             return False
-        if em_aberto is not None:
+        if em_aberto is not None and not _NOVO_TITULO.match(bloco.texto):
             rotulo, nome = self.hierarquia[em_aberto]
             if nome:
                 self.hierarquia[em_aberto] = (rotulo, f"{nome} {bloco.texto}")
@@ -440,7 +494,12 @@ class _Leitor:
                 self.hierarquia[em_aberto] = (f"{rotulo} {bloco.texto}", "")
             self.titulo_em_aberto = em_aberto
             return True
+        if self.artigo is not None:
+            self.avisos.append(f"título sem rótulo virou contexto: {bloco.texto[:80]}")
+        self.hierarquia.pop("rubrica", None)
         self.hierarquia["rubrica"] = (bloco.texto, "")
+        self.rubrica_de_um_artigo = not _em_caixa_alta(bloco.texto)
+        self.rubrica_usada = False
         self.titulo_em_aberto = "rubrica"
         return True
 
@@ -469,14 +528,58 @@ class _Leitor:
         self.avisos.append(f"{_rotulo(m)} sem texto, só com '{nota}': ficou de fora")
         return True
 
+    def _tipo_do_rotulo(self, texto: str) -> tuple[TipoDispositivo, re.Match[str]] | None:
+        if m := _ARTIGO.match(texto):
+            return TipoDispositivo.ARTIGO, m
+        for padrao, tipo in (
+            (_PARAGRAFO_UNICO, TipoDispositivo.PARAGRAFO),
+            (_PARAGRAFO, TipoDispositivo.PARAGRAFO),
+            (_INCISO, TipoDispositivo.INCISO),
+            (_ALINEA, TipoDispositivo.ALINEA),
+        ):
+            if m := padrao.match(texto):
+                return tipo, m
+        if self.alinea and (m := _ITEM.match(texto)):
+            return TipoDispositivo.ITEM, m
+        return None
+
+    def _pular(self, texto: str, notas: list[str]) -> bool:
+        """Marcadores sem texto ("§ 6º (Vide Lei nº ...)") e tudo o que vem dentro deles."""
+        achado = self._tipo_do_rotulo(texto)
+        if achado is None:
+            return False
+        tipo, m = achado
+        if tipo is TipoDispositivo.ARTIGO:
+            self.viu_artigo = True
+        if self.pulado is not None:
+            if _PROFUNDIDADE[tipo] > _PROFUNDIDADE[self.pulado]:
+                self.avisos.append(f"{_rotulo(m)} dentro de um marcador sem texto: ficou de fora")
+                return True
+            self.pulado = None
+        if not self._marcador_sem_texto(m, notas):
+            return False
+        self.pulado = tipo
+        if tipo is TipoDispositivo.ARTIGO:
+            self.artigo = None
+        if _PROFUNDIDADE[tipo] <= _PROFUNDIDADE[TipoDispositivo.PARAGRAFO]:
+            self.paragrafo = None
+        if _PROFUNDIDADE[tipo] <= _PROFUNDIDADE[TipoDispositivo.INCISO]:
+            self.inciso = None
+        self.alinea = None
+        return True
+
     def _dispositivo(self, bloco: _Bloco) -> bool:
         texto, notas = bloco.texto, bloco.notas
+        if self._pular(texto, notas):
+            return True
 
         if m := _ARTIGO.match(texto):
             self.paragrafo = self.inciso = self.alinea = None
             self.artigo = None
-            if self._marcador_sem_texto(m, notas):
-                return True
+            if "rubrica" in self.hierarquia:
+                if self.rubrica_de_um_artigo and self.rubrica_usada:
+                    self.hierarquia.pop("rubrica")
+                self.rubrica_usada = True
             numero = m["num"].replace(".", "")
             artigo = self._adicionar(
                 f"art{numero}{_sufixo_letra(_letra(m) or m['letra_colada'])}",
@@ -493,10 +596,6 @@ class _Leitor:
             return True
         if self.artigo is None:
             return False
-
-        for padrao in (_PARAGRAFO_UNICO, _PARAGRAFO, _INCISO, _ALINEA):
-            if (m := padrao.match(texto)) and self._marcador_sem_texto(m, notas):
-                return True
 
         if m := _PARAGRAFO_UNICO.match(texto):
             self.inciso = self.alinea = None
@@ -558,6 +657,21 @@ class _Leitor:
 
 def ler_html(html: str) -> ResultadoParse:
     return _Leitor().ler(BeautifulSoup(html, "html.parser"))
+
+
+def _artigos_fora_de_vigencia(dispositivos: list[Dispositivo]) -> None:
+    """ "(Artigo declarado inconstitucional ...)": o artigo inteiro sai de vigência, com todos os
+    Dispositivos dele, mesmo que a nota tenha vindo no fim do último parágrafo."""
+    fora = {
+        d.id_local
+        for d in dispositivos
+        if d.tipo is TipoDispositivo.ARTIGO
+        and any(_NAO_VIGE.match(n) and _DO_ARTIGO.match(n) for n in d.notas_alteracao)
+    }
+    for dispositivo in dispositivos:
+        if dispositivo.artigo in fora:
+            dispositivo.situacao = Situacao.REVOGADO
+            dispositivo.texto_vigente = ""
 
 
 def _realocar_notas(dispositivos: list[Dispositivo]) -> None:

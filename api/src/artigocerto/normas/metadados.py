@@ -67,8 +67,11 @@ def ler_metadados(dados: dict[str, Any]) -> Metadados:
 def _versoes(dados: dict[str, Any]) -> list[dict[str, Any]]:
     """As entradas de `encoding`: uma lista, ou um objeto só quando a Norma tem uma versão
     (caso do Decreto 13.135/2026, que só tem o texto original)."""
-    encoding = dados.get("encoding", [])
-    return [encoding] if isinstance(encoding, dict) else list(encoding)
+    encoding = dados.get("encoding")
+    if isinstance(encoding, dict):
+        return [encoding]
+    # Sem `encoding` (ou com algo inesperado), não há versão: a ingestão acusa o erro do domínio.
+    return [v for v in encoding if isinstance(v, dict)] if isinstance(encoding, list) else []
 
 
 def tem_compilacao(dados: dict[str, Any]) -> bool:

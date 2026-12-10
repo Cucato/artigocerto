@@ -62,7 +62,8 @@ def test_medida_administrativa_continua_o_artigo_penal_e_titulo_em_caixa_alta_na
     assert "Pena - multa de R$ 3.000,00" in caput
     assert "Medida Administrativa - interdição do estabelecimento comercial" in caput
     assert "DISPOSIÇÕES FINAIS" not in caput
-    assert avisos == []
+    # Nada some em silêncio: o título sem rótulo dentro de um artigo vira contexto, com aviso.
+    assert avisos == ["título sem rótulo virou contexto: DISPOSIÇÕES FINAIS E TRANSITÓRIAS"]
 
 
 def test_letra_separada_do_hifen_por_espaco_e_do_rotulo() -> None:
@@ -264,3 +265,154 @@ def test_nota_de_vigencia_sai_do_texto() -> None:
         inciso.notas_alteracao[-1]
         == "Para vigência, vide art. 6º, I e II, da Lei 13.135, de 17/6/2015"
     )
+
+
+def centralizado(texto: str) -> str:
+    return f'<p style="text-align:center">{texto}</p>'
+
+
+def test_nota_do_artigo_no_ultimo_paragrafo_tira_o_artigo_inteiro_de_vigencia() -> None:
+    # A fonte põe as notas do artigo no fim do último parágrafo (ex.: FGTS, art. 29-D).
+    resultado = ler_html(
+        html(
+            "Art. 29-C. Nas ações entre o FGTS e os titulares de contas vinculadas:",
+            "§ 1º Primeiro parágrafo.",
+            "§ 2º Segundo parágrafo. (Artigo acrescido pela Medida Provisória nº 2.164-41, de "
+            "24/8/2001, e declarado inconstitucional pelo Supremo Tribunal Federal, pela ADIN nº "
+            "2.736)",
+        )
+    )
+
+    assert {d.id_local: d.situacao for d in resultado.dispositivos} == {
+        "art29-3": "revogado",
+        "art29-3_cpt": "revogado",
+        "art29-3_par1": "revogado",
+        "art29-3_par2": "revogado",
+    }
+    assert all(d.texto_vigente == "" for d in resultado.dispositivos)
+
+
+def test_redacao_de_medida_provisoria_nao_mantida_deixa_o_texto_anterior_vigente() -> None:
+    resultado = ler_html(
+        html(
+            "Art. 26. Independe de carência a concessão das prestações.",
+            "§ 1º Texto anterior à medida provisória. (Parágrafo com redação dada pela Medida "
+            "Provisória nº 871, de 18/1/2019, não mantida pela Lei nº 13.846, de 18/6/2019)",
+        )
+    )
+    paragrafo = {d.id_local: d for d in resultado.dispositivos}["art26_par1"]
+
+    assert paragrafo.situacao == "vigente"
+    assert paragrafo.texto_vigente == "Texto anterior à medida provisória."
+
+
+def test_marcador_ignorado_antes_do_fecho_nao_desliga_o_fecho() -> None:
+    resultado = ler_html(
+        html(
+            "Art. 1º Esta Lei entra em vigor na data de sua publicação.",
+            "Art. 2º (Vide Lei nº 15.999, de 1/12/2026)",
+            "Brasília, 11 de maio de 1990; 169º da Independência e 102º da República.",
+            "Art. 1º Artigo do anexo, depois da assinatura.",
+        )
+    )
+
+    assert [d.id_local for d in resultado.dispositivos] == ["art1", "art1_cpt"]
+    assert any("depois do fecho" in aviso for aviso in resultado.avisos)
+
+
+def test_filhos_de_um_marcador_ignorado_tambem_ficam_de_fora() -> None:
+    resultado = ler_html(
+        html(
+            "Art. 14. O Sistema Único de Saúde promoverá programas de assistência.",
+            "§ 2º Parágrafo vigente.",
+            "I - inciso do § 2º;",
+            "§ 3º (Vide Lei nº 15.999, de 1/12/2026)",
+            "I - inciso que a lei nova acrescenta ao § 3º;",
+            "II - outro inciso dele.",
+            "§ 4º Parágrafo vigente depois do marcador.",
+        )
+    )
+    ids = [d.id_local for d in resultado.dispositivos]
+
+    assert ids == ["art14", "art14_cpt", "art14_par2", "art14_par2_inc1", "art14_par4"]
+    assert not any("_dup" in id_local for id_local in ids)
+
+
+def test_titulo_colado_no_nome_do_capitulo_que_abre_outro_titulo() -> None:
+    # Lei dos Juizados Especiais: "CAPÍTULO III / DOS JUIZADOS ESPECIAIS CRIMINAIS /
+    # DISPOSIÇÕES GERAIS", sem linha em branco entre os três.
+    resultado = ler_html(
+        "<html><body>"
+        + centralizado("CAPÍTULO III")
+        + centralizado("DOS JUIZADOS ESPECIAIS CRIMINAIS")
+        + centralizado("DISPOSIÇÕES GERAIS")
+        + "<p>Art. 60. O Juizado Especial Criminal tem competência para a conciliação.</p>"
+        + "</body></html>"
+    )
+    caput = {d.id_local: d for d in resultado.dispositivos}["art60_cpt"]
+
+    assert caput.contexto == "CAPÍTULO III - DOS JUIZADOS ESPECIAIS CRIMINAIS › DISPOSIÇÕES GERAIS"
+
+
+def test_rubrica_em_letras_normais_vale_so_para_o_artigo_seguinte() -> None:
+    # O nome do crime acima de um artigo penal não é contexto dos artigos seguintes; um título em
+    # caixa alta, como "DISPOSIÇÕES FINAIS", continua valendo.
+    resultado = ler_html(
+        "<html><body>"
+        + centralizado("Seção IV")
+        + centralizado("Dos Crimes")
+        + "<p> </p>"
+        + centralizado("Descumprimento de Medidas Protetivas de Urgência")
+        + "<p>Art. 24-A. Descumprir decisão judicial que defere medidas protetivas.</p>"
+        + "<p>Art. 24-B. Outro artigo da mesma seção.</p>"
+        + "<p> </p>"
+        + "<p>DISPOSIÇÕES FINAIS</p>"
+        + "<p>Art. 25. Primeiro artigo das disposições finais.</p>"
+        + "<p>Art. 26. Segundo artigo das disposições finais.</p>"
+        + "</body></html>"
+    )
+    contexto = {d.id_local: d.contexto for d in resultado.dispositivos}
+
+    assert contexto["art24-1_cpt"] == (
+        "Seção IV - Dos Crimes › Descumprimento de Medidas Protetivas de Urgência"
+    )
+    assert contexto["art24-2_cpt"] == "Seção IV - Dos Crimes"
+    assert contexto["art25_cpt"] == "Seção IV - Dos Crimes › DISPOSIÇÕES FINAIS"
+    assert contexto["art26_cpt"] == "Seção IV - Dos Crimes › DISPOSIÇÕES FINAIS"
+
+
+def test_fecho_numa_tabela_encerra_o_articulado() -> None:
+    resultado = ler_html(
+        "<html><body>"
+        "<p>Art. 1º Esta Lei entra em vigor na data de sua publicação.</p>"
+        "<table><tr><td><p>Brasília, 11 de maio de 1990; 169º da Independência.</p></td></tr>"
+        "</table>"
+        "<p>Art. 1º Artigo do anexo.</p>"
+        "</body></html>"
+    )
+
+    assert [d.id_local for d in resultado.dispositivos] == ["art1", "art1_cpt"]
+
+
+def test_tabela_aninhada_nao_repete_as_linhas() -> None:
+    resultado = ler_html(
+        "<html><body>"
+        "<p>Art. 142. A carência obedecerá à seguinte tabela:</p>"
+        "<table><tr><td><table><tr><td><p>1991</p></td><td><p>60 meses</p></td></tr></table>"
+        "</td></tr>"
+        "</table>"
+        "</body></html>"
+    )
+    caput = {d.id_local: d for d in resultado.dispositivos}["art142_cpt"]
+
+    assert caput.texto_vigente.count("1991 | 60 meses") == 1
+
+
+def test_parentese_sem_fechar_sem_citar_norma_fica_no_texto() -> None:
+    resultado = ler_html(
+        html("Art. 5º O infrator fica sujeito às sanções desta Lei (pena de multa com redação")
+    )
+    caput = {d.id_local: d for d in resultado.dispositivos}["art5_cpt"]
+
+    assert caput.texto_vigente.endswith("(pena de multa com redação")
+    assert caput.notas_alteracao == []

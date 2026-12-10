@@ -8,6 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
+from artigocerto.normas.metadados import VersaoDoTextoAusente, url_do_texto
 from tests.apoio import FIXTURES, MANIFESTO, ingerir_sem_rede, ler, preparar_dados
 
 
@@ -324,3 +325,13 @@ def test_lgpd_notas_trazem_o_historico_ate_a_versao_vigente(dados: Path) -> None
     assert (
         d["art55-1_cpt"]["notas_alteracao"][-1] == "Redação dada pela Lei nº 15.352 de 25/02/2026"
     )
+
+
+def test_encoding_ausente_ou_nulo_e_erro_do_dominio() -> None:
+    for encoding in (None, "texto"):
+        dados = {
+            "legislationIdentifier": "urn:lex:br:federal:lei:2000-01-01;1",
+            "encoding": encoding,
+        }
+        with pytest.raises(VersaoDoTextoAusente):
+            url_do_texto(dados)
