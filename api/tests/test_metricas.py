@@ -478,6 +478,24 @@ def test_latencias_da_busca_e_do_llm_ficam_separadas() -> None:
     assert metricas.latencia_llm_p95_ms == 4000.0
 
 
+def test_pergunta_barrada_pelo_corte_fica_fora_das_latencias_do_llm() -> None:
+    # Decisão (#42): sem Trecho depois do corte, o LLM não rodou e a coleta grava None. A Recusa
+    # conta, a latência da busca conta; só a latência do LLM fica de fora.
+    barrada = resultado(BOLO, busca_ms=900.0, recusa=True, llm_ms=None, resposta="")
+    metricas = calcular_metricas(
+        [
+            barrada,
+            com_llm(IPTU, recusa=True, llm_ms=2000.0),
+            com_llm(ARREPENDIMENTO, recusa=False, citados=("cdc:art49_cpt",), llm_ms=4000.0),
+        ]
+    )
+
+    assert metricas.latencia_llm_p50_ms == 2000.0
+    assert metricas.latencia_llm_p95_ms == 4000.0
+    assert metricas.latencia_busca_p95_ms == 900.0
+    assert metricas.recusa_correta == 1.0
+
+
 def test_sem_resultados_nao_ha_o_que_medir() -> None:
     with pytest.raises(ValueError, match="nenhum resultado"):
         calcular_metricas([])

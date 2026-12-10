@@ -368,12 +368,17 @@ def test_norma_estruturada_usa_o_id_original_no_link_do_normas_leg_br(
 
 
 def test_pergunta_sem_relacao_e_recusada_pelo_corte_sem_chamar_o_llm(
-    cliente_real: TestClient, llm: LLMRoteirizado
+    cliente_real: TestClient, llm: LLMRoteirizado, caplog: pytest.LogCaptureFixture
 ) -> None:
-    corpo = perguntar(cliente_real, "Qual a receita de bolo de cenoura?")
+    with caplog.at_level(logging.INFO, logger="artigocerto"):
+        corpo = perguntar(cliente_real, "Qual a receita de bolo de cenoura?")
 
     assert corpo["tipo"] == "recusa"
     assert llm.pedidos == []
+    # Sem chamada ao LLM, o log não inventa uma latência de 0 ms.
+    [registro] = [r for r in caplog.records if r.getMessage() == "pergunta"]
+    assert registro.latencia_llm_ms is None  # type: ignore[attr-defined]
+    assert registro.trechos == 0  # type: ignore[attr-defined]
 
 
 def test_corte_de_similaridade_e_configuravel(

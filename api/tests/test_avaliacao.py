@@ -27,7 +27,7 @@ from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
 from artigocerto.busca.modelos import TrechoRecuperado
 from artigocerto.config import RAIZ_REPOSITORIO
-from artigocerto.resposta.fluxo import Citacao
+from artigocerto.resposta.fluxo import Citacao, gerar
 from artigocerto.resposta.llm import LLMRoteirizado, Mensagem
 from tests.apoio import VetorizadorFalso, um_trecho_por_artigo
 
@@ -178,6 +178,19 @@ async def test_corte_de_similaridade_e_o_mesmo_da_api(banco_indexado: str) -> No
     assert resultado.trechos == ()
     assert resultado.recusa is True
     assert resultado.citacoes == ()
+    # Sem chamada ao LLM não há latência do LLM: None, não um 0 que entraria no percentil.
+    assert resultado.latencia_llm_ms is None
+
+
+async def test_sem_trechos_gerar_recusa_sem_chamar_o_llm_e_sem_latencia() -> None:
+    # Sem banco: o contrato que a coleta e o log da API seguem (#42).
+    llm = LLMRoteirizado([])
+
+    geracao = await gerar(llm, BOLO.pergunta, [])
+
+    assert geracao.recusa is True
+    assert llm.pedidos == []
+    assert geracao.segundos is None
 
 
 async def test_modo_so_de_recuperacao_dispensa_o_llm(banco_indexado: str) -> None:

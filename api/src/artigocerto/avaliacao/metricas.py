@@ -73,8 +73,10 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     - Citações inválidas contam ids distintos por Pergunta.
     - Respostas fora do formato contam só Respostas (numa Recusa a pessoa não vê o texto), uma
       vez cada, com qualquer problema de `problemas_de_formato`.
-    - Latências em milissegundos; percentis pela posição mais próxima (*nearest rank*), sobre
-      todas as Perguntas da execução.
+    - Latências em milissegundos; percentis pela posição mais próxima (*nearest rank*). Os da
+      busca usam todas as Perguntas da execução; os do LLM, só as em que o LLM rodou. Uma
+      Pergunta barrada pelo corte de similaridade (Recusa sem chamada ao LLM) tem
+      `latencia_llm_ms` None e fica fora deles, mas conta na Recusa e na latência da busca.
     """
     if not resultados:
         raise ValueError("nenhum resultado para medir")
