@@ -16,7 +16,7 @@ from pgvector.psycopg import register_vector_async
 from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
 from artigocerto.avaliacao.conjunto import ConjuntoInvalido, PerguntaDeAvaliacao, ler_conjunto
 from artigocerto.avaliacao.metricas import calcular_metricas
-from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
+from artigocerto.avaliacao.relatorio import Execucao, caminho_do_conjunto, gravar_resultados
 from artigocerto.busca.cache_embeddings import VetorizadorComCache
 from artigocerto.busca.embedding import (
     Embedder,
@@ -26,7 +26,7 @@ from artigocerto.busca.embedding import (
     baixar_modelo,
 )
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
-from artigocerto.config import Configuracao
+from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
 from artigocerto.normas.carga import carregar_acervo
 from artigocerto.normas.cliente import ClienteNormasLegBr, UrnInexistente
 from artigocerto.normas.ingestao import (
@@ -183,6 +183,9 @@ def avaliar(
     except ConjuntoInvalido as erro:
         typer.echo(f"erro no Conjunto de avaliação: {erro}", err=True)
         raise typer.Exit(1) from erro
+    # Antes da coleta, que no modo completo leva minutos: o hash descreve o Conjunto avaliado,
+    # mesmo que alguém edite o arquivo enquanto o LLM responde.
+    hash_conjunto = hashlib.sha256(caminho.read_bytes()).hexdigest()
     try:
         embedder = Embedder(configuracao.diretorio_modelo)
         coleta = _rodar(_coletar(configuracao, perguntas, embedder, so_recuperacao))
@@ -200,8 +203,8 @@ def avaliar(
         raise typer.Exit(1) from erro
     execucao = Execucao(
         quando=datetime.now().astimezone(),
-        conjunto=str(caminho),
-        hash_conjunto=hashlib.sha256(caminho.read_bytes()).hexdigest(),
+        conjunto=caminho_do_conjunto(caminho.resolve(), RAIZ_REPOSITORIO),
+        hash_conjunto=hash_conjunto,
         modelo_llm=None if so_recuperacao else configuracao.modelo_llm,
         coleta=coleta,
         metricas=calcular_metricas(coleta.resultados),

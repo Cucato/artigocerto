@@ -4,7 +4,7 @@ import dataclasses
 import json
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado
@@ -29,7 +29,7 @@ ROTULOS = {
 class Execucao:
     quando: datetime
     conjunto: str
-    """Caminho do Conjunto de avaliação, como foi passado ao comando."""
+    """Caminho do Conjunto de avaliação, como `caminho_do_conjunto` o grava."""
     hash_conjunto: str
     modelo_llm: str | None
     """None no modo só de recuperação."""
@@ -39,6 +39,25 @@ class Execucao:
     @property
     def so_recuperacao(self) -> bool:
         return self.modelo_llm is None
+
+
+def caminho_do_conjunto(caminho: PurePath, raiz: PurePath) -> str:
+    """O caminho do Conjunto que vai para os resultados versionados, igual em toda máquina.
+
+    Dentro da raiz do repositório, relativo a ela e com `/` (`dados/avaliacao/conjunto.yaml`);
+    fora dela, só o nome do arquivo. O caminho absoluto mudaria de máquina para máquina e
+    exporia o diretório local num arquivo público; o `hash_conjunto` já identifica o conteúdo.
+    Os dois caminhos chegam resolvidos (absolutos, sem `..`).
+
+    Na imagem Docker, o pacote fica em `/app/src` e a raiz calculada é a raiz do disco: aí não
+    há repositório, e vale só o nome do arquivo.
+    """
+    if raiz.parent == raiz:
+        return caminho.name
+    try:
+        return caminho.relative_to(raiz).as_posix()
+    except ValueError:
+        return caminho.name
 
 
 def nome_do_diretorio(execucao: Execucao) -> str:
