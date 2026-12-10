@@ -31,7 +31,7 @@ ARQUIVOS = {
 }
 # Grafo derivado do original por `derivar_grafo`: aponta para o mesmo `model_quantized.onnx_data`.
 ARQUIVO_SESSAO = "onnx/model_quantized_gather.onnx"
-HASH_SESSAO = "dd20b46955239ccb1d237b6b02729107d08240574c2bad3d79cad8746d379eec"
+HASH_SESSAO = "dbc127ba0052199910051dab170c3632d922fd08ba4118b8b979f2da664d7971"
 NOME_MODELO = "embeddinggemma-300m"
 DIMENSAO = 768
 MAXIMO_TOKENS = 2048
@@ -118,7 +118,10 @@ def baixar_modelo(destino: Path) -> list[str]:
     if not (sessao.exists() and _sha256(sessao) == HASH_SESSAO):
         conteudo = derivar_grafo(destino)
         if hashlib.sha256(conteudo).hexdigest() != HASH_SESSAO:
-            raise ModeloCorrompido(ARQUIVO_SESSAO)
+            raise GrafoInesperado(
+                "a derivação deu outros bytes; o onnx ou o protobuf mudaram de versão? "
+                "Confira se os vetores continuam iguais antes de atualizar HASH_SESSAO"
+            )
         parcial = sessao.with_name(sessao.name + ".parcial")
         parcial.write_bytes(conteudo)
         parcial.replace(sessao)
@@ -147,16 +150,27 @@ def derivar_grafo(diretorio: Path) -> bytes:
     selecao = nos.get("/model/embed_tokens/Gather")
     if conversao is None or selecao is None or selecao.input[0] != conversao.output[0]:
         raise GrafoInesperado("DequantizeLinear → Gather da tabela de embeddings não encontrado")
+
+    def consumidores(tensor: str) -> list[str]:
+        return [no.name for no in grafo.node if tensor in no.input]
+
+    # Sem o DequantizeLinear, quem mais lesse a tabela convertida ficaria sem entrada.
+    if consumidores(conversao.output[0]) != [selecao.name]:
+        raise GrafoInesperado("a tabela de embeddings convertida tem outros consumidores")
     iniciais = {inicial.name: inicial for inicial in grafo.initializer}
+    if conversao.input[1] not in iniciais or conversao.input[2] not in iniciais:
+        raise GrafoInesperado("escala ou zero point da tabela não são iniciais do grafo")
     escala = numpy_helper.to_array(iniciais[conversao.input[1]])
     zero_point = numpy_helper.to_array(iniciais[conversao.input[2]])
     if escala.size != 1 or zero_point.size != 1:
         raise GrafoInesperado("a tabela de embeddings não tem escala única")
-    # Mesmos nomes, agora escalares: no DequantizeLinear, um vetor de 1 elemento seria lido como
-    # escala por eixo, e as linhas escolhidas têm outra forma que a tabela.
-    for nome, valor in ((conversao.input[1], escala), (conversao.input[2], zero_point)):
-        grafo.initializer.remove(iniciais[nome])
-        grafo.initializer.append(numpy_helper.from_array(valor.reshape(()), nome))
+    # Escalares com nomes novos: no DequantizeLinear, um vetor de 1 elemento seria lido como
+    # escala por eixo, e as linhas escolhidas têm outra forma que a tabela. Os originais saem só
+    # se ninguém mais os usa.
+    escalares = {"embed_tokens_escala": escala, "embed_tokens_zero_point": zero_point}
+    grafo.initializer.extend(
+        numpy_helper.from_array(valor.reshape(()), nome) for nome, valor in escalares.items()
+    )
     novos = [
         helper.make_node(
             "Gather",
@@ -167,15 +181,20 @@ def derivar_grafo(diretorio: Path) -> bytes:
         ),
         helper.make_node(
             "DequantizeLinear",
-            ["embed_tokens_linhas_int8", conversao.input[1], conversao.input[2]],
+            ["embed_tokens_linhas_int8", *escalares],
             [selecao.output[0]],
             name="embed_tokens_dequantize_linhas",
         ),
     ]
-    posicao = list(grafo.node).index(conversao)
-    restantes = [no for no in grafo.node if no not in (conversao, selecao)]
+    # Na posição do Gather antigo: tudo de que os nós novos dependem já foi produzido ali.
+    restantes = [no for no in grafo.node if no is not conversao]
+    posicao = restantes.index(selecao)
+    restantes[posicao : posicao + 1] = novos
     del grafo.node[:]
-    grafo.node.extend(restantes[:posicao] + novos + restantes[posicao:])
+    grafo.node.extend(restantes)
+    for nome in conversao.input[1:3]:
+        if not consumidores(nome):
+            grafo.initializer.remove(iniciais[nome])
     serializado: bytes = modelo.SerializeToString()
     return serializado
 

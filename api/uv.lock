@@ -62,7 +62,6 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx2" },
     { name = "numpy" },
-    { name = "onnx" },
     { name = "onnxruntime" },
     { name = "pgvector" },
     { name = "psycopg", extra = ["binary", "pool"] },
@@ -79,6 +78,7 @@ dependencies = [
 dev = [
     { name = "httpx2" },
     { name = "mypy" },
+    { name = "onnx" },
     { name = "pytest" },
     { name = "ruff" },
     { name = "types-pyyaml" },
@@ -91,7 +91,6 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx2", specifier = ">=2.17.1" },
     { name = "numpy", specifier = ">=2.5.5" },
-    { name = "onnx", specifier = ">=1.19" },
     { name = "onnxruntime", specifier = ">=1.32.0" },
     { name = "pgvector", specifier = ">=0.5.1" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
@@ -108,6 +107,7 @@ requires-dist = [
 dev = [
     { name = "httpx2", specifier = ">=2.17.1" },
     { name = "mypy", specifier = ">=1.13" },
+    { name = "onnx", specifier = "==1.23.2" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.8" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20261122" },
