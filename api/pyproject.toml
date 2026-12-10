@@ -10,6 +10,7 @@ dependencies = [
     "fastapi>=0.115",
     "httpx2>=2.17.1",
     "numpy>=2.5.5",
+    "onnx>=1.19",
     "onnxruntime>=1.32.0",
     "pgvector>=0.5.1",
     "psycopg[binary,pool]>=3.2",

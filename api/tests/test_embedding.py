@@ -4,13 +4,22 @@ Precisa do modelo baixado (`python -m artigocerto baixar-modelo`). Sem ele o tes
 exceto com EXIGIR_MODELO=1 (o CI define), em que a ausência vira falha.
 """
 
+import hashlib
 import json
 from pathlib import Path
 
 import numpy as np
+import onnx
 import pytest
 
-from artigocerto.busca.embedding import DIMENSAO, REVISAO, Embedder
+from artigocerto.busca.embedding import (
+    DIMENSAO,
+    HASH_SESSAO,
+    REVISAO,
+    Embedder,
+    derivar_grafo,
+)
+from artigocerto.config import Configuracao
 
 REFERENCIA = json.loads(
     (Path(__file__).parent / "fixtures" / "embeddings_referencia.json").read_text("utf-8")
@@ -50,3 +59,23 @@ def test_pergunta_e_trecho_usam_prompts_diferentes(embedder: Embedder) -> None:
 def test_contar_tokens_usa_o_tokenizer_do_modelo(embedder: Embedder) -> None:
     assert embedder.contar_tokens("O consumidor pode desistir do contrato") < 15
     assert embedder.contar_tokens("") == 0
+
+
+def test_grafo_derivado_e_sempre_o_mesmo(embedder: Embedder) -> None:
+    # O `baixar-modelo` confere o grafo derivado pelo hash, como os arquivos baixados: a
+    # derivação precisa dar os mesmos bytes em qualquer máquina.
+    derivado = derivar_grafo(Configuracao().diretorio_modelo)
+
+    assert hashlib.sha256(derivado).hexdigest() == HASH_SESSAO
+
+
+def test_tabela_de_embeddings_e_escolhida_antes_de_virar_float32(embedder: Embedder) -> None:
+    # #50: no original, a tabela inteira (262.144 por 768) passava pelo DequantizeLinear e só
+    # depois pelo Gather, uns 805 MB em float32 a cada inferência.
+    grafo = onnx.load_from_string(derivar_grafo(Configuracao().diretorio_modelo)).graph
+    tabela = "model.embed_tokens.weight_quantized"
+
+    [uso] = [no for no in grafo.node if tabela in no.input]
+    assert uso.op_type == "Gather"
+    [conversao] = [no for no in grafo.node if uso.output[0] in no.input]
+    assert conversao.op_type == "DequantizeLinear"

@@ -64,7 +64,7 @@ O que a avaliação já mostrou, registrado para a fase 2:
 - A busca se prende à história contada na Pergunta, e não à dúvida ([#46](https://github.com/Cucato/artigocerto/issues/46)).
 - O corte de similaridade só barra o que está claramente fora do assunto; as outras Recusas vêm do LLM ([#45](https://github.com/Cucato/artigocerto/issues/45)).
 - Uma Resposta pode contrariar a lei citando artigos válidos, e nenhuma métrica de Citação percebe ([#44](https://github.com/Cucato/artigocerto/issues/44)).
-- A API chega a 1,6 GB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)).
+- A API chega a 692 MB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)). Era 1,6 GB antes da [#57](https://github.com/Cucato/artigocerto/issues/57).
 
 ## Decisões
 
@@ -93,7 +93,7 @@ Depois de subir a stack, prepare o modelo de embedding e o Acervo:
 
 ```sh
 cd api
-uv run python -m artigocerto baixar-modelo   # EmbeddingGemma ONNX int8 (~310 MB), hashes conferidos
+uv run python -m artigocerto baixar-modelo   # EmbeddingGemma ONNX int8 (~310 MB), hashes conferidos, e o grafo derivado
 uv run python -m artigocerto carregar        # Acervo a partir do snapshot versionado, sem rede
 uv run python -m artigocerto indexar         # Trechos + embeddings → nova Indexação ativa
 docker compose restart api                   # a API só tenta carregar o modelo ao subir

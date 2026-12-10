@@ -98,8 +98,9 @@ def pico_de_memoria_mb(pid: int) -> float:
     raises=AcimaDoTeto,
     strict=True,
     reason=(
-        "#50: a tabela de embeddings vira float32 inteira a cada Pergunta (1.591 MB em "
-        "2026-12-10). Estrito: quando ficar abaixo do teto, o teste falha e a marcação sai."
+        "#50, parte 2: com a tabela de embeddings convertida só nas linhas usadas (#57), a API "
+        "ainda passa do teto (692 MB numa Pergunta, em 2026-12-10). Estrito: quando ficar "
+        "abaixo do teto, o teste falha e a marcação sai."
     ),
 )
 def test_api_fica_abaixo_de_512_mb_durante_uma_pergunta(api: tuple[int, str]) -> None:
