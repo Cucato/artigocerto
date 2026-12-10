@@ -23,8 +23,10 @@ pytestmark = pytest.mark.contrato
 def dados(tmp_path_factory: pytest.TempPathFactory) -> Path:
     dados = tmp_path_factory.mktemp("dados")
     (dados / "normas.yaml").write_text(MANIFESTO, encoding="utf-8")
-    # Uma Norma de cada tipo: o CDC vem só em HTML; a LGPD é estruturada (árvore no JSON).
-    for apelido in ("CDC", "LGPD"):
+    # Uma Norma de cada tipo: o CDC vem só em HTML; a LGPD é estruturada (árvore no JSON); o
+    # Decreto do SAC só tem o original, com `encoding` objeto; a Lei do Bem de Família não informa
+    # o idioma.
+    for apelido in ("CDC", "LGPD", "Decreto do SAC", "Lei do Bem de Família"):
         # Sem capturar exceções: erro de rede ou de parser chega ao log com o traceback.
         resultado = CliRunner().invoke(
             app, ["ingerir", "--dados", str(dados), "--apelido", apelido], catch_exceptions=False
@@ -70,3 +72,12 @@ def test_texto_vem_do_caminho_publico_do_binario(dados: Path) -> None:
     # como o portal faz. Se o JSON mudar de caminho, a troca deixa de valer.
     assert any("/api/binario/" in url for url in urls), urls
     assert "Art. 49" in html
+
+
+def test_formatos_da_fase_2_continuam_lidos(dados: Path) -> None:
+    _, sac = ler(dados, "sac")
+    _, bem = ler(dados, "bem-de-familia")
+
+    assert sac["art1"]["rotulo"].startswith("Art. 1")
+    assert sac["art1_cpt"]["texto_vigente"]
+    assert bem["art1_cpt"]["texto_vigente"]

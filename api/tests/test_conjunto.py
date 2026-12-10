@@ -10,6 +10,7 @@ from artigocerto.avaliacao.conjunto import (
     TipoDePergunta,
     ler_conjunto,
 )
+from artigocerto.normas.manifesto import ler_manifesto
 from artigocerto.normas.modelos import Situacao
 from artigocerto.normas.snapshot import ler_snapshot
 
@@ -107,7 +108,9 @@ def test_perguntas_de_fumaca_cobrem_as_normas_e_os_tipos() -> None:
     assert len(perguntas) == 10
     assert {p.tipo for p in perguntas} == set(TipoDePergunta)
     normas = {a.split(":")[0] for p in perguntas for a in p.artigos}
-    assert normas == {norma.slug for norma, _ in ler_snapshot(DADOS / "snapshot")}
+    # A fumaça é a da fase 1 e cobre as Normas dela; a #65 a refaz com as 18 Normas.
+    fase_1 = {e.slug for e in ler_manifesto(DADOS / "normas.yaml") if e.fase == 1}
+    assert normas == fase_1
 
 
 def test_ids_esperados_existem_vigentes_no_snapshot() -> None:

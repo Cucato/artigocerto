@@ -40,3 +40,110 @@ normas:
     observacao: >-
       Norma estruturada: lida pela árvore de Dispositivos do JSON, com versões e Situação
       explícitas.
+
+  - slug: estatuto-pessoa-idosa
+    urn: urn:lex:br:federal:lei:2003-10-01;10741
+    apelido: Estatuto da Pessoa Idosa
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/2003/l10.741.htm
+    observacao: >-
+      Comparada com o Planalto em 10/12/2026: a compilação não traz as mudanças da Lei
+      15.163/2025, que o Planalto já traz (Correção de fonte na #61).
+
+  - slug: sac
+    urn: urn:lex:br:federal:decreto:2026-10-09;13135
+    apelido: Decreto do SAC
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13135.htm
+    texto: original
+    observacao: >-
+      O normas.leg.br só tem o texto original, e o `encoding` vem como objeto, não como lista.
+      Publicado em 13/10/2026; em 10/12/2026 nem a fonte nem o Planalto citam alteração, então o
+      original é o texto vigente. Revoga o Decreto 11.034/2022, o antigo decreto do SAC.
+
+  - slug: eca
+    urn: urn:lex:br:federal:lei:1990-07-13;8069
+    apelido: ECA
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8069.htm
+    observacao: >-
+      Comparada com o Planalto em 10/12/2026: as duas citam a Lei 15.556/2026 como alteração mais
+      recente. Erro conhecido na fonte: art. 260-E com dois incisos II, onde o Planalto diz II e
+      III (Correção de fonte na #61). O art. 10-A e o § 6º do art. 14 só trazem "Vide" de leis
+      ainda sem vigência e ficam de fora.
+
+  - slug: estatuto-pessoa-deficiencia
+    urn: urn:lex:br:federal:lei:2015-07-06;13146
+    apelido: Estatuto da Pessoa com Deficiência
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm
+    observacao: >-
+      Comparada com o Planalto em 10/12/2026: o Planalto cita a Lei 15.280/2025, que a compilação
+      não cita. Candidata a Divergência para o verificador da #62.
+
+  - slug: maria-da-penha
+    urn: urn:lex:br:federal:lei:2006-08-07;11340
+    apelido: Lei Maria da Penha
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11340.htm
+    observacao: >-
+      A página do Planalto vem em UTF-16. A compilação cita a Lei 15.438/2026 como alteração mais
+      recente; a comparação automática com o Planalto ficou para o verificador da #62.
+
+  - slug: planos-de-saude
+    urn: urn:lex:br:federal:lei:1998-06-03;9656
+    apelido: Lei dos Planos de Saúde
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l9656.htm
+    observacao: >-
+      Comparada com o Planalto em 10/12/2026: o Planalto cita a MP 1.301/2025, que a compilação
+      não cita (candidata a Divergência, #62). O art. 35-E foi declarado inconstitucional (ADIN
+      1.931/1998) e fica fora de vigência. A fonte escreve "Art. 17- A.", com espaço.
+
+  - slug: previdencia
+    urn: urn:lex:br:federal:lei:1991-07-24;8213
+    apelido: Lei de Benefícios da Previdência
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm
+    observacao: >-
+      Comparada com o Planalto em 10/12/2026: o Planalto cita as Leis 15.156/2025 e 15.157/2025 e
+      a MP 1.355/2026, que a compilação não cita (candidatas a Divergência, #62). Os arts. 73-A a
+      73-H só com "Vide Lei nº 15.371/2026" ficam de fora; o 73-A vigente é o da Lei 15.415/2026.
+      A tabela do art. 142 vira linhas do texto.
+
+  - slug: fgts
+    urn: urn:lex:br:federal:lei:1990-05-11;8036
+    apelido: Lei do FGTS
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8036consol.htm
+    observacao: >-
+      Comparada com o Planalto em 10/12/2026: o Planalto cita as MPs 1.259/2024 e 1.336/2026, que
+      a compilação não cita (candidatas a Divergência, #62). O art. 29-C foi declarado
+      inconstitucional (ADIN 2.736) e fica fora de vigência.
+
+  - slug: juizados-especiais
+    urn: urn:lex:br:federal:lei:1995-09-26;9099
+    apelido: Lei dos Juizados Especiais
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l9099.htm
+    observacao: >-
+      Comparada com o Planalto em 10/12/2026: as duas citam a Lei 14.245/2021 como alteração mais
+      recente. A fonte não informa o idioma do texto.
+
+  - slug: marco-civil
+    urn: urn:lex:br:federal:lei:2014-04-23;12965
+    apelido: Marco Civil da Internet
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2014/lei/l12965.htm
+    observacao: >-
+      Comparada com o Planalto em 10/12/2026: o Planalto cita a MP 1.068/2021, que a compilação
+      não cita (candidata a Divergência, #62). A fonte não informa o idioma do texto.
+
+  - slug: bem-de-familia
+    urn: urn:lex:br:federal:lei:1990-03-29;8009
+    apelido: Lei do Bem de Família
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8009.htm
+    observacao: >-
+      Comparada com o Planalto em 10/12/2026: o Planalto cita a MP 871/2019, que a compilação não
+      cita (candidata a Divergência, #62). A fonte não informa o idioma do texto.

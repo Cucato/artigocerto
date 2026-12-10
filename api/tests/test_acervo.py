@@ -32,6 +32,8 @@ def test_acervo_lista_as_normas_carregadas(
         "CDC",
         "CLT",
         "Decreto do Comércio Eletrônico",
+        "Decreto do SAC",
+        "Lei do Bem de Família",
         "Lei do Inquilinato",
         "LGPD",
     ]
@@ -43,7 +45,15 @@ def test_acervo_lista_as_normas_carregadas(
         "consultada_em": "2026-12-03",
         "link": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:1990-09-11;8078",
     }
-    assert [n["tipo"] for n in acervo] == ["lei", "decreto-lei", "decreto", "lei", "lei"]
+    assert [n["tipo"] for n in acervo] == [
+        "lei",
+        "decreto-lei",
+        "decreto",
+        "decreto",
+        "lei",
+        "lei",
+        "lei",
+    ]
 
 
 def test_carregar_de_novo_substitui_os_dispositivos(url_banco: str, tmp_path: Path) -> None:
@@ -61,4 +71,4 @@ def test_carregar_de_novo_substitui_os_dispositivos(url_banco: str, tmp_path: Pa
         depois = conexao.execute("SELECT count(*) FROM dispositivo").fetchone()
         normas = conexao.execute("SELECT count(*) FROM norma").fetchone()
     assert depois == antes
-    assert normas == (5,)
+    assert normas == (7,)

@@ -64,8 +64,15 @@ def ler_metadados(dados: dict[str, Any]) -> Metadados:
     )
 
 
+def _versoes(dados: dict[str, Any]) -> list[dict[str, Any]]:
+    """As entradas de `encoding`: uma lista, ou um objeto só quando a Norma tem uma versão
+    (caso do Decreto 13.135/2026, que só tem o texto original)."""
+    encoding = dados.get("encoding", [])
+    return [encoding] if isinstance(encoding, dict) else list(encoding)
+
+
 def tem_compilacao(dados: dict[str, Any]) -> bool:
-    return any(v.get("version") == "Current" for v in dados.get("encoding", []))
+    return any(v.get("version") == "Current" for v in _versoes(dados))
 
 
 def url_do_texto(dados: dict[str, Any], texto: TextoDaFonte = "vigente") -> str:
@@ -78,7 +85,7 @@ def url_do_texto(dados: dict[str, Any], texto: TextoDaFonte = "vigente") -> str:
     prefixo por `/api/public/binario/`.
     """
     urn = str(dados.get("legislationIdentifier", "?"))
-    versoes = [v for v in dados.get("encoding", []) if v.get("version") == _VERSAO_NA_FONTE[texto]]
+    versoes = [v for v in _versoes(dados) if v.get("version") == _VERSAO_NA_FONTE[texto]]
     for idioma in ("pt", None):
         candidatas = [v for v in versoes if v.get("inLanguage") == idioma]
         if len(candidatas) > 1:
