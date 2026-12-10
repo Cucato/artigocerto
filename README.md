@@ -2,7 +2,11 @@
 
 Perguntas sobre leis federais brasileiras, em linguagem do dia a dia, com uma Resposta curta que cita o artigo de cada afirmação e mostra o texto oficial logo abaixo. É um RAG feito à mão, sem framework: embedding em processo com ONNX, busca exata no pgvector, prompt montado com orçamento de tokens, Citações validadas contra o que foi recuperado, e uma avaliação versionada que mede cada etapa.
 
-<!-- GIF de Pergunta e Resposta pelo celular: docs/demo.gif (#19) -->
+<p align="center">
+  <img src="docs/demo.gif" width="300" alt="No celular, a Pergunta sobre devolver um liquidificador comprado por aplicativo recebe uma Resposta que cita o art. 49 do CDC, com o texto do artigo e o link para a fonte oficial logo abaixo.">
+  <br>
+  <sub>No iPhone, pelo Tailscale Funnel. A espera do LLM, de uns 13 s, está acelerada 8 vezes.</sub>
+</p>
 
 A fase 1 cobre 4 Normas: o Código de Defesa do Consumidor, o Decreto do Comércio Eletrônico (7.962/2013), a Lei do Inquilinato e a LGPD. A spec está na [issue #1](https://github.com/Cucato/artigocerto/issues/1), o vocabulário em [GLOSSARY.md](GLOSSARY.md) e os conceitos do núcleo do RAG, com exemplos do próprio Acervo, em [`docs/conceitos/`](docs/conceitos/).
 
