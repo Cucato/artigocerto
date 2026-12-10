@@ -15,14 +15,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import httpx2
-import psycopg
 import pytest
 
-from artigocerto.busca.embedding import Embedder
-from artigocerto.busca.indexacao import indexar
 from artigocerto.config import RAIZ_REPOSITORIO
-from artigocerto.normas.carga import carregar_acervo
-from tests.apoio import ingerir_sem_rede, preparar_dados
+from tests.apoio import ativar
 
 TETO_MB = 512
 ROTEIRO = RAIZ_REPOSITORIO / "web" / "e2e" / "roteiro-llm.json"
@@ -37,17 +33,6 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.fixture(scope="module")
-def indexacao_id(
-    url_banco: str, embedder: Embedder, tmp_path_factory: pytest.TempPathFactory
-) -> int:
-    dados = preparar_dados(tmp_path_factory.mktemp("dados"))
-    ingerir_sem_rede(dados)
-    with psycopg.connect(url_banco, autocommit=True) as conexao:
-        carregar_acervo(conexao, dados / "snapshot")
-        return indexar(conexao, embedder).indexacao_id
-
-
 def porta_livre() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -55,13 +40,9 @@ def porta_livre() -> int:
 
 
 @pytest.fixture
-def api(url_banco: str, indexacao_id: int, tmp_path: Path) -> Iterator[tuple[int, str]]:
+def api(url_banco: str, indexacao_real: int, tmp_path: Path) -> Iterator[tuple[int, str]]:
     """A API num processo uvicorn próprio; devolve o pid e a URL base."""
-    # Outros módulos de teste ativam as próprias Indexações no mesmo banco.
-    with psycopg.connect(url_banco, autocommit=True) as conexao:
-        conexao.execute("UPDATE indexacao SET ativa = false WHERE ativa")
-        conexao.execute("UPDATE indexacao SET ativa = true WHERE id = %s", (indexacao_id,))
-        conexao.execute("DELETE FROM contador")
+    ativar(url_banco, indexacao_real)
     porta = porta_livre()
     ambiente = {
         **os.environ,
@@ -83,7 +64,11 @@ def api(url_banco: str, indexacao_id: int, tmp_path: Path) -> Iterator[tuple[int
         yield processo.pid, url
     finally:
         processo.terminate()
-        processo.wait(10)
+        try:
+            processo.wait(10)
+        except subprocess.TimeoutExpired:
+            processo.kill()
+            processo.wait()
         log.close()
 
 

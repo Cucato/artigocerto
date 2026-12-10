@@ -51,7 +51,9 @@ services:
         VITE_EMAIL_CONTATO: ${EMAIL_CONTATO:-}
         VITE_CHAVE_PIX: ${CHAVE_PIX:-}
     ports:
-      - "${PORTA_WEB:-8080}:80"
+      # Só no localhost: o Tailscale Funnel chega por aqui, e o nginx confia no X-Forwarded-For
+      # de quem vem pela rede do Docker. Aberta na rede local, qualquer um forjaria o IP.
+      - "127.0.0.1:${PORTA_WEB:-8080}:80"
     depends_on:
       - api
 

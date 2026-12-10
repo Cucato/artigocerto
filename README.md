@@ -77,11 +77,11 @@ O que a avaliação já mostrou, registrado para a fase 2:
 Requisitos: Docker com Docker Compose.
 
 ```sh
-cp .env.example .env   # opcional: só para mudar portas
+cp .env.example .env   # portas, segredo dos limites e outras opções
 docker compose up -d --build
 ```
 
-Abra http://127.0.0.1:8080. A API fica na mesma origem, sob `/api` (ex.: `/api/saude`).
+Abra http://127.0.0.1:8080 (a porta só escuta no próprio PC). A API fica na mesma origem, sob `/api` (ex.: `/api/saude`).
 
 O PostgreSQL usa a porta 5433 no host, para não colidir com outro PostgreSQL local. O Ollama roda nativo no Windows (fora do Compose) e a API o encontra em `host.docker.internal:11434`.
 
@@ -92,6 +92,7 @@ cd api
 uv run python -m artigocerto baixar-modelo   # EmbeddingGemma ONNX int8 (~310 MB), hashes conferidos
 uv run python -m artigocerto carregar        # Acervo a partir do snapshot versionado, sem rede
 uv run python -m artigocerto indexar         # Trechos + embeddings → nova Indexação ativa
+docker compose restart api                   # a API só tenta carregar o modelo ao subir
 ```
 
 `/api/pronto` responde 200 quando o modelo de embedding terminou de carregar na API.
@@ -101,19 +102,19 @@ uv run python -m artigocerto indexar         # Trechos + embeddings → nova Ind
 O [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) publica a porta 8080 do PC num endereço HTTPS público (`https://<máquina>.<tailnet>.ts.net`). Como a página e a API estão na mesma origem, basta expor essa porta: nada de CORS nem de segunda URL.
 
 1. Instale o [Tailscale para Windows](https://tailscale.com/download/windows) e entre na sua conta.
-2. Suba a stack (seção acima), com o Ollama aberto. Confira que http://127.0.0.1:8080 responde.
+2. Suba a stack (seção acima), com o Ollama aberto. Confira que http://127.0.0.1:8080/api/pronto responde `{"status":"pronto"}`: a página abre mesmo com a API ainda sem o modelo.
 3. Num terminal:
 
    ```sh
    tailscale funnel --bg 8080
    ```
 
-   Na primeira vez, o comando mostra um link para ligar o HTTPS e o Funnel no painel do Tailscale. Abra o link, aprove e rode o comando de novo. Ele imprime o endereço público.
+   Use a mesma porta de `PORTA_WEB`, se tiver mudado. Na primeira vez, o comando mostra um link para ligar o HTTPS e o Funnel no painel do Tailscale; aprove e espere o comando terminar. Ele imprime o endereço público. Se o Funnel não ligar, confira na política do tailnet (Access controls) se a máquina tem o atributo `funnel`.
 4. Abra o endereço no celular. O nome público pode levar alguns minutos para começar a resolver.
 
 `tailscale funnel status` mostra o que está publicado; `tailscale funnel reset` tira do ar.
 
-Os limites contra abuso valem para quem chega pelo Funnel: 5 Perguntas por minuto e 50 por dia por IP. O nginx usa o IP do `X-Forwarded-For` quando a conexão vem da rede do Docker, o caminho do Funnel. Se o Tailscale não mandar esse cabeçalho, todo acesso pelo Funnel divide o mesmo limite. Para os contadores não zerarem a cada reinício da API, defina `SEGREDO_LIMITES` no `.env`.
+Os limites contra abuso valem para quem chega pelo Funnel: 5 Perguntas por minuto e 50 por dia por IP. A porta só escuta no localhost, e o nginx confia no `X-Forwarded-For` de quem chega pela rede do Docker, que é o caminho do Funnel. Se o Tailscale mandar ali o IP de quem acessa, cada pessoa tem o próprio limite. Se não mandar, ou mandar um endereço do próprio Tailscale, todo acesso pelo Funnel divide o mesmo limite: a 6ª Pergunta do minuto, de quem for, recebe 429. Ainda não conferimos qual dos dois acontece. Para os contadores não zerarem a cada reinício da API, defina `SEGREDO_LIMITES` no `.env`.
 
 ## Acervo
 

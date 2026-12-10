@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 
 from artigocerto.busca.embedding import Embedder, ModeloAusente
+from artigocerto.busca.indexacao import indexar
 from artigocerto.config import Configuracao
 from artigocerto.normas.carga import carregar_acervo
 from artigocerto.resposta.llm import LLMRoteirizado
@@ -81,6 +82,19 @@ def banco_com_acervo(url_banco: str, tmp_path: Path) -> str:
     with psycopg.connect(url_banco) as conexao:
         carregar_acervo(conexao, dados / "snapshot")
     return url_banco
+
+
+@pytest.fixture(scope="module")
+def indexacao_real(
+    url_banco: str, embedder: Embedder, tmp_path_factory: pytest.TempPathFactory
+) -> int:
+    """Acervo das fixtures indexado com o EmbeddingGemma real; por módulo, porque
+    `banco_com_acervo` recarrega o Acervo no mesmo banco."""
+    dados = preparar_dados(tmp_path_factory.mktemp("dados"))
+    ingerir_sem_rede(dados)
+    with psycopg.connect(url_banco, autocommit=True) as conexao:
+        carregar_acervo(conexao, dados / "snapshot")
+        return indexar(conexao, embedder).indexacao_id
 
 
 @pytest.fixture(scope="session")
