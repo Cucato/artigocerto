@@ -15,40 +15,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from artigocerto.busca.embedding import Embedder
-from artigocerto.busca.indexacao import indexar
 from artigocerto.config import Configuracao
-from artigocerto.normas.carga import carregar_acervo
 from artigocerto.resposta.llm import LLMRoteirizado
 from artigocerto.web.app import MENSAGEM_ERRO, criar_app
-from tests.apoio import ativar_indexacao_vazia, ingerir_sem_rede, preparar_dados
+from tests.apoio import ativar, ativar_indexacao_vazia
 
 ARREPENDIMENTO = "Comprei pela internet e me arrependi, posso devolver?"
 LEI_8078 = "Lei nº 8.078, de 11 de setembro de 1990"
 
 
-@pytest.fixture(scope="module")
-def indexacao_real(
-    url_banco: str, embedder: Embedder, tmp_path_factory: pytest.TempPathFactory
-) -> int:
-    dados = preparar_dados(tmp_path_factory.mktemp("dados"))
-    ingerir_sem_rede(dados)
-    with psycopg.connect(url_banco, autocommit=True) as conexao:
-        carregar_acervo(conexao, dados / "snapshot")
-        return indexar(conexao, embedder).indexacao_id
-
-
 @pytest.fixture
 def llm() -> LLMRoteirizado:
     return LLMRoteirizado([])
-
-
-def ativar(url_banco: str, indexacao_id: int) -> None:
-    # Outros módulos de teste ativam as próprias Indexações no mesmo banco.
-    # Em duas instruções, como o `indexar`: o índice único de "ativa" é conferido linha a linha.
-    with psycopg.connect(url_banco, autocommit=True) as conexao:
-        conexao.execute("UPDATE indexacao SET ativa = false WHERE ativa")
-        conexao.execute("UPDATE indexacao SET ativa = true WHERE id = %s", (indexacao_id,))
-        conexao.execute("DELETE FROM contador")
 
 
 def abrir_cliente(

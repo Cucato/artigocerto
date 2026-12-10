@@ -81,6 +81,18 @@ def um_trecho_por_artigo(
     ]
 
 
+def ativar(url_banco: str, indexacao_id: int) -> None:
+    """Ativa uma Indexação e zera os contadores dos limites.
+
+    Outros módulos de teste ativam as próprias Indexações no mesmo banco. Em duas instruções,
+    como o `indexar`: o índice único de "ativa" é conferido linha a linha.
+    """
+    with psycopg.connect(url_banco, autocommit=True) as conexao:
+        conexao.execute("UPDATE indexacao SET ativa = false WHERE ativa")
+        conexao.execute("UPDATE indexacao SET ativa = true WHERE id = %s", (indexacao_id,))
+        conexao.execute("DELETE FROM contador")
+
+
 def ativar_indexacao_vazia(url_banco: str) -> None:
     """Indexação ativa do VetorizadorFalso sem Trechos: toda Pergunta vira Recusa sem LLM.
 
