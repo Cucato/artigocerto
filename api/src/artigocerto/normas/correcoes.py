@@ -19,6 +19,9 @@ class CorrecaoInvalida(Exception):
     pass
 
 
+_SEM_TEXTO_VIGENTE = (Situacao.REVOGADO, Situacao.VETADO)
+
+
 @dataclass(frozen=True)
 class Correcao:
     norma: str
@@ -49,10 +52,10 @@ class Correcao:
             self._invalida("conferida_em deve ser uma data (AAAA-MM-DD)")
         if all(v is None for v in (self.texto, self.situacao, self.rotulo, self.id_novo)):
             self._invalida("diga o que muda: texto, situacao, rotulo ou id_novo")
-        if self.situacao in (Situacao.REVOGADO, Situacao.VETADO) and self.texto is not None:
+        if self.situacao in _SEM_TEXTO_VIGENTE and self.texto is not None:
             self._invalida("Dispositivo revogado ou vetado não tem texto vigente")
         if self.ate is not None and (
-            self.situacao not in (Situacao.REVOGADO, Situacao.VETADO)
+            self.situacao not in _SEM_TEXTO_VIGENTE
             or self.rotulo is not None
             or self.id_novo is not None
             or self.incluir_depois_de is not None
@@ -67,6 +70,11 @@ class Correcao:
                 self._invalida("inclusão e renumeração não se misturam")
         elif self.tipo is not None:
             self._invalida("`tipo` só vale na inclusão")
+        if self.id_novo is not None:
+            if self.texto is not None or self.situacao is not None:
+                self._invalida("a renumeração só troca o id e o rótulo")
+            if "_" not in self.dispositivo:
+                self._invalida("a renumeração de artigo inteiro não é suportada")
 
     @property
     def id(self) -> str:
@@ -141,7 +149,8 @@ def aplicar_correcoes(dispositivos: list[Dispositivo], correcoes: list[Correcao]
     corrigidos = [replace(d) for d in dispositivos]
     resultado = NormaCorrigida(corrigidos, [], {})
     for correcao in correcoes:
-        if ja_na_fonte(correcao, corrigidos):
+        # Contra a fonte, e não contra o que outra Correção do arquivo já mudou.
+        if ja_na_fonte(correcao, dispositivos):
             resultado.avisos.append(
                 f"{correcao.id}: a fonte já traz o que a Correção corrige; tire-a do arquivo"
             )
@@ -155,7 +164,7 @@ def aplicar_correcoes(dispositivos: list[Dispositivo], correcoes: list[Correcao]
         else:
             for alvo in _alvos(correcao, corrigidos):
                 atingidos = [alvo]
-                if correcao.situacao_corrigida in (Situacao.REVOGADO, Situacao.VETADO):
+                if correcao.situacao_corrigida in _SEM_TEXTO_VIGENTE:
                     atingidos += _descendentes(alvo, corrigidos)
                 for dispositivo in atingidos:
                     _corrigir(correcao, dispositivo)

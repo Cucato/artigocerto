@@ -4,6 +4,7 @@ Três partes: a aplicação sobre Dispositivos montados à mão, um caso por Cor
 snapshot versionado, e a carga no banco com o recorte do Código Civil.
 """
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -207,6 +208,17 @@ def test_correcao_que_a_fonte_ja_traz_e_pulada_com_aviso() -> None:
     ]
 
 
+def test_correcao_sobreposta_a_outra_nao_e_tomada_como_ja_na_fonte() -> None:
+    faixa = correcao("art11", ate="art12", situacao=REVOGADO)
+    dentro_da_faixa = correcao("art12_cpt", situacao=REVOGADO)
+
+    resultado = aplicar_correcoes(norma_de_teste(), [faixa, dentro_da_faixa])
+
+    assert resultado.avisos == []
+    assert resultado.aplicadas == [faixa, dentro_da_faixa]
+    assert resultado.referencias["art12_cpt"] == "teste:art12_cpt"
+
+
 @pytest.mark.parametrize(
     ("fonte", "campos", "esperado"),
     [
@@ -289,11 +301,19 @@ def test_correcao_que_nao_casa_com_a_fonte_e_erro(campos: dict[str, Any], mensag
             {"incluir_depois_de": "art10_cpt", "texto": "x"}, "tipo, rotulo e texto", id="inclusão"
         ),
         pytest.param({"tipo": INCISO, "texto": "x"}, "só vale na inclusão", id="tipo sem inclusão"),
+        pytest.param(
+            {"id_novo": "art10_cpt2", "texto": "x"}, "só troca o id e o rótulo", id="renumeração"
+        ),
+        pytest.param(
+            {"dispositivo": "art10", "id_novo": "art13"}, "artigo inteiro", id="renumerar artigo"
+        ),
     ],
 )
 def test_correcao_mal_escrita_e_recusada_ao_ler(campos: dict[str, Any], mensagem: str) -> None:
+    dispositivo = campos.pop("dispositivo", "art10_cpt")
+
     with pytest.raises(CorrecaoInvalida, match=mensagem):
-        correcao("art10_cpt", **campos)
+        correcao(dispositivo, **campos)
 
 
 def test_ler_correcoes_converte_campos_e_recusa_repetida_e_ausente(tmp_path: Path) -> None:
@@ -339,6 +359,15 @@ def test_correcao_real_ainda_e_necessaria(
     assert not ja_na_fonte(real, snapshot_real[real.norma]), (
         f"a fonte já traz o que {real.id} corrige: tire a Correção de dados/correcoes.yaml"
     )
+
+
+def test_correcoes_das_fixtures_sao_copia_das_reais(tmp_path: Path) -> None:
+    # A observação é só comentário: a cópia não precisa dela.
+    reais = [replace(c, observacao="") for c in CORRECOES_REAIS]
+    das_fixtures = ler_correcoes(preparar_dados(tmp_path) / "correcoes.yaml")
+
+    assert das_fixtures
+    assert all(c in reais for c in das_fixtures)
 
 
 def test_correcoes_reais_cobrem_os_casos_conhecidos() -> None:

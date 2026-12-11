@@ -81,12 +81,12 @@ WITH citados AS (
 SELECT n.slug, n.nome_oficial, n.apelido, n.urn, n.planalto_url, n.consultada_em,
        a.id_local, COALESCE(a.id_original, a.id_local), a.rotulo, a.notas_alteracao,
        d.id_local, d.tipo, d.pai, d.rotulo, d.texto_vigente, d.notas_alteracao,
-       cf.nota, cf.conferida_em
+       correcao.nota, correcao.conferida_em
 FROM citados c
 JOIN norma n ON n.id = c.norma_id
 JOIN dispositivo a ON a.norma_id = c.norma_id AND a.id_local = c.artigo
 JOIN dispositivo d ON d.norma_id = c.norma_id AND d.artigo = c.artigo
-LEFT JOIN correcao cf ON cf.id = d.correcao_ref
+LEFT JOIN correcao ON correcao.id = d.correcao_ref
 WHERE d.id <> a.id AND d.situacao = 'vigente'
 ORDER BY n.id, d.ordem
 """

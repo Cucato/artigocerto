@@ -89,8 +89,8 @@ normas:
     observacao: >-
       Comparada com o Planalto em 10/12/2026: as duas citam a Lei 15.556/2026 como alteração mais
       recente. Erro conhecido na fonte: art. 260-E com dois incisos II, onde a Lei 12.594/2012
-      diz II e III (Correção de fonte em dados/correcoes.yaml). O art. 10-A e o § 6º do art. 14 só trazem "Vide" de leis
-      ainda sem vigência e ficam de fora.
+      diz II e III (Correção de fonte em dados/correcoes.yaml). O art. 10-A e o § 6º do art. 14
+      só trazem "Vide" de leis ainda sem vigência e ficam de fora.
 
   - slug: estatuto-pessoa-deficiencia
     urn: urn:lex:br:federal:lei:2015-07-06;13146
