@@ -94,7 +94,38 @@ Os pesos das outras camadas seguem o mesmo padrão: ficam em int8 no disco e vir
 
 Como os vetores não mudam, o `hash` da identidade do modelo continua sendo o dos arquivos originais, e as Indexações antigas continuam valendo. O campo `arquivo` registra o grafo que de fato roda.
 
-## 7. Para conseguir explicar numa entrevista
+## 7. Lotes: a memória cresce com o tamanho dos Trechos
+
+O `indexar` não passa um Trecho de cada vez pelo modelo: junta vários num **lote** e roda o modelo uma vez para o lote inteiro, o que é mais rápido. O modelo só aceita lotes retangulares, então os Trechos mais curtos do lote são completados com um token de enchimento (`<pad>`) até o comprimento do mais longo, e a `attention_mask` diz ao modelo que ignore o enchimento. Um lote ocupa, portanto, `Trechos × tokens do mais longo` posições.
+
+A memória de uma inferência cresce com essas posições e, na atenção, com o **quadrado** do comprimento, porque cada token olha para todos os outros tokens do mesmo Trecho. Medido num processo só com o modelo (grafo derivado, 4 CPUs):
+
+| Lote | Posições | Pico de memória |
+| --- | ---: | ---: |
+| 16 Trechos de 400 tokens | 6.400 | 610 MB |
+| 16 Trechos de 512 tokens | 8.192 | 750 MB |
+| 6 Trechos de 1.288 tokens | 7.728 | 859 MB |
+| 16 Trechos de 662 tokens | 10.592 | 937 MB |
+| 8 Trechos de 1.288 tokens | 10.304 | 1.098 MB |
+| 16 Trechos de 1.288 tokens | 20.608 | 1.927 MB |
+
+8 Trechos de 1.288 tokens ocupam quase as mesmas posições que 16 de 662, mas gastam mais memória: é o quadrado da atenção.
+
+No Acervo de 18 Normas, metade dos 4.783 Trechos tem até 156 tokens, mas 11 passam de 800. São artigos com um Dispositivo enorme, que o chunking não corta (ver `chunking.md`); o maior, com 1.288 tokens, é o art. 112 do Estatuto da Pessoa com Deficiência, que reescreve artigos de outra lei. Com lotes fixos de 16, os Trechos mais longos caíam juntos no último lote: 16 × 1.288 tokens, quase 2 GB só no embedding.
+
+Por isso o lote tem um **orçamento de posições**: no máximo 8.192 (Trechos × tokens do mais longo) e no máximo 16 Trechos.
+
+- Trechos curtos continuam indo de 16 em 16: 16 × 512 cabe no orçamento.
+- Trechos longos vão em lotes menores: os de 1.288 tokens, de 6 em 6.
+- Um Trecho que sozinho passa do orçamento vai num lote só dele. Não há Trecho maior que 2.048 tokens, o truncamento do modelo.
+
+No `indexar` do Acervo de 18 Normas, num container de 4 CPUs, o pico do processo caiu de 2.472 MB para 1.550 MB, e o tempo, de 2.601 s para 2.116 s, porque Trechos de comprimento parecido desperdiçam menos enchimento. O que sobra do pico é, em boa parte, fixo: o tokenizer do Gemma carregado duas vezes (para vetorizar e para contar tokens) ocupa uns 450 MB antes de qualquer lote.
+
+Para montar os lotes, os Trechos são ordenados pelo número de tokens, e não de caracteres como antes: o comprimento que ocupa memória é o de tokens, e Trechos de comprimento parecido no mesmo lote desperdiçam menos enchimento.
+
+O lote não muda a conta de cada Trecho: a máscara isola cada Trecho dos outros e do enchimento. A forma das matrizes muda, porém, e com ela a ordem das somas em ponto flutuante, que podem diferir na última casa. Os vetores do Acervo inteiro antes e depois da mudança têm diferença máxima de 1,5 × 10⁻⁷ por coordenada (cosseno mínimo de 0,9999999 entre o vetor antigo e o novo de um mesmo Trecho), longe de mudar a ordem dos Trechos na busca. As Indexações antigas continuam valendo.
+
+## 8. Para conseguir explicar numa entrevista
 
 - O que um embedding captura que a busca por palavra-chave não captura?
 - Por que normalizar os vetores, e o que muda entre `<->`, `<#>` e `<=>`?
@@ -102,3 +133,4 @@ Como os vetores não mudam, o `hash` da identidade do modelo continua sendo o do
 - Por que um corte fixo de similaridade é frágil?
 - O que acontece se a Pergunta for vetorizada com outro modelo, quantização ou prompt?
 - Por que um modelo int8 de 309 MB chegava a 1,6 GB de memória, e por que trocar a ordem do `Gather` e do `DequantizeLinear` não muda os vetores?
+- Por que 8 Trechos de 1.288 tokens gastam mais memória que 16 de 662, e por que o lote tem um orçamento de posições em vez de um número fixo de Trechos?
