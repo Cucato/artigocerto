@@ -46,6 +46,18 @@ normas:
     apelido: LGPD
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
+  - slug: sac
+    urn: urn:lex:br:federal:decreto:2026-10-09;13135
+    apelido: Decreto do SAC
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13135.htm
+    texto: original
+    observacao: Recorte até o art. 3º; o `encoding` da fonte vem como objeto.
+  - slug: bem-de-familia
+    urn: urn:lex:br:federal:lei:1990-03-29;8009
+    apelido: Lei do Bem de Família
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8009.htm
 """
 
 

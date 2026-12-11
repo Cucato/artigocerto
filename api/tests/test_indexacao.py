@@ -218,7 +218,15 @@ def test_indexacao_inclui_todas_as_normas_do_acervo(banco_com_acervo: str) -> No
             (relatorio.indexacao_id,),
         ).fetchall()
 
-    assert normas == [("cdc",), ("clt",), ("comercio-eletronico",), ("inquilinato",), ("lgpd",)]
+    assert normas == [
+        ("bem-de-familia",),
+        ("cdc",),
+        ("clt",),
+        ("comercio-eletronico",),
+        ("inquilinato",),
+        ("lgpd",),
+        ("sac",),
+    ]
 
 
 def test_indexar_com_o_chunking_v1_grava_o_cabecalho_e_um_trecho_por_artigo(

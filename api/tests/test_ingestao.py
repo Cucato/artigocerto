@@ -8,6 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
+from artigocerto.normas.metadados import VersaoDoTextoAusente, url_do_texto
 from tests.apoio import FIXTURES, MANIFESTO, ingerir_sem_rede, ler, preparar_dados
 
 
@@ -176,6 +177,31 @@ def test_decreto_com_texto_original(dados: Path) -> None:
     )
 
 
+def test_decreto_com_encoding_objeto_e_texto_original(dados: Path) -> None:
+    # Decreto 13.135/2026 (SAC): a única versão na fonte vem como objeto em `encoding`, não como
+    # lista de um elemento.
+    norma, d = ler(dados, "sac")
+
+    assert norma["tipo"] == "decreto"
+    assert norma["nome_oficial"] == "Decreto nº 13.135, de 09 de outubro de 2026"
+    assert [x for x in d if d[x]["tipo"] == "artigo"] == ["art1", "art2", "art3"]
+    assert d["art1_cpt"]["texto_vigente"].startswith("Este Decreto regulamenta a Lei nº 8.078")
+
+
+def test_norma_sem_idioma_informado_e_nota_de_alteracao(dados: Path) -> None:
+    # Lei 8.009/1990: a fonte não traz `inLanguage` na versão vigente.
+    norma, d = ler(dados, "bem-de-familia")
+
+    assert norma["nome_oficial"].startswith("Lei nº 8.009")
+    assert d["art3_cpt_inc7"]["texto_vigente"] == (
+        "por obrigação decorrente de fiança concedida em contrato de locação."
+    )
+    assert d["art3_cpt_inc7"]["notas_alteracao"] == [
+        "Inciso acrescido pela Lei nº 8.245 de 18/10/1991"
+    ]
+    assert d["art3_cpt_inc1"]["situacao"] == "revogado"
+
+
 def test_inquilinato_alineas_itens_e_bom(dados: Path) -> None:
     norma, d = ler(dados, "inquilinato")
 
@@ -299,3 +325,13 @@ def test_lgpd_notas_trazem_o_historico_ate_a_versao_vigente(dados: Path) -> None
     assert (
         d["art55-1_cpt"]["notas_alteracao"][-1] == "Redação dada pela Lei nº 15.352 de 25/02/2026"
     )
+
+
+def test_encoding_ausente_ou_nulo_e_erro_do_dominio() -> None:
+    for encoding in (None, "texto"):
+        dados = {
+            "legislationIdentifier": "urn:lex:br:federal:lei:2000-01-01;1",
+            "encoding": encoding,
+        }
+        with pytest.raises(VersaoDoTextoAusente):
+            url_do_texto(dados)
