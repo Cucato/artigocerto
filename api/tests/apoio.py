@@ -22,16 +22,19 @@ normas:
   - slug: cdc
     urn: urn:lex:br:federal:lei:1990-09-11;8078
     apelido: CDC
+    assunto: consumo
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8078.htm
   - slug: clt
     urn: urn:lex:br:federal:decreto.lei:1943-05-01;5452
     apelido: CLT
+    assunto: trabalho-e-previdencia
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm
   - slug: comercio-eletronico
     urn: urn:lex:br:federal:decreto:2013-03-15;7962
     apelido: Decreto do Comércio Eletrônico
+    assunto: consumo
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm
     texto: original
@@ -39,22 +42,26 @@ normas:
   - slug: inquilinato
     urn: urn:lex:br:federal:lei:1991-10-18;8245
     apelido: Lei do Inquilinato
+    assunto: moradia-e-familia
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8245.htm
   - slug: lgpd
     urn: urn:lex:br:federal:lei:2018-08-14;13709
     apelido: LGPD
+    assunto: internet-e-dados
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
   - slug: codigo-civil
     urn: urn:lex:br:federal:lei:2002-01-10;10406
     apelido: Código Civil
+    assunto: moradia-e-familia
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm
     observacao: Recorte com os arts. 20, 44, 50, 229, 981, 1.584 e 1.694.
   - slug: sac
     urn: urn:lex:br:federal:decreto:2026-10-09;13135
     apelido: Decreto do SAC
+    assunto: consumo
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13135.htm
     texto: original
@@ -62,6 +69,7 @@ normas:
   - slug: bem-de-familia
     urn: urn:lex:br:federal:lei:1990-03-29;8009
     apelido: Lei do Bem de Família
+    assunto: moradia-e-familia
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8009.htm
 """

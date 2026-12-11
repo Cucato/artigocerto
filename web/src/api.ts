@@ -33,11 +33,23 @@ export type Resposta = {
   cartoes: CartaoDeCitacao[]
 }
 
+/** Vem do manifesto (dados/normas.yaml), o mesmo `Assunto` da API. */
+export type Assunto =
+  | 'consumo'
+  | 'trabalho-e-previdencia'
+  | 'moradia-e-familia'
+  | 'saude'
+  | 'direitos-de-grupos'
+  | 'transito'
+  | 'internet-e-dados'
+  | 'acesso-a-justica'
+
 export type NormaDoAcervo = {
   urn: string
   tipo: string
   nome_oficial: string
   apelido: string
+  assunto: Assunto
   consultada_em: string
   link: string
 }
