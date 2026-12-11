@@ -1,7 +1,8 @@
-"""Cache de embeddings do CI noturno: por hash do texto do Trecho e do modelo (issue #18)."""
+"""Cache de embeddings do CI: por hash do texto do Trecho e do modelo (issues #18 e #79)."""
 
 import dataclasses
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -101,6 +102,50 @@ def test_cache_guarda_so_os_trechos_da_ultima_execucao(tmp_path: Path) -> None:
     assert modelo.vetorizados == ["antigo"]
 
 
+class VetorizadorQueCai(VetorizadorContado):
+    """Passa no modelo o primeiro bloco e cai no segundo, como um `indexar` que estourou o tempo."""
+
+    def vetorizar_trechos(self, trechos: list[str]) -> Vetores:
+        if self.vetorizados:
+            raise TimeoutError("o CI estourou o tempo")
+        return super().vetorizar_trechos(trechos)
+
+
+def test_indexar_interrompido_deixa_no_cache_o_que_ja_calculou(tmp_path: Path) -> None:
+    trechos = ["Art. 1º", "Art. 2º", "Art. 3º", "Art. 4º", "Art. 5º"]
+    with pytest.raises(TimeoutError):
+        VetorizadorComCache(VetorizadorQueCai(), tmp_path, gravar_a_cada=2).vetorizar_trechos(
+            trechos
+        )
+
+    modelo = VetorizadorContado()
+    cache = VetorizadorComCache(modelo, tmp_path, gravar_a_cada=2)
+    vetores = cache.vetorizar_trechos(trechos)
+
+    assert modelo.vetorizados == ["Art. 3º", "Art. 4º", "Art. 5º"]
+    assert (cache.reaproveitados, cache.calculados) == (2, 3)
+    np.testing.assert_array_equal(vetores, VetorizadorFalso().vetorizar_trechos(trechos))
+
+
+def test_blocos_vao_do_trecho_mais_curto_ao_mais_longo(tmp_path: Path) -> None:
+    modelo = VetorizadorContado()
+    trechos = ["Art. 3º longo, longo", "Art. 1º", "Art. 2º médio"]
+
+    vetores = VetorizadorComCache(modelo, tmp_path, gravar_a_cada=1).vetorizar_trechos(trechos)
+
+    assert modelo.vetorizados == ["Art. 1º", "Art. 2º médio", "Art. 3º longo, longo"]
+    np.testing.assert_array_equal(vetores, VetorizadorFalso().vetorizar_trechos(trechos))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="permissões POSIX")
+def test_cache_gravado_e_legivel_por_outro_usuario(tmp_path: Path) -> None:
+    # No e2e, o root do container grava; o usuário do runner lê para guardar no Actions.
+    cache = VetorizadorComCache(VetorizadorContado(), tmp_path)
+    cache.vetorizar_trechos(["Art. 49. caput"])
+
+    assert cache.arquivo.stat().st_mode & 0o777 == 0o644
+
+
 def test_cache_ilegivel_vira_aviso_e_e_recalculado(tmp_path: Path) -> None:
     cache = VetorizadorComCache(VetorizadorContado(), tmp_path)
     cache.arquivo.write_bytes(b"isto nao e um npz")
@@ -152,11 +197,12 @@ def test_nada_mudou_nada_e_regravado(tmp_path: Path, monkeypatch: pytest.MonkeyP
 def test_falha_ao_gravar_vira_aviso_e_os_vetores_saem_mesmo_assim(tmp_path: Path) -> None:
     ocupado = tmp_path / "ocupado"
     ocupado.write_text("um arquivo onde deveria estar o diretório do cache")
-    cache = VetorizadorComCache(VetorizadorContado(), ocupado)
+    trechos = ["Art. 49. caput", "Art. 18. caput"]
+    cache = VetorizadorComCache(VetorizadorContado(), ocupado, gravar_a_cada=1)
 
-    vetores = cache.vetorizar_trechos(["Art. 49. caput"])
+    vetores = cache.vetorizar_trechos(trechos)
 
-    np.testing.assert_array_equal(vetores, VetorizadorFalso().vetorizar_trechos(["Art. 49. caput"]))
+    np.testing.assert_array_equal(vetores, VetorizadorFalso().vetorizar_trechos(trechos))
     assert len(cache.avisos) == 1
     assert "não gravado" in cache.avisos[0]
     assert list(tmp_path.iterdir()) == [ocupado]

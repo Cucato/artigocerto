@@ -1,7 +1,7 @@
-"""Cache de embeddings dos Trechos, por hash do texto e do modelo (issue #18).
+"""Cache de embeddings dos Trechos, por hash do texto e do modelo (issues #18 e #79).
 
-O CI noturno sobe um banco vazio, carrega o snapshot e indexa tudo de novo a cada execução.
-Sem cache, vetorizaria o Acervo inteiro toda noite, mesmo sem nenhum Trecho ter mudado.
+O CI noturno e o e2e sobem um banco vazio, carregam o snapshot e indexam tudo de novo a cada
+execução. Sem cache, vetorizariam o Acervo inteiro a cada vez, mesmo sem nenhum Trecho ter mudado.
 
 Um arquivo por modelo. O nome é o hash de tudo que decide o vetor além do texto: a identidade
 que a Indexação registra (arquivos, runtime, prompts, dimensão), o código-fonte do vetorizador
@@ -58,8 +58,9 @@ class VetorizadorComCache:
     os vetores são calculados pelo modelo.
     """
 
-    def __init__(self, vetorizador: Vetorizador, diretorio: Path) -> None:
+    def __init__(self, vetorizador: Vetorizador, diretorio: Path, gravar_a_cada: int = 256) -> None:
         self._vetorizador = vetorizador
+        self._gravar_a_cada = gravar_a_cada
         self.identidade = vetorizador.identidade
         self.arquivo = diretorio / f"{_hash_do_modelo(vetorizador)}.npz"
         self.reaproveitados = 0
@@ -68,6 +69,7 @@ class VetorizadorComCache:
         self._guardados = self._ler()
         self._no_arquivo = set(self._guardados)
         self._usados: dict[str, Vetor] = {}
+        self._gravacao_falhou = False
 
     def contar_tokens(self, texto: str) -> int:
         return self._vetorizador.contar_tokens(texto)
@@ -82,17 +84,27 @@ class VetorizadorComCache:
         chaves = [_hash_do_texto(t) for t in trechos]
         # Chaves de dict: dois Trechos com o mesmo texto passam uma vez só pelo modelo.
         faltam = {c: t for c, t in zip(chaves, trechos, strict=True) if c not in self._guardados}
-        novos = self._vetorizador.vetorizar_trechos(list(faltam.values()))
-        self._guardados.update(zip(faltam, novos, strict=True))
-        self.calculados += len(faltam)
+        self._usados.update((c, self._guardados[c]) for c in chaves if c not in faltam)
         self.reaproveitados += len(set(chaves)) - len(faltam)
+
+        # Em blocos, gravando o cache a cada um: um `indexar` interrompido (o CI estourou o tempo)
+        # deixa no arquivo o que já calculou, e a execução seguinte continua dali. Os blocos vão
+        # do texto mais curto ao mais longo, na mesma ordem dos lotes do modelo; com um bloco
+        # de 256, múltiplo do lote de 16, os lotes saem iguais aos de uma chamada só.
+        pendentes = sorted(faltam, key=lambda c: len(faltam[c]))
+        for inicio in range(0, len(pendentes), self._gravar_a_cada):
+            bloco = pendentes[inicio : inicio + self._gravar_a_cada]
+            novos = self._vetorizador.vetorizar_trechos([faltam[c] for c in bloco])
+            self._guardados.update(zip(bloco, novos, strict=True))
+            self._usados.update(zip(bloco, novos, strict=True))
+            self.calculados += len(bloco)
+            self._gravar()
+        if set(self._usados) != self._no_arquivo:
+            self._gravar()
 
         vetores = np.zeros((len(trechos), self.identidade.dimensao), dtype=np.float32)
         for i, chave in enumerate(chaves):
-            self._usados[chave] = self._guardados[chave]
             vetores[i] = self._usados[chave]
-        if set(self._usados) != self._no_arquivo:
-            self._gravar()
         return vetores
 
     def _ler(self) -> dict[str, Vetor]:
@@ -112,6 +124,9 @@ class VetorizadorComCache:
         return dict(zip(chaves.tolist(), vetores, strict=True))
 
     def _gravar(self) -> None:
+        if self._gravacao_falhou:
+            # Um diretório que recusou um bloco recusa os seguintes: um aviso basta.
+            return
         parcial = None
         try:
             self.arquivo.parent.mkdir(parents=True, exist_ok=True)
@@ -128,11 +143,15 @@ class VetorizadorComCache:
                         len(self._usados), self.identidade.dimensao
                     ),
                 )
+            # O mkstemp cria o arquivo só para o dono. No e2e quem grava é o root do container da
+            # API, e quem guarda o cache no Actions é o usuário do runner: ele precisa ler.
+            parcial.chmod(0o644)
             # Troca atômica: uma execução interrompida não deixa um cache pela metade.
             parcial.replace(self.arquivo)
         except OSError as erro:
             if parcial is not None:
                 parcial.unlink(missing_ok=True)
             self.avisos.append(f"cache de embeddings não gravado ({erro})")
+            self._gravacao_falhou = True
             return
         self._no_arquivo = set(self._usados)

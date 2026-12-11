@@ -19,7 +19,7 @@ concurrency:
 jobs:
   recuperacao:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: api
@@ -54,17 +54,33 @@ jobs:
           path: dados/modelos
           key: embeddinggemma-${{ hashFiles('api/src/artigocerto/busca/embedding.py') }}
       - run: uv run python -m artigocerto baixar-modelo
-      - name: Cache de embeddings dos Trechos
-        # A chave só decide quando gravar uma versão nova do cache. O que vale é a chave de
-        # cada vetor (hash do texto do Trecho e do modelo): um vetor velho nunca é usado.
-        uses: actions/cache@v4
+      - name: Restaura o cache de embeddings dos Trechos
+        id: cache-embeddings
+        # O mesmo cache do e2e (ci.yml). A chave nunca bate (a gravação usa o hash do conteúdo):
+        # vale o prefixo, que traz o mais recente. Um vetor velho nunca é usado: cada vetor tem a
+        # chave do texto do Trecho e do modelo (busca/cache_embeddings.py).
+        uses: actions/cache/restore@v4
         with:
-          path: dados/cache-embeddings
-          key: embeddings-${{ hashFiles('dados/snapshot/**', 'api/src/**', 'api/uv.lock') }}
+          path: dados/cache-embeddings/*.npz
+          key: embeddings-restaurar-${{ github.run_id }}
           restore-keys: embeddings-
       - run: uv run alembic upgrade head
       - run: uv run python -m artigocerto carregar
       - run: uv run python -m artigocerto indexar --cache-embeddings ../dados/cache-embeddings
+        # Abaixo do limite do job: com o cache frio, sobra tempo para guardar o que o `indexar`
+        # já calculou, e a noite seguinte continua dali.
+        timeout-minutes: 35
+      - name: Guarda o cache de embeddings dos Trechos
+        # Mesmo se o `indexar` falhou ou estourou o tempo. Cache igual ao restaurado, mesma
+        # chave: não grava de novo.
+        if: >-
+          always() && hashFiles('dados/cache-embeddings/*.npz') != '' &&
+          steps.cache-embeddings.outputs.cache-matched-key !=
+          format('embeddings-{0}', hashFiles('dados/cache-embeddings/*.npz'))
+        uses: actions/cache/save@v4
+        with:
+          path: dados/cache-embeddings/*.npz
+          key: embeddings-${{ hashFiles('dados/cache-embeddings/*.npz') }}
       - name: Avaliação só de recuperação
         run: |
           uv run python -m artigocerto avaliar --so-recuperacao \
