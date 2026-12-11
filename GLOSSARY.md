@@ -80,6 +80,10 @@ _Evitar_: erro, falha, resposta vazia
 O que o ArtigoCerto devolve quando não pode processar a Pergunta agora (limite de uso estourado, verificação anti-robô recusada ou Pergunta longa demais). Não diz nada sobre a base nas Normas; isso é a Recusa.
 _Evitar_: erro, recusa (para este caso), rate limit
 
+**Canais de ajuda**:
+Bloco fixo com o Ligue 180 e o 190 que a tela mostra quando algum Trecho recuperado é da Lei Maria da Penha, seja Resposta ou Recusa. O texto é escrito no front e conferido no gov.br, nunca gerado pelo LLM.
+_Evitar_: aviso, alerta, disclaimer
+
 **Contribuição**:
 Pergunta que a pessoa autorizou explicitamente guardar, sem identificação e por prazo limitado, para melhorar o ArtigoCerto. Sem essa autorização, nenhuma Pergunta é guardada.
 _Evitar_: log de perguntas, histórico, feedback

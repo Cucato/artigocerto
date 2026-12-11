@@ -76,7 +76,7 @@ async def buscar_similares(
 
 
 _HIDRATAR = """
-SELECT t.id, n.nome_oficial, n.slug, a.id_local, a.rotulo, a.contexto,
+SELECT t.id, n.urn, n.nome_oficial, n.slug, a.id_local, a.rotulo, a.contexto,
        d.id_local, d.tipo, d.rotulo, d.texto_vigente, d.ordem
 FROM trecho t
 JOIN dispositivo a ON a.id = t.artigo_id
@@ -88,15 +88,27 @@ ORDER BY t.id, d.ordem
 """
 
 
+@dataclass(frozen=True)
+class _Cabecalho:
+    """O que um Trecho recuperado herda do seu artigo e da sua Norma."""
+
+    norma_urn: str
+    norma_nome_oficial: str
+    artigo_id_citavel: str
+    artigo_rotulo: str
+    contexto: str
+
+
 async def hidratar_trechos(
     conexao: AsyncConnection, similares: list[TrechoSimilar]
 ) -> list[TrechoRecuperado]:
     """Monta os Trechos recuperados, com seus Dispositivos, na mesma ordem de `similares`."""
     cursor = await conexao.execute(_HIDRATAR, ([s.trecho_id for s in similares],))
-    cabecalhos: dict[int, tuple[str, str, str, str]] = {}
+    cabecalhos: dict[int, _Cabecalho] = {}
     dispositivos: dict[int, list[DispositivoRecuperado]] = defaultdict(list)
     for (
         trecho_id,
+        urn,
         nome_oficial,
         slug,
         artigo_id_local,
@@ -108,17 +120,20 @@ async def hidratar_trechos(
         texto,
         ordem,
     ) in await cursor.fetchall():
-        cabecalhos[trecho_id] = (nome_oficial, f"{slug}:{artigo_id_local}", artigo_rotulo, contexto)
+        cabecalhos[trecho_id] = _Cabecalho(
+            urn, nome_oficial, f"{slug}:{artigo_id_local}", artigo_rotulo, contexto
+        )
         dispositivos[trecho_id].append(
             DispositivoRecuperado(f"{slug}:{id_local}", tipo, rotulo, texto, ordem)
         )
     return [
         TrechoRecuperado(
             trecho_id=s.trecho_id,
-            norma_nome_oficial=cabecalhos[s.trecho_id][0],
-            artigo_id_citavel=cabecalhos[s.trecho_id][1],
-            artigo_rotulo=cabecalhos[s.trecho_id][2],
-            contexto=cabecalhos[s.trecho_id][3],
+            norma_urn=cabecalhos[s.trecho_id].norma_urn,
+            norma_nome_oficial=cabecalhos[s.trecho_id].norma_nome_oficial,
+            artigo_id_citavel=cabecalhos[s.trecho_id].artigo_id_citavel,
+            artigo_rotulo=cabecalhos[s.trecho_id].artigo_rotulo,
+            contexto=cabecalhos[s.trecho_id].contexto,
             dispositivos=tuple(dispositivos[s.trecho_id]),
             distancia=s.distancia,
         )

@@ -15,3 +15,5 @@ class Recusa(BaseModel):
     tipo: Literal["recusa"] = "recusa"
     mensagem: str = MENSAGEM_RECUSA
     link_acervo: str = LINK_ACERVO
+    tem_trecho_maria_da_penha: bool
+    """Algum Trecho recuperado é da Lei Maria da Penha: a tela mostra os canais de ajuda."""

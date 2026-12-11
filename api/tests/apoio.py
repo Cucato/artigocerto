@@ -59,6 +59,12 @@ normas:
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13135.htm
     texto: original
     observacao: Recorte até o art. 3º; o `encoding` da fonte vem como objeto.
+  - slug: maria-da-penha
+    urn: urn:lex:br:federal:lei:2006-08-07;11340
+    apelido: Lei Maria da Penha
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11340.htm
+    observacao: Recorte com os arts. 1º a 7º, para os canais de ajuda (#64).
   - slug: bem-de-familia
     urn: urn:lex:br:federal:lei:1990-03-29;8009
     apelido: Lei do Bem de Família

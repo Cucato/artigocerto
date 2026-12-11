@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
+import { FONTE_CANAIS_DE_AJUDA } from './CanaisDeAjuda.tsx'
 import { ESPERA_MAXIMA_ACORDAR_MS, INTERVALO_PRONTO_MS } from './PaginaPergunta.tsx'
 
 const RECUSA = {
@@ -11,6 +12,7 @@ const RECUSA = {
     'Não encontrei base nas normas que o ArtigoCerto conhece para responder isso. ' +
     'Assuntos de leis estaduais ou municipais não estão incluídos.',
   link_acervo: '/acervo',
+  tem_trecho_maria_da_penha: false,
 }
 
 const ACERVO = [
@@ -155,6 +157,7 @@ const RESPOSTA = {
   tipo: 'resposta',
   texto: 'Você pode desistir em 7 dias [1]. O preço por quilo deve aparecer [2].',
   cartoes: [CARTAO_ART49, CARTAO_ART6],
+  tem_trecho_maria_da_penha: false,
 }
 
 async function perguntarComResposta() {
@@ -206,6 +209,65 @@ test('artigo longo mostra os destacados e guarda o resto em "Ver o artigo inteir
   expect(destacado).toBeVisible()
   expect(within(cartao).getByText('a proteção da vida, saúde e segurança;')).not.toBeVisible()
   expect(within(cartao).getByText('Ver o artigo inteiro')).toBeInTheDocument()
+})
+
+// Canais de ajuda (#64): a API diz se havia Trecho da Lei Maria da Penha; o texto é do front.
+
+const CANAIS_DE_AJUDA = 'Em situação de violência, peça ajuda'
+
+async function perguntarCom(corpo: typeof RESPOSTA | typeof RECUSA) {
+  vi.stubGlobal('fetch', vi.fn(async () => respostaJson(corpo)))
+  await enviarPergunta()
+  await screen.findByText('texto' in corpo ? corpo.texto : corpo.mensagem)
+}
+
+test('Resposta com Trecho da Lei Maria da Penha mostra o Ligue 180 e o 190', async () => {
+  await perguntarCom({ ...RESPOSTA, tem_trecho_maria_da_penha: true })
+
+  const bloco = screen.getByRole('region', { name: CANAIS_DE_AJUDA })
+  expect(bloco).toHaveTextContent('Central de Atendimento à Mulher')
+  expect(bloco).toHaveTextContent('Polícia Militar, em casos de emergência')
+  expect(within(bloco).getByRole('link', { name: 'Ligue 180' })).toHaveAttribute('href', 'tel:180')
+  expect(within(bloco).getByRole('link', { name: '190' })).toHaveAttribute('href', 'tel:190')
+  expect(screen.getAllByRole('article')).toHaveLength(2)
+})
+
+test('Recusa com Trecho da Lei Maria da Penha também mostra os canais de ajuda', async () => {
+  await perguntarCom({ ...RECUSA, tem_trecho_maria_da_penha: true })
+
+  expect(screen.getByRole('region', { name: CANAIS_DE_AJUDA })).toBeInTheDocument()
+  expect(
+    screen.getByRole('link', { name: 'Ver as normas que o ArtigoCerto conhece' }),
+  ).toBeInTheDocument()
+})
+
+test.each([
+  ['Resposta', RESPOSTA],
+  ['Recusa', RECUSA],
+])('%s sem Trecho da Lei Maria da Penha não mostra os canais de ajuda', async (_, corpo) => {
+  await perguntarCom(corpo)
+
+  expect(screen.queryByRole('region', { name: CANAIS_DE_AJUDA })).not.toBeInTheDocument()
+  expect(screen.queryByText(/Ligue 180/)).not.toBeInTheDocument()
+})
+
+test('os canais de ajuda são uma região com título, fora da região aria-live', async () => {
+  await perguntarCom({ ...RESPOSTA, tem_trecho_maria_da_penha: true })
+
+  const bloco = screen.getByRole('region', { name: CANAIS_DE_AJUDA })
+  expect(within(bloco).getByRole('heading', { level: 2, name: CANAIS_DE_AJUDA })).toBeVisible()
+  // A região aria-live lê só a Resposta; o bloco é navegável pelo título, sem atropelar a leitura.
+  expect(within(screen.getByRole('status')).queryByText(/Ligue 180/)).not.toBeInTheDocument()
+  // Antes dos cartões: quem lê em ordem encontra a ajuda sem passar pelos artigos.
+  const [primeiroCartao] = screen.getAllByRole('article')
+  expect(bloco.compareDocumentPosition(primeiroCartao)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(within(bloco).getByRole('link', { name: '(61) 9610-0180' })).toHaveAttribute(
+    'href',
+    'https://wa.me/556196100180',
+  )
+  expect(
+    within(bloco).getByRole('link', { name: 'Ministério das Mulheres (gov.br)' }),
+  ).toHaveAttribute('href', FONTE_CANAIS_DE_AJUDA)
 })
 
 test('o Acervo lista as Normas com nome oficial, link da fonte e data de consulta', async () => {

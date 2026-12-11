@@ -6,6 +6,7 @@ import { test as base, expect, type Page } from '@playwright/test'
 const ARREPENDIMENTO = 'Comprei pela internet e me arrependi, posso devolver?'
 const SEM_RELACAO = 'Qual a receita de bolo de cenoura?'
 const SAIDA_FORA_DO_ESQUEMA = 'Meu fiador pode sair do contrato de aluguel?'
+const VIOLENCIA = 'Meu marido me humilha e controla o meu dinheiro. Isso é violência doméstica?'
 const TEXTO_DA_RESPOSTA = 'Você pode desistir da compra feita pela internet em até 7 dias [1].'
 
 const test = base.extend({
@@ -59,6 +60,30 @@ test('Recusa pelo corte de similaridade, com link para o Acervo', async ({ page 
   await page.getByRole('link', { name: 'Ver as normas que o ArtigoCerto conhece' }).click()
   await expect(page.getByRole('link', { name: /Lei nº 8\.078/ })).toBeVisible()
   await semViolacoes(page)
+})
+
+test('Recusa com Trecho da Lei Maria da Penha mostra os canais de ajuda', async ({ page }) => {
+  await page.goto('/')
+
+  // A regra genérica do roteiro recusa; os Trechos da Lei 11.340 vêm da busca de verdade.
+  await perguntar(page, VIOLENCIA)
+
+  await expect(page.getByRole('status')).toContainText('Não encontrei base nas normas')
+  const bloco = page.getByRole('region', { name: 'Em situação de violência, peça ajuda' })
+  await expect(bloco.getByRole('link', { name: 'Ligue 180' })).toHaveAttribute('href', 'tel:180')
+  await expect(bloco.getByRole('link', { name: '190', exact: true })).toHaveAttribute('href', 'tel:190')
+  await semViolacoes(page)
+})
+
+test('Pergunta sem Trecho da Lei Maria da Penha não mostra os canais de ajuda', async ({
+  page,
+}) => {
+  await page.goto('/')
+
+  await perguntar(page, ARREPENDIMENTO)
+
+  await expect(page.getByRole('status')).toHaveText(TEXTO_DA_RESPOSTA)
+  await expect(page.getByRole('region', { name: /Em situação de violência/ })).toHaveCount(0)
 })
 
 test('LLM fora do esquema (502) mostra o erro', async ({ page }) => {
