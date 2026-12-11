@@ -618,3 +618,15 @@ def test_dispositivo_vigente_sem_texto_na_fonte_gera_aviso() -> None:
 
     assert d["art159_par11"].texto_vigente == ""
     assert avisos == ["§ 11. (art159_par11) vigente e sem texto na fonte"]
+
+
+def test_ctb_inciso_revogado() -> None:
+    # Código de Trânsito, art. 40, IV: "(Revogado pela Lei nº ...)", sem texto.
+    d, avisos = ler("ctb_040")
+
+    inciso = d["art40_cpt_inc4"]
+    assert inciso.situacao == "revogado"
+    assert inciso.texto_vigente == ""
+    assert inciso.notas_alteracao and inciso.notas_alteracao[0].startswith("Revogado")
+    assert d["art40_cpt_inc3"].situacao == "vigente"
+    assert avisos == []

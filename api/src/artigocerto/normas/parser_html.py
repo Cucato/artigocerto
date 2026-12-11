@@ -28,7 +28,7 @@ _ARTIGO = re.compile(
     rf"\s*{_ORDINAL}?{_LETRA}?\s*(?:[.\-–]\s*)?)(?P<resto>.*)$"
 )
 _PARAGRAFO_UNICO = re.compile(r"^(?P<rot>Par[áa]grafo\s+[úu]nico\.?\s*[-–]?\s*)(?P<resto>.*)$")
-# "§ lº", com a letra l no lugar do algarismo 1, é erro de digitação da fonte (CLT, art. 659).
+# "§ lº", com a letra l no lugar do algarismo 1, é erro de digitação da fonte (CLT, art. 682).
 _PARAGRAFO = re.compile(
     rf"^(?P<rot>§\s*(?P<num>\d+|l(?=[º°]))\s*{_ORDINAL}?{_LETRA}?\.?\s*(?:[-–]\s*)?)"
     r"(?P<resto>.*)$"
@@ -634,22 +634,26 @@ class _Leitor:
     def _intervalo(self, bloco: _Bloco) -> bool:
         """ "Arts. 22 a 24. (Revogados ...)" vira os arts. 22, 23 e 24, cada um com a nota e sem
         texto, como se a fonte tivesse uma linha para cada."""
-        if not (m := _INTERVALO.match(bloco.texto)) or not bloco.notas:
+        m = _INTERVALO.match(bloco.texto)
+        if not m or not bloco.notas or int(m["de"]) >= int(m["ate"]):
             return False
         self.viu_artigo = True
         self.pulado = None
-        self.paragrafo = self.inciso = self.alinea = None
         for numero in range(int(m["de"]), int(m["ate"]) + 1):
-            self._usar_rubrica()
-            self.artigo = None
-            artigo = self._adicionar(
-                f"art{numero}", TipoDispositivo.ARTIGO, f"Art. {numero}.", "", [], None
-            )
-            self.artigo = artigo
-            self.caput = self._adicionar(
-                f"{artigo}_cpt", TipoDispositivo.CAPUT, "caput", "", list(bloco.notas), artigo
-            )
+            self._novo_artigo(f"art{numero}", f"Art. {numero}.", "", list(bloco.notas))
         return True
+
+    def _novo_artigo(
+        self, id_local: str, rotulo: str, texto_do_caput: str, notas: list[str]
+    ) -> None:
+        self.paragrafo = self.inciso = self.alinea = None
+        self.artigo = None
+        self._usar_rubrica()
+        artigo = self._adicionar(id_local, TipoDispositivo.ARTIGO, rotulo, "", [], None)
+        self.artigo = artigo
+        self.caput = self._adicionar(
+            f"{artigo}_cpt", TipoDispositivo.CAPUT, "caput", texto_do_caput, notas, artigo
+        )
 
     def _dispositivo(self, bloco: _Bloco) -> bool:
         texto, notas = bloco.texto, bloco.notas
@@ -659,21 +663,12 @@ class _Leitor:
             return True
 
         if m := _ARTIGO.match(texto):
-            self.paragrafo = self.inciso = self.alinea = None
-            self.artigo = None
-            self._usar_rubrica()
             numero = m["num"].replace(".", "")
-            artigo = self._adicionar(
+            self._novo_artigo(
                 f"art{numero}{_sufixo_letra(_letra(m) or m['letra_colada'])}",
-                TipoDispositivo.ARTIGO,
                 _rotulo(m),
-                "",
-                [],
-                None,
-            )
-            self.artigo = artigo
-            self.caput = self._adicionar(
-                f"{artigo}_cpt", TipoDispositivo.CAPUT, "caput", m["resto"], notas, artigo
+                m["resto"],
+                notas,
             )
             return True
         if self.artigo is None:
