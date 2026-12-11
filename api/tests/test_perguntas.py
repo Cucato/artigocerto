@@ -21,6 +21,7 @@ from artigocerto.web.app import MENSAGEM_ERRO, criar_app
 from tests.apoio import ativar, ativar_indexacao_vazia
 
 ARREPENDIMENTO = "Comprei pela internet e me arrependi, posso devolver?"
+VIOLENCIA = "Meu marido me humilha e controla o meu dinheiro. Isso é violência doméstica?"
 LEI_8078 = "Lei nº 8.078, de 11 de setembro de 1990"
 
 
@@ -370,6 +371,63 @@ def test_corte_de_similaridade_e_configuravel(
         corpo = perguntar(cliente, ARREPENDIMENTO)
 
     assert corpo["tipo"] == "recusa"
+    assert llm.pedidos == []
+
+
+def test_resposta_com_trecho_da_maria_da_penha_pede_os_canais_de_ajuda(
+    cliente_real: TestClient, llm: LLMRoteirizado
+) -> None:
+    llm.roteiro.append(
+        resposta_do_llm(
+            "Controlar o seu dinheiro é violência patrimonial [1].",
+            (1, ["maria-da-penha:art7_cpt_inc4"]),
+        )
+    )
+
+    corpo = perguntar(cliente_real, VIOLENCIA)
+
+    assert corpo["tipo"] == "resposta"
+    assert corpo["cartoes"][0]["norma_apelido"] == "Lei Maria da Penha"
+    assert corpo["trecho_maria_da_penha"] is True
+
+
+def test_recusa_do_llm_com_trecho_da_maria_da_penha_tambem_pede_os_canais_de_ajuda(
+    cliente_real: TestClient, llm: LLMRoteirizado
+) -> None:
+    # A pessoa pode estar em perigo mesmo quando o ArtigoCerto não sabe responder.
+    llm.roteiro.append({"encontrou": False, "resposta": "", "citacoes": []})
+
+    corpo = perguntar(cliente_real, VIOLENCIA)
+
+    assert 'id="maria-da-penha:' in contexto_enviado(llm)
+    assert corpo["tipo"] == "recusa"
+    assert corpo["trecho_maria_da_penha"] is True
+
+
+def test_pergunta_sem_trecho_da_maria_da_penha_nao_pede_os_canais_de_ajuda(
+    cliente_real: TestClient, llm: LLMRoteirizado
+) -> None:
+    llm.roteiro.append(resposta_do_llm("Você pode desistir em 7 dias [1].", (1, ["cdc:art49_cpt"])))
+
+    corpo = perguntar(cliente_real, ARREPENDIMENTO)
+
+    assert 'id="maria-da-penha:' not in contexto_enviado(llm)
+    assert corpo["tipo"] == "resposta"
+    assert corpo["trecho_maria_da_penha"] is False
+
+
+def test_recusa_pelo_corte_nao_pede_os_canais_de_ajuda(
+    url_banco: str, embedder: Embedder, indexacao_real: int, llm: LLMRoteirizado
+) -> None:
+    # Sem Trecho depois do corte, não há como saber que a Pergunta é sobre a Maria da Penha.
+    ativar(url_banco, indexacao_real)
+
+    with abrir_cliente(url_banco, embedder, llm, corte_distancia=0.0) as cliente:
+        assert cliente.app.state.carregamento.aguardar(30)  # type: ignore[attr-defined]
+        corpo = perguntar(cliente, VIOLENCIA)
+
+    assert corpo["tipo"] == "recusa"
+    assert corpo["trecho_maria_da_penha"] is False
     assert llm.pedidos == []
 
 

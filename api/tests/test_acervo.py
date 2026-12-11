@@ -36,6 +36,7 @@ def test_acervo_lista_as_normas_carregadas(
         "Decreto do SAC",
         "Lei do Bem de Família",
         "Lei do Inquilinato",
+        "Lei Maria da Penha",
         "LGPD",
     ]
     assert acervo[0] == {
@@ -73,4 +74,4 @@ def test_carregar_de_novo_substitui_os_dispositivos(url_banco: str, tmp_path: Pa
         depois = conexao.execute("SELECT count(*) FROM dispositivo").fetchone()
         normas = conexao.execute("SELECT count(*) FROM norma").fetchone()
     assert depois == antes
-    assert normas == (8,)
+    assert normas == (9,)

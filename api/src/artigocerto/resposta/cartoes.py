@@ -1,6 +1,7 @@
 """Resposta: o texto do LLM com os cartões de Citação montados do banco, nunca do texto do LLM."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -8,11 +9,13 @@ from typing import Literal
 from psycopg import AsyncConnection
 from pydantic import BaseModel
 
+from artigocerto.busca.modelos import TrechoRecuperado
 from artigocerto.resposta.fluxo import Geracao
 from artigocerto.resposta.recusa import Recusa
 
 LIMITE_DISPOSITIVOS_ARTIGO_CURTO = 10
 """Acima disto o artigo é longo: o cartão destaca o caput e os Dispositivos citados."""
+URN_MARIA_DA_PENHA = "urn:lex:br:federal:lei:2006-08-07;11340"
 
 
 class DispositivoExibido(BaseModel):
@@ -44,6 +47,8 @@ class Resposta(BaseModel):
     texto: str
     """Com marcadores [n]; cada um aponta para o cartão de mesmo `marcador`."""
     cartoes: list[CartaoDeCitacao]
+    trecho_maria_da_penha: bool
+    """Algum Trecho recuperado é da Lei Maria da Penha: a tela mostra os canais de ajuda."""
 
 
 @dataclass(frozen=True)
@@ -90,15 +95,21 @@ ORDER BY n.id, d.ordem
 """
 
 
-async def montar_resposta(conexao: AsyncConnection, geracao: Geracao) -> Resposta | Recusa:
+async def montar_resposta(
+    conexao: AsyncConnection, geracao: Geracao, trechos: Sequence[TrechoRecuperado]
+) -> Resposta | Recusa:
     """Um cartão por artigo citado, numerado na ordem em que o artigo aparece nas Citações.
 
     O LLM numera Citações, não artigos: o Qwen3 costuma fazer uma Citação por Dispositivo, e o
     mesmo artigo viraria vários cartões iguais. Por isso os marcadores do texto são renumerados
     para os cartões: o [n] do LLM vira o número do cartão (ou dos cartões) dos seus Dispositivos.
+
+    `trechos` são os que passaram do corte e foram ao LLM. Basta um deles ser da Lei Maria da
+    Penha, citado ou não, para a tela mostrar os canais de ajuda, também na Recusa.
     """
+    maria_da_penha = any(t.norma_urn == URN_MARIA_DA_PENHA for t in trechos)
     if geracao.recusa:
-        return Recusa()
+        return Recusa(trecho_maria_da_penha=maria_da_penha)
     citados = {i for c in geracao.citacoes for i in c.dispositivos}
     artigos, artigo_de = await _carregar_artigos(conexao, citados)
     numero_do_artigo: dict[str, int] = {}
@@ -115,7 +126,7 @@ async def montar_resposta(conexao: AsyncConnection, geracao: Geracao) -> Respost
             if numero not in numeros:
                 numeros.append(numero)
     if not numero_do_artigo:
-        return Recusa()
+        return Recusa(trecho_maria_da_penha=maria_da_penha)
     cartoes = [
         _cartao(numero, artigos[artigo], citados_do_artigo[artigo])
         for artigo, numero in numero_do_artigo.items()
@@ -124,7 +135,7 @@ async def montar_resposta(conexao: AsyncConnection, geracao: Geracao) -> Respost
         i: numero_do_artigo[artigo] for artigo, ids in citados_do_artigo.items() for i in ids
     }
     texto = _renumerar_marcadores(geracao.resposta, cartoes_do_marcador, cartao_do_id)
-    return Resposta(texto=texto, cartoes=cartoes)
+    return Resposta(texto=texto, cartoes=cartoes, trecho_maria_da_penha=maria_da_penha)
 
 
 async def _carregar_artigos(

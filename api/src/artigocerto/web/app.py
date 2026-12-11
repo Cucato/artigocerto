@@ -226,7 +226,7 @@ def criar_app(
             registro.error("o LLM falhou: %s", type(erro).__name__)
             return resposta_de_erro(502)
         async with pool.connection() as conexao:
-            resultado = await montar_resposta(conexao, geracao)
+            resultado = await montar_resposta(conexao, geracao, recuperacao.trechos)
         registrar_pergunta(
             latencia_busca_ms=round(recuperacao.segundos * 1000, 1),
             # None quando, sem Trecho depois do corte, o LLM nem foi chamado.
