@@ -21,7 +21,7 @@ from artigocerto.normas.modelos import Dispositivo, ResultadoParse, Situacao, Ti
 from artigocerto.normas.situacao import consolidar_situacao_dos_artigos
 
 _TIPOS = {t.value: t for t in TipoDispositivo}
-_DIVISOES = {"parte", "livro", "titulo", "capitulo", "secao", "subsecao"}
+_DIVISOES = {"parte", "livro", "titulo", "subtitulo", "capitulo", "secao", "subsecao"}
 # Fora do articulado (ou texto de outra lei citado pela Norma, no caso do bloco de alteração).
 _IGNORADOS = {"ementa", "preambulo", "fecho", "assinaturas", "bloco.de.alteracao", "omissis"}
 _NOTA_POR_VERSAO = {
@@ -31,14 +31,25 @@ _NOTA_POR_VERSAO = {
     "Reinsertion_Version": "Reincluído pela {norma}",
     "Text_Restoration_Version": "Redação restabelecida pela {norma}",
     "Rejected_Veto_Version": "Veto rejeitado: {norma}",
+    # Parágrafo único que vira § 1º quando a lei acrescenta outros parágrafos.
+    "Renumbering_Version": "Renumerado pela {norma}",
+    # A redação muda por efeito de outra mudança (ex.: o "." do último inciso vira ";" quando a
+    # lei acrescenta um inciso depois dele).
+    "Text_Indirect_Change_Version": "Alterado indiretamente pela {norma}",
+    # Outra lei diz que o Dispositivo não se aplica a certos casos; o texto continua vigente.
+    "Applicability_Suppression_Version": "Aplicação afastada em alguns casos pela {norma}",
 }
+# Sem norma alteradora: a nota da fonte (`publisherNote`) diz o que aconteceu, e o texto segue
+# vigente (alteração vetada; interpretação conforme ou declaração de constitucionalidade).
+_SO_NOTA_DA_FONTE = {"Vetoed_Text_Change_Version", "Court_Decision_Version"}
 _NAO_VIGENTE = {
     "Repeal_Version": Situacao.REVOGADO,
     # Dispositivo de medida provisória que não foi convertida em lei.
     "Suppression_Version": Situacao.REVOGADO,
     "Vetoed_Insertion_Version": Situacao.VETADO,
 }
-_VERSOES_CONHECIDAS = {"Original_Version", *_NOTA_POR_VERSAO, *_NAO_VIGENTE}
+_VERSOES_CONHECIDAS = {"Original_Version", *_NOTA_POR_VERSAO, *_SO_NOTA_DA_FONTE, *_NAO_VIGENTE}
+_INCONSTITUCIONAL = re.compile(r"inconstitucional", re.IGNORECASE)
 _SO_VETADO = re.compile(r"^\(?\s*vetad[oa]s?\s*\)?\s*[.;]?$", re.IGNORECASE)
 _NOMES_DE_TIPO = {
     "lei": "Lei",
@@ -101,16 +112,35 @@ def _nome_da_norma(versao: dict[str, Any]) -> str:
     return "norma posterior"
 
 
+def _tipos_da_versao(versao: dict[str, Any]) -> list[str]:
+    # Uma versão pode ter mais de um tipo, separados por vírgula: "Renumbering_Version,
+    # Text_Change_Version" (parágrafo único que vira § 1º com nova redação).
+    return [t.strip() for t in str(versao.get("legislationType")).split(",")]
+
+
+def _tipos_nao_mapeados(versao: dict[str, Any]) -> list[str]:
+    nao_mapeados = [t for t in _tipos_da_versao(versao) if t not in _VERSOES_CONHECIDAS]
+    # Interpretação conforme e declaração de constitucionalidade mantêm o texto; uma declaração
+    # de inconstitucionalidade tira o Dispositivo de vigência e precisa ser tratada à mão.
+    if "Court_Decision_Version" in _tipos_da_versao(versao) and any(
+        _INCONSTITUCIONAL.search(str(a)) for a in _lista(versao.get("additionalType"))
+    ):
+        nao_mapeados.append("Court_Decision_Version (inconstitucionalidade)")
+    return nao_mapeados
+
+
 def _notas_da_versao(versao: dict[str, Any]) -> list[str]:
     notas = []
-    tipo = str(versao.get("legislationType"))
-    if tipo in _NOTA_POR_VERSAO:
-        notas.append(_NOTA_POR_VERSAO[tipo].format(norma=_nome_da_norma(versao)))
-    elif tipo == "Suppression_Version":
+    tipos = _tipos_da_versao(versao)
+    for tipo in tipos:
+        if tipo in _NOTA_POR_VERSAO:
+            notas.append(_NOTA_POR_VERSAO[tipo].format(norma=_nome_da_norma(versao)))
+    if "Suppression_Version" in tipos:
         extras = [str(a) for a in _lista(versao.get("additionalType")) if a != "Suppression"]
         notas.append("Suprimido" + (f" ({'; '.join(extras)})" if extras else ""))
     if versao.get("publisherNote"):
-        notas.append(_sem_marcacao(str(versao["publisherNote"])))
+        nota = _sem_marcacao(str(versao["publisherNote"]))
+        notas.append(f"Decisão judicial: {nota}" if "Court_Decision_Version" in tipos else nota)
     return notas
 
 
@@ -187,16 +217,22 @@ class _Leitor:
                 rotulo = rotulo or str(versao["name"]).strip()
                 break
 
+        # O histórico inteiro, não só a versão vigente: um tipo desconhecido no meio dele também
+        # pode mudar a Situação ou sumir das Notas de alteração.
+        for versao in _lista(no.get("workExample")):
+            for tipo_da_versao in _tipos_nao_mapeados(versao):
+                self.avisos.append(f"{id_original}: versão {tipo_da_versao} não mapeada")
+
         vigente = _versao_vigente(no)
         texto, situacao, notas = "", Situacao.REVOGADO, []
         if vigente is None:
             self.avisos.append(f"{id_original}: sem versão vigente; tratado como revogado")
         else:
-            tipo_da_versao = str(vigente.get("legislationType"))
-            if tipo_da_versao not in _VERSOES_CONHECIDAS:
-                self.avisos.append(f"{id_original}: versão {tipo_da_versao} não mapeada")
             texto = _sem_marcacao(str(vigente.get("text", "")))
-            situacao = _NAO_VIGENTE.get(tipo_da_versao, Situacao.VIGENTE)
+            situacao = next(
+                (_NAO_VIGENTE[t] for t in _tipos_da_versao(vigente) if t in _NAO_VIGENTE),
+                Situacao.VIGENTE,
+            )
             notas = _notas(no, vigente)
             if situacao is Situacao.VIGENTE and _SO_VETADO.match(texto):
                 situacao, notas = Situacao.VETADO, ["VETADO", *notas]

@@ -222,6 +222,7 @@ def test_indexacao_inclui_todas_as_normas_do_acervo(banco_com_acervo: str) -> No
         ("bem-de-familia",),
         ("cdc",),
         ("clt",),
+        ("codigo-civil",),
         ("comercio-eletronico",),
         ("inquilinato",),
         ("lgpd",),
