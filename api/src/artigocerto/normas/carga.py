@@ -15,9 +15,9 @@ from artigocerto.normas.modelos import Dispositivo, Norma
 from artigocerto.normas.snapshot import ler_snapshot
 
 _UPSERT_NORMA = """
-INSERT INTO norma (urn, slug, tipo, nome_oficial, apelido, ementa, data_assinatura, estruturada,
-                   planalto_url, consultada_em, hash_resposta_bruta)
-VALUES (%(urn)s, %(slug)s, %(tipo)s, %(nome_oficial)s, %(apelido)s, %(ementa)s,
+INSERT INTO norma (urn, slug, tipo, nome_oficial, apelido, assunto, ementa, data_assinatura,
+                   estruturada, planalto_url, consultada_em, hash_resposta_bruta)
+VALUES (%(urn)s, %(slug)s, %(tipo)s, %(nome_oficial)s, %(apelido)s, %(assunto)s, %(ementa)s,
         %(data_assinatura)s, %(estruturada)s, %(planalto_url)s, %(consultada_em)s,
         %(hash_resposta_bruta)s)
 ON CONFLICT (urn) DO UPDATE SET
@@ -25,6 +25,7 @@ ON CONFLICT (urn) DO UPDATE SET
     tipo = EXCLUDED.tipo,
     nome_oficial = EXCLUDED.nome_oficial,
     apelido = EXCLUDED.apelido,
+    assunto = EXCLUDED.assunto,
     ementa = EXCLUDED.ementa,
     data_assinatura = EXCLUDED.data_assinatura,
     estruturada = EXCLUDED.estruturada,

@@ -90,6 +90,7 @@ def ingerir_norma(
         tipo=metadados.tipo,
         nome_oficial=metadados.nome_oficial,
         apelido=entrada.apelido,
+        assunto=entrada.assunto,
         ementa=metadados.ementa,
         data_assinatura=metadados.data_assinatura,
         estruturada=metadados.estruturada,

@@ -28,6 +28,7 @@ def test_snapshot_traz_os_metadados_da_norma(dados: Path) -> None:
         "tipo": "lei",
         "nome_oficial": "Lei nº 8.078, de 11 de setembro de 1990",
         "apelido": "CDC",
+        "assunto": "consumo",
         "ementa": "Dispõe sobre a proteção do consumidor e dá outras providências.",
         "data_assinatura": "1990-09-11",
         "estruturada": False,

@@ -158,7 +158,11 @@ for (const [caminho, titulo] of [
   test(`${caminho} sem violações de acessibilidade`, async ({ page }) => {
     await page.goto(caminho)
     await expect(page.getByRole('heading', { name: titulo })).toBeVisible()
-    if (caminho === '/acervo') await expect(page.getByText('CDC')).toBeVisible()
+    if (caminho === '/acervo') {
+      await expect(page.getByText('CDC')).toBeVisible()
+      await expect(page.getByRole('heading', { level: 3 })).toHaveCount(8)
+      await expect(page.getByRole('list', { name: 'Consumo' })).toContainText('Decreto do SAC')
+    }
     await semViolacoes(page)
   })
 }

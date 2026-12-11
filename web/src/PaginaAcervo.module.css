@@ -1,4 +1,17 @@
+.grupo + .grupo {
+  margin-top: 2rem;
+}
+
+/* O fio separa o título do grupo do apelido das Normas, que também é negrito. */
+.assunto {
+  margin: 0 0 0.75rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--cor-borda);
+  font-size: 1.15rem;
+}
+
 .lista {
+  margin: 0;
   list-style: none;
   padding: 0;
   display: flex;

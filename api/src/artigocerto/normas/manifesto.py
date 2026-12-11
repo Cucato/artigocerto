@@ -7,6 +7,7 @@ from typing import get_args
 import yaml
 
 from artigocerto.normas.metadados import TextoDaFonte
+from artigocerto.normas.modelos import Assunto
 from artigocerto.normas.parser_html import Articulado
 
 
@@ -19,6 +20,7 @@ class EntradaManifesto:
     slug: str
     urn: str
     apelido: str
+    assunto: Assunto
     fase: int
     planalto_url: str
     observacao: str = ""
@@ -31,6 +33,10 @@ class EntradaManifesto:
     do Decreto-Lei 5.452): o articulado da própria Norma fica de fora."""
 
     def __post_init__(self) -> None:
+        if self.assunto not in get_args(Assunto):
+            raise ManifestoInvalido(
+                f"{self.slug}: assunto deve ser um de {', '.join(get_args(Assunto))}"
+            )
         if self.texto not in get_args(TextoDaFonte):
             raise ManifestoInvalido(f"{self.slug}: texto deve ser 'vigente' ou 'original'")
         if self.articulado not in get_args(Articulado):

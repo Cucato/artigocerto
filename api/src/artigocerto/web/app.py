@@ -17,6 +17,7 @@ from artigocerto.avaliacao.consultas import descrever_indexacao_ativa
 from artigocerto.busca.embedding import Embedder, Vetorizador
 from artigocerto.config import Configuracao
 from artigocerto.normas.consultas import listar_acervo
+from artigocerto.normas.modelos import Assunto
 from artigocerto.resposta.cartoes import Resposta, montar_resposta
 from artigocerto.resposta.fluxo import TAMANHO_MAXIMO_PERGUNTA, gerar, recuperar
 from artigocerto.resposta.llm import LLM, OllamaLLM, SaidaInvalidaDoLLM, criar_llm, ler_roteiro
@@ -67,6 +68,7 @@ class NormaDoAcervoSaida(BaseModel):
     tipo: str
     nome_oficial: str
     apelido: str
+    assunto: Assunto
     consultada_em: date
     link: str
 
@@ -250,6 +252,7 @@ def criar_app(
                 tipo=n.tipo,
                 nome_oficial=n.nome_oficial,
                 apelido=n.apelido,
+                assunto=n.assunto,
                 consultada_em=n.consultada_em,
                 link=n.link,
             )

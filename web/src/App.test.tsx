@@ -21,8 +21,36 @@ const ACERVO = [
     tipo: 'lei',
     nome_oficial: 'Lei nº 8.078, de 11 de setembro de 1990',
     apelido: 'CDC',
+    assunto: 'consumo',
     consultada_em: '2026-12-03',
     link: 'https://normas.leg.br/?urn=urn:lex:br:federal:lei:1990-09-11;8078',
+  },
+  {
+    urn: 'urn:lex:br:federal:decreto.lei:1943-05-01;5452',
+    tipo: 'decreto-lei',
+    nome_oficial: 'Decreto-Lei nº 5.452, de 1º de maio de 1943',
+    apelido: 'CLT',
+    assunto: 'trabalho-e-previdencia',
+    consultada_em: '2026-12-11',
+    link: 'https://normas.leg.br/?urn=urn:lex:br:federal:decreto.lei:1943-05-01;5452',
+  },
+  {
+    urn: 'urn:lex:br:federal:decreto:2013-03-15;7962',
+    tipo: 'decreto',
+    nome_oficial: 'Decreto nº 7.962, de 15 de março de 2013',
+    apelido: 'Decreto do Comércio Eletrônico',
+    assunto: 'consumo',
+    consultada_em: '2026-12-04',
+    link: 'https://normas.leg.br/?urn=urn:lex:br:federal:decreto:2013-03-15;7962',
+  },
+  {
+    urn: 'urn:lex:br:federal:lei:1991-10-18;8245',
+    tipo: 'lei',
+    nome_oficial: 'Lei nº 8.245, de 18 de outubro de 1991',
+    apelido: 'Lei do Inquilinato',
+    assunto: 'moradia-e-familia',
+    consultada_em: '2026-12-05',
+    link: 'https://normas.leg.br/?urn=urn:lex:br:federal:lei:1991-10-18;8245',
   },
 ]
 
@@ -281,6 +309,36 @@ test('o Acervo lista as Normas com nome oficial, link da fonte e data de consult
   )
   expect(screen.getByText('CDC')).toBeInTheDocument()
   expect(screen.getByText('Texto consultado em 03/12/2026')).toBeInTheDocument()
+})
+
+test('o Acervo agrupa as Normas por assunto, só os assuntos com Norma, em ordem', async () => {
+  vi.stubGlobal('fetch', apiFalsa())
+  renderizar('/acervo')
+
+  const titulos = await screen.findAllByRole('heading', { level: 3 })
+  expect(titulos.map((t) => t.textContent)).toEqual([
+    'Consumo',
+    'Trabalho e previdência',
+    'Moradia e família',
+  ])
+  // Cada lista leva o nome do seu grupo, para quem navega por listas no leitor de tela.
+  const consumo = within(screen.getByRole('list', { name: 'Consumo' })).getAllByRole('listitem')
+  expect(consumo.map((item) => item.querySelector('strong')?.textContent)).toEqual([
+    'CDC',
+    'Decreto do Comércio Eletrônico',
+  ])
+  const trabalho = screen.getByRole('list', { name: 'Trabalho e previdência' })
+  expect(within(trabalho).getByText('CLT')).toBeInTheDocument()
+  const moradia = screen.getByRole('list', { name: 'Moradia e família' })
+  expect(within(moradia).getByText('Lei do Inquilinato')).toBeInTheDocument()
+})
+
+test('o Acervo avisa enquanto carrega', async () => {
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+  renderizar('/acervo')
+
+  expect(await screen.findByText('Carregando…')).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
 })
 
 test('o Acervo avisa quando a lista não carrega', async () => {

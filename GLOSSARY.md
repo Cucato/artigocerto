@@ -14,6 +14,10 @@ _Evitar_: lei (como termo genérico), legislação, documento
 O conjunto de Normas que o ArtigoCerto conhece e sobre as quais pode responder.
 _Evitar_: base, corpus, base de conhecimento
 
+**Assunto**:
+O tema do dia a dia em que uma Norma se encaixa para quem pergunta (consumo, trabalho e previdência, moradia e família, saúde, direitos de grupos, trânsito, internet e dados, acesso à Justiça). Cada Norma tem um só, vindo do manifesto, e a página do Acervo agrupa as Normas por ele. Não confundir com a Pergunta "fora do assunto" (ver Tipo de pergunta).
+_Evitar_: categoria, área do direito, ramo
+
 **Tipo de norma**:
 A espécie da Norma (constituição, lei, lei complementar, decreto-lei, decreto). "Lei" só nomeia uma Norma cujo tipo é lei.
 _Evitar_: categoria, classe

@@ -1,11 +1,13 @@
 # Manifesto do Acervo: as Normas que o ArtigoCerto conhece e de onde cada uma vem.
 # A URN LexML identifica a Norma no normas.leg.br; planalto_url é a página normal do Planalto
-# (com âncoras por artigo), usada no link "Ver no Planalto".
+# (com âncoras por artigo), usada no link "Ver no Planalto". O assunto agrupa a página do Acervo
+# (valores em `Assunto`, api/src/artigocerto/normas/modelos.py).
 
 normas:
   - slug: cdc
     urn: urn:lex:br:federal:lei:1990-09-11;8078
     apelido: CDC
+    assunto: consumo
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8078.htm
     observacao: >-
@@ -15,6 +17,7 @@ normas:
   - slug: comercio-eletronico
     urn: urn:lex:br:federal:decreto:2013-03-15;7962
     apelido: Decreto do Comércio Eletrônico
+    assunto: consumo
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm
     texto: original
@@ -25,6 +28,7 @@ normas:
   - slug: inquilinato
     urn: urn:lex:br:federal:lei:1991-10-18;8245
     apelido: Lei do Inquilinato
+    assunto: moradia-e-familia
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8245.htm
     observacao: >-
@@ -35,6 +39,7 @@ normas:
   - slug: lgpd
     urn: urn:lex:br:federal:lei:2018-08-14;13709
     apelido: LGPD
+    assunto: internet-e-dados
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
     observacao: >-
@@ -44,6 +49,7 @@ normas:
   - slug: codigo-civil
     urn: urn:lex:br:federal:lei:2002-01-10;10406
     apelido: Código Civil
+    assunto: moradia-e-familia
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm
     observacao: >-
@@ -62,6 +68,7 @@ normas:
   - slug: estatuto-pessoa-idosa
     urn: urn:lex:br:federal:lei:2003-10-01;10741
     apelido: Estatuto da Pessoa Idosa
+    assunto: direitos-de-grupos
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/2003/l10.741.htm
     observacao: >-
@@ -71,6 +78,7 @@ normas:
   - slug: sac
     urn: urn:lex:br:federal:decreto:2026-10-09;13135
     apelido: Decreto do SAC
+    assunto: consumo
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13135.htm
     texto: original
@@ -82,6 +90,7 @@ normas:
   - slug: eca
     urn: urn:lex:br:federal:lei:1990-07-13;8069
     apelido: ECA
+    assunto: direitos-de-grupos
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8069.htm
     observacao: >-
@@ -93,6 +102,7 @@ normas:
   - slug: estatuto-pessoa-deficiencia
     urn: urn:lex:br:federal:lei:2015-07-06;13146
     apelido: Estatuto da Pessoa com Deficiência
+    assunto: direitos-de-grupos
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm
     observacao: >-
@@ -102,6 +112,7 @@ normas:
   - slug: maria-da-penha
     urn: urn:lex:br:federal:lei:2006-08-07;11340
     apelido: Lei Maria da Penha
+    assunto: direitos-de-grupos
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11340.htm
     observacao: >-
@@ -111,6 +122,7 @@ normas:
   - slug: planos-de-saude
     urn: urn:lex:br:federal:lei:1998-06-03;9656
     apelido: Lei dos Planos de Saúde
+    assunto: saude
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l9656.htm
     observacao: >-
@@ -121,6 +133,7 @@ normas:
   - slug: previdencia
     urn: urn:lex:br:federal:lei:1991-07-24;8213
     apelido: Lei de Benefícios da Previdência
+    assunto: trabalho-e-previdencia
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm
     observacao: >-
@@ -132,6 +145,7 @@ normas:
   - slug: fgts
     urn: urn:lex:br:federal:lei:1990-05-11;8036
     apelido: Lei do FGTS
+    assunto: trabalho-e-previdencia
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8036consol.htm
     observacao: >-
@@ -142,6 +156,7 @@ normas:
   - slug: juizados-especiais
     urn: urn:lex:br:federal:lei:1995-09-26;9099
     apelido: Lei dos Juizados Especiais
+    assunto: acesso-a-justica
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l9099.htm
     observacao: >-
@@ -151,6 +166,7 @@ normas:
   - slug: marco-civil
     urn: urn:lex:br:federal:lei:2014-04-23;12965
     apelido: Marco Civil da Internet
+    assunto: internet-e-dados
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2014/lei/l12965.htm
     observacao: >-
@@ -160,6 +176,7 @@ normas:
   - slug: bem-de-familia
     urn: urn:lex:br:federal:lei:1990-03-29;8009
     apelido: Lei do Bem de Família
+    assunto: moradia-e-familia
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8009.htm
     observacao: >-
@@ -169,6 +186,7 @@ normas:
   - slug: clt
     urn: urn:lex:br:federal:decreto.lei:1943-05-01;5452
     apelido: CLT
+    assunto: trabalho-e-previdencia
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm
     articulado: anexo
@@ -186,6 +204,7 @@ normas:
   - slug: codigo-de-transito
     urn: urn:lex:br:federal:lei:1997-09-23;9503
     apelido: Código de Trânsito
+    assunto: transito
     fase: 2
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l9503.htm
     observacao: >-
