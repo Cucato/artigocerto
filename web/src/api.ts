@@ -3,7 +3,7 @@ export type Recusa = {
   mensagem: string
   link_acervo: string
   /** Algum Trecho recuperado é da Lei Maria da Penha: a tela mostra os canais de ajuda. */
-  trecho_maria_da_penha: boolean
+  tem_trecho_maria_da_penha: boolean
 }
 
 export type DispositivoExibido = {
@@ -34,7 +34,7 @@ export type Resposta = {
   texto: string
   cartoes: CartaoDeCitacao[]
   /** Algum Trecho recuperado é da Lei Maria da Penha: a tela mostra os canais de ajuda. */
-  trecho_maria_da_penha: boolean
+  tem_trecho_maria_da_penha: boolean
 }
 
 export type NormaDoAcervo = {

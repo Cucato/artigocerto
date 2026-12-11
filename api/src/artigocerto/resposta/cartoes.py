@@ -16,6 +16,10 @@ from artigocerto.resposta.recusa import Recusa
 LIMITE_DISPOSITIVOS_ARTIGO_CURTO = 10
 """Acima disto o artigo é longo: o cartão destaca o caput e os Dispositivos citados."""
 URN_MARIA_DA_PENHA = "urn:lex:br:federal:lei:2006-08-07;11340"
+"""Lei 11.340/2006: com Trecho dela, a tela mostra os canais de ajuda (Ligue 180 e 190).
+
+Pela URN, e não pelo slug do manifesto: a URN identifica a Norma na fonte oficial e não muda.
+"""
 
 
 class DispositivoExibido(BaseModel):
@@ -47,7 +51,7 @@ class Resposta(BaseModel):
     texto: str
     """Com marcadores [n]; cada um aponta para o cartão de mesmo `marcador`."""
     cartoes: list[CartaoDeCitacao]
-    trecho_maria_da_penha: bool
+    tem_trecho_maria_da_penha: bool
     """Algum Trecho recuperado é da Lei Maria da Penha: a tela mostra os canais de ajuda."""
 
 
@@ -109,7 +113,7 @@ async def montar_resposta(
     """
     maria_da_penha = any(t.norma_urn == URN_MARIA_DA_PENHA for t in trechos)
     if geracao.recusa:
-        return Recusa(trecho_maria_da_penha=maria_da_penha)
+        return Recusa(tem_trecho_maria_da_penha=maria_da_penha)
     citados = {i for c in geracao.citacoes for i in c.dispositivos}
     artigos, artigo_de = await _carregar_artigos(conexao, citados)
     numero_do_artigo: dict[str, int] = {}
@@ -126,7 +130,7 @@ async def montar_resposta(
             if numero not in numeros:
                 numeros.append(numero)
     if not numero_do_artigo:
-        return Recusa(trecho_maria_da_penha=maria_da_penha)
+        return Recusa(tem_trecho_maria_da_penha=maria_da_penha)
     cartoes = [
         _cartao(numero, artigos[artigo], citados_do_artigo[artigo])
         for artigo, numero in numero_do_artigo.items()
@@ -135,7 +139,7 @@ async def montar_resposta(
         i: numero_do_artigo[artigo] for artigo, ids in citados_do_artigo.items() for i in ids
     }
     texto = _renumerar_marcadores(geracao.resposta, cartoes_do_marcador, cartao_do_id)
-    return Resposta(texto=texto, cartoes=cartoes, trecho_maria_da_penha=maria_da_penha)
+    return Resposta(texto=texto, cartoes=cartoes, tem_trecho_maria_da_penha=maria_da_penha)
 
 
 async def _carregar_artigos(

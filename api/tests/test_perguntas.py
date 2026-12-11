@@ -388,7 +388,7 @@ def test_resposta_com_trecho_da_maria_da_penha_pede_os_canais_de_ajuda(
 
     assert corpo["tipo"] == "resposta"
     assert corpo["cartoes"][0]["norma_apelido"] == "Lei Maria da Penha"
-    assert corpo["trecho_maria_da_penha"] is True
+    assert corpo["tem_trecho_maria_da_penha"] is True
 
 
 def test_recusa_do_llm_com_trecho_da_maria_da_penha_tambem_pede_os_canais_de_ajuda(
@@ -401,7 +401,7 @@ def test_recusa_do_llm_com_trecho_da_maria_da_penha_tambem_pede_os_canais_de_aju
 
     assert 'id="maria-da-penha:' in contexto_enviado(llm)
     assert corpo["tipo"] == "recusa"
-    assert corpo["trecho_maria_da_penha"] is True
+    assert corpo["tem_trecho_maria_da_penha"] is True
 
 
 def test_pergunta_sem_trecho_da_maria_da_penha_nao_pede_os_canais_de_ajuda(
@@ -413,7 +413,7 @@ def test_pergunta_sem_trecho_da_maria_da_penha_nao_pede_os_canais_de_ajuda(
 
     assert 'id="maria-da-penha:' not in contexto_enviado(llm)
     assert corpo["tipo"] == "resposta"
-    assert corpo["trecho_maria_da_penha"] is False
+    assert corpo["tem_trecho_maria_da_penha"] is False
 
 
 def test_recusa_pelo_corte_nao_pede_os_canais_de_ajuda(
@@ -427,7 +427,7 @@ def test_recusa_pelo_corte_nao_pede_os_canais_de_ajuda(
         corpo = perguntar(cliente, VIOLENCIA)
 
     assert corpo["tipo"] == "recusa"
-    assert corpo["trecho_maria_da_penha"] is False
+    assert corpo["tem_trecho_maria_da_penha"] is False
     assert llm.pedidos == []
 
 

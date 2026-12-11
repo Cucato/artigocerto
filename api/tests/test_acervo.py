@@ -56,6 +56,7 @@ def test_acervo_lista_as_normas_carregadas(
         "lei",
         "lei",
         "lei",
+        "lei",
     ]
 
 

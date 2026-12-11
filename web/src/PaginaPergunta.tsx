@@ -141,7 +141,7 @@ export default function PaginaPergunta() {
         </div>
         {/* Antes dos cartões, para não ficar escondido depois de artigos longos. */}
         {(resultado?.tipo === 'resposta' || resultado?.tipo === 'recusa') &&
-          resultado.trecho_maria_da_penha && <CanaisDeAjuda />}
+          resultado.tem_trecho_maria_da_penha && <CanaisDeAjuda />}
         {resultado?.tipo === 'recusa' && (
           <Link to={resultado.link_acervo}>Ver as normas que o ArtigoCerto conhece</Link>
         )}

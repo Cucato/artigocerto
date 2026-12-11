@@ -71,7 +71,7 @@ test('Recusa com Trecho da Lei Maria da Penha mostra os canais de ajuda', async 
   await expect(page.getByRole('status')).toContainText('Não encontrei base nas normas')
   const bloco = page.getByRole('region', { name: 'Em situação de violência, peça ajuda' })
   await expect(bloco.getByRole('link', { name: 'Ligue 180' })).toHaveAttribute('href', 'tel:180')
-  await expect(bloco.getByRole('link', { name: 'Ligue 190' })).toHaveAttribute('href', 'tel:190')
+  await expect(bloco.getByRole('link', { name: '190', exact: true })).toHaveAttribute('href', 'tel:190')
   await semViolacoes(page)
 })
 

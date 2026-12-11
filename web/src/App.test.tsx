@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
+import { FONTE_CANAIS_DE_AJUDA } from './CanaisDeAjuda.tsx'
 import { ESPERA_MAXIMA_ACORDAR_MS, INTERVALO_PRONTO_MS } from './PaginaPergunta.tsx'
 
 const RECUSA = {
@@ -11,7 +12,7 @@ const RECUSA = {
     'Não encontrei base nas normas que o ArtigoCerto conhece para responder isso. ' +
     'Assuntos de leis estaduais ou municipais não estão incluídos.',
   link_acervo: '/acervo',
-  trecho_maria_da_penha: false,
+  tem_trecho_maria_da_penha: false,
 }
 
 const ACERVO = [
@@ -156,7 +157,7 @@ const RESPOSTA = {
   tipo: 'resposta',
   texto: 'Você pode desistir em 7 dias [1]. O preço por quilo deve aparecer [2].',
   cartoes: [CARTAO_ART49, CARTAO_ART6],
-  trecho_maria_da_penha: false,
+  tem_trecho_maria_da_penha: false,
 }
 
 async function perguntarComResposta() {
@@ -221,18 +222,18 @@ async function perguntarCom(corpo: typeof RESPOSTA | typeof RECUSA) {
 }
 
 test('Resposta com Trecho da Lei Maria da Penha mostra o Ligue 180 e o 190', async () => {
-  await perguntarCom({ ...RESPOSTA, trecho_maria_da_penha: true })
+  await perguntarCom({ ...RESPOSTA, tem_trecho_maria_da_penha: true })
 
   const bloco = screen.getByRole('region', { name: CANAIS_DE_AJUDA })
   expect(bloco).toHaveTextContent('Central de Atendimento à Mulher')
   expect(bloco).toHaveTextContent('Polícia Militar, em casos de emergência')
   expect(within(bloco).getByRole('link', { name: 'Ligue 180' })).toHaveAttribute('href', 'tel:180')
-  expect(within(bloco).getByRole('link', { name: 'Ligue 190' })).toHaveAttribute('href', 'tel:190')
+  expect(within(bloco).getByRole('link', { name: '190' })).toHaveAttribute('href', 'tel:190')
   expect(screen.getAllByRole('article')).toHaveLength(2)
 })
 
 test('Recusa com Trecho da Lei Maria da Penha também mostra os canais de ajuda', async () => {
-  await perguntarCom({ ...RECUSA, trecho_maria_da_penha: true })
+  await perguntarCom({ ...RECUSA, tem_trecho_maria_da_penha: true })
 
   expect(screen.getByRole('region', { name: CANAIS_DE_AJUDA })).toBeInTheDocument()
   expect(
@@ -251,7 +252,7 @@ test.each([
 })
 
 test('os canais de ajuda são uma região com título, fora da região aria-live', async () => {
-  await perguntarCom({ ...RESPOSTA, trecho_maria_da_penha: true })
+  await perguntarCom({ ...RESPOSTA, tem_trecho_maria_da_penha: true })
 
   const bloco = screen.getByRole('region', { name: CANAIS_DE_AJUDA })
   expect(within(bloco).getByRole('heading', { level: 2, name: CANAIS_DE_AJUDA })).toBeVisible()
@@ -266,7 +267,7 @@ test('os canais de ajuda são uma região com título, fora da região aria-live
   )
   expect(
     within(bloco).getByRole('link', { name: 'Ministério das Mulheres (gov.br)' }),
-  ).toHaveAttribute('href', 'https://www.gov.br/mulheres/pt-br/ligue180')
+  ).toHaveAttribute('href', FONTE_CANAIS_DE_AJUDA)
 })
 
 test('o Acervo lista as Normas com nome oficial, link da fonte e data de consulta', async () => {
