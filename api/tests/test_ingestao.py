@@ -327,6 +327,114 @@ def test_lgpd_notas_trazem_o_historico_ate_a_versao_vigente(dados: Path) -> None
     )
 
 
+def test_codigo_civil_artigo_com_incisos_e_paragrafos(dados: Path) -> None:
+    norma, d = ler(dados, "codigo-civil")
+
+    assert norma["estruturada"] is True
+    assert norma["nome_oficial"] == "Lei nº 10.406, de 10 de janeiro de 2002"
+    assert d["art44_cpt"]["texto_vigente"] == "São pessoas jurídicas de direito privado:"
+    assert [i for i in d if d[i]["pai"] == "art44_cpt"] == [
+        f"art44_cpt_inc{n}" for n in range(1, 7)
+    ]
+    assert [i for i in d if d[i]["pai"] == "art44"] == [
+        "art44_cpt",
+        "art44_par1u",
+        "art44_par2",
+        "art44_par3",
+    ]
+    assert d["art44_par3"]["artigo"] == "art44"
+    assert d["art44_par3"]["contexto"] == (
+        "PARTE GERAL › LIVRO I - DAS PESSOAS › TÍTULO II - DAS PESSOAS JURÍDICAS"
+        " › CAPÍTULO I - DISPOSIÇÕES GERAIS"
+    )
+
+
+def test_codigo_civil_dispositivo_com_sufixo_da_norma_inseridora(dados: Path) -> None:
+    _, d = ler(dados, "codigo-civil")
+
+    inciso = d["art44_cpt_inc5"]
+    assert inciso["id_original"] == "art44_cpt_inc5,lei-10825-2003-12-22"
+    assert inciso["texto_vigente"] == "os partidos políticos."
+    assert inciso["notas_alteracao"] == ["Incluído pela Lei nº 10.825 de 22/12/2003"]
+    # Art. 50, § 1º: inserido pela MP 881 (suprimido na conversão) e de novo pela Lei 13.874.
+    assert d["art50_par1"]["id_original"] == "art50_par1,lei-13874-2019-09-20"
+    assert d["art50_par1"]["texto_vigente"].startswith("Para os fins do disposto neste artigo")
+
+
+def test_codigo_civil_dispositivos_revogados(dados: Path) -> None:
+    _, d = ler(dados, "codigo-civil")
+
+    assert d["art44_cpt_inc6"]["situacao"] == "revogado"
+    assert d["art44_cpt_inc6"]["texto_vigente"] == ""
+    assert d["art44_cpt_inc6"]["notas_alteracao"] == [
+        "Incluído pela Lei nº 12.441 de 11/07/2011",
+        "Revogado pela Medida Provisória nº 1.085 de 27/12/2021",
+    ]
+    # Artigo revogado inteiro: o artigo e todos os Dispositivos dele.
+    do_229 = [x for x in d.values() if x["artigo"] == "art229"]
+    assert len(do_229) == 5
+    assert all(x["situacao"] == "revogado" and x["texto_vigente"] == "" for x in do_229)
+    assert d["art229"]["notas_alteracao"] == ["Revogado pela Lei nº 13.105 de 16/03/2015"]
+
+
+def test_codigo_civil_versoes_sem_mudanca_de_vigencia_viram_notas(dados: Path) -> None:
+    _, d = ler(dados, "codigo-civil")
+
+    assert d["art20_cpt"]["situacao"] == "vigente"
+    assert d["art20_cpt"]["notas_alteracao"][0].startswith(
+        "Decisão judicial: Foi conferida interpretação conforme a Constituição aos arts. 20 e 21"
+    )
+    assert d["art44_cpt_inc3"]["texto_vigente"] == "as fundações;"
+    assert d["art44_cpt_inc3"]["notas_alteracao"] == [
+        "Alterado indiretamente pela Lei nº 10.825 de 22/12/2003"
+    ]
+    assert d["art50"]["notas_alteracao"] == [
+        "Aplicação afastada em alguns casos pela Lei Complementar nº 182 de 01/06/2021"
+    ]
+    assert d["art981_cpt"]["texto_vigente"].startswith("Celebram contrato de sociedade")
+    assert d["art981_cpt"]["notas_alteracao"] == [
+        "Alteração vetada pela Mensagem de Veto Parcial nº 415 de 26/08/2021"
+        " à Lei nº 14.195 de 26/08/2021"
+    ]
+
+
+def test_codigo_civil_paragrafo_unico_renumerado_mantem_o_id(dados: Path) -> None:
+    _, d = ler(dados, "codigo-civil")
+
+    # A fonte guarda o § 1º no id do antigo parágrafo único; o rótulo é o da versão vigente.
+    paragrafo = d["art1584_par1u"]
+    assert paragrafo["rotulo"] == "§ 1º"
+    assert paragrafo["texto_vigente"].startswith("Na audiência de conciliação")
+    assert paragrafo["notas_alteracao"] == [
+        "Renumerado pela Lei nº 11.698 de 13/06/2008",
+        "Redação dada pela Lei nº 11.698 de 13/06/2008",
+    ]
+    assert d["art1584_par2"]["notas_alteracao"][-1] == (
+        "Redação dada pela Lei nº 14.713 de 30/10/2023"
+    )
+
+
+def test_codigo_civil_subtitulo_entra_no_contexto(dados: Path) -> None:
+    _, d = ler(dados, "codigo-civil")
+
+    assert d["art1694_cpt"]["contexto"] == (
+        "PARTE ESPECIAL › LIVRO IV - Do Direito de Família › TÍTULO II - Do Direito Patrimonial"
+        " › SUBTÍTULO III - Dos Alimentos"
+    )
+
+
+def test_codigo_civil_entra_sem_avisos(tmp_path: Path) -> None:
+    dados = preparar_dados(tmp_path)
+
+    resultado = CliRunner().invoke(
+        app, ["ingerir", "--sem-rede", "--dados", str(dados), "--apelido", "Código Civil"]
+    )
+
+    assert resultado.exit_code == 0, resultado.output
+    assert resultado.output.startswith("Código Civil: ")
+    assert "aviso" not in resultado.output
+
+
 def test_encoding_ausente_ou_nulo_e_erro_do_dominio() -> None:
     for encoding in (None, "texto"):
         dados = {

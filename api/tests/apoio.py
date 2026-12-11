@@ -46,6 +46,12 @@ normas:
     apelido: LGPD
     fase: 1
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
+  - slug: codigo-civil
+    urn: urn:lex:br:federal:lei:2002-01-10;10406
+    apelido: Código Civil
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm
+    observacao: Recorte com os arts. 20, 44, 50, 229, 981, 1.584 e 1.694.
   - slug: sac
     urn: urn:lex:br:federal:decreto:2026-10-09;13135
     apelido: Decreto do SAC
