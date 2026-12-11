@@ -1,0 +1,13 @@
+{
+  "urn": "urn:lex:br:federal:decreto.lei:1943-05-01;5452",
+  "slug": "clt",
+  "tipo": "decreto-lei",
+  "nome_oficial": "Decreto-Lei nº 5.452, de 01 de maio de 1943",
+  "apelido": "CLT",
+  "ementa": "Aprova a Consolidação das Leis do Trabalho.",
+  "data_assinatura": "1943-05-01",
+  "estruturada": false,
+  "planalto_url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+  "consultada_em": "2026-12-11",
+  "hash_resposta_bruta": "41b396a2b769c1eb3bc5fe5a523ba2d6a8fcef1036c9a0e41506dfe65e02901d"
+}

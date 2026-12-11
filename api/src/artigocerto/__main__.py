@@ -37,6 +37,7 @@ from artigocerto.normas.ingestao import (
 )
 from artigocerto.normas.manifesto import ManifestoInvalido, ler_manifesto
 from artigocerto.normas.metadados import MetadadosInvalidos
+from artigocerto.normas.parser_html import AnexoAusente
 from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -80,6 +81,7 @@ def ingerir(
         UrnInexistente,
         RespostaBrutaAusente,
         MetadadosInvalidos,
+        AnexoAusente,
         NotImplementedError,
     ) as erro:
         typer.echo(f"erro: {erro}", err=True)
