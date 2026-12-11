@@ -85,6 +85,7 @@ def test_norma_marcada_como_texto_original_baixa_a_versao_original(tmp_path: Pat
         slug="comercio-eletronico",
         urn="urn:lex:br:federal:decreto:2013-03-15;7962",
         apelido="Decreto do Comércio Eletrônico",
+        assunto="consumo",
         fase=1,
         planalto_url="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm",
         texto="original",
@@ -111,6 +112,7 @@ def test_texto_original_com_compilacao_na_fonte_e_recusado(tmp_path: Path) -> No
         slug="inquilinato",
         urn="urn:lex:br:federal:lei:1991-10-18;8245",
         apelido="Lei do Inquilinato",
+        assunto="moradia-e-familia",
         fase=1,
         planalto_url="https://www.planalto.gov.br/ccivil_03/leis/l8245.htm",
         texto="original",
@@ -128,6 +130,7 @@ def test_resposta_de_outra_urn_e_recusada(tmp_path: Path) -> None:
         slug="cdc",
         urn="urn:lex:br:federal:lei:1990-09-11;8078",
         apelido="CDC",
+        assunto="consumo",
         fase=1,
         planalto_url="https://www.planalto.gov.br/ccivil_03/leis/l8078.htm",
     )
@@ -189,6 +192,7 @@ def test_manifesto_rejeita_valor_de_texto_desconhecido() -> None:
             slug="x",
             urn="u",
             apelido="X",
+            assunto="consumo",
             fase=1,
             planalto_url="p",
             texto="orignal",  # type: ignore[arg-type]
@@ -201,7 +205,20 @@ def test_manifesto_rejeita_valor_de_articulado_desconhecido() -> None:
             slug="x",
             urn="u",
             apelido="X",
+            assunto="consumo",
             fase=1,
             planalto_url="p",
             articulado="anexos",  # type: ignore[arg-type]
+        )
+
+
+def test_manifesto_rejeita_assunto_desconhecido() -> None:
+    with pytest.raises(ManifestoInvalido, match="assunto deve ser um de consumo, "):
+        EntradaManifesto(
+            slug="x",
+            urn="u",
+            apelido="X",
+            assunto="previdencia",  # type: ignore[arg-type]
+            fase=1,
+            planalto_url="p",
         )

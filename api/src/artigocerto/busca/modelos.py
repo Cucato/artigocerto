@@ -21,6 +21,7 @@ class TrechoRecuperado:
     """Um Trecho devolvido pela busca por similaridade, com o que a Citação precisa."""
 
     trecho_id: int
+    norma_urn: str
     norma_nome_oficial: str
     artigo_id_citavel: str
     artigo_rotulo: str

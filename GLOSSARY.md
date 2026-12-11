@@ -14,6 +14,10 @@ _Evitar_: lei (como termo genérico), legislação, documento
 O conjunto de Normas que o ArtigoCerto conhece e sobre as quais pode responder.
 _Evitar_: base, corpus, base de conhecimento
 
+**Assunto**:
+O tema do dia a dia em que uma Norma se encaixa para quem pergunta (consumo, trabalho e previdência, moradia e família, saúde, direitos de grupos, trânsito, internet e dados, acesso à Justiça). Cada Norma tem um só, vindo do manifesto, e a página do Acervo agrupa as Normas por ele. Não confundir com a Pergunta "fora do assunto" (ver Tipo de pergunta).
+_Evitar_: categoria, área do direito, ramo
+
 **Tipo de norma**:
 A espécie da Norma (constituição, lei, lei complementar, decreto-lei, decreto). "Lei" só nomeia uma Norma cujo tipo é lei.
 _Evitar_: categoria, classe
@@ -79,6 +83,10 @@ _Evitar_: erro, falha, resposta vazia
 **Bloqueio**:
 O que o ArtigoCerto devolve quando não pode processar a Pergunta agora (limite de uso estourado, verificação anti-robô recusada ou Pergunta longa demais). Não diz nada sobre a base nas Normas; isso é a Recusa.
 _Evitar_: erro, recusa (para este caso), rate limit
+
+**Canais de ajuda**:
+Bloco fixo com o Ligue 180 e o 190 que a tela mostra quando algum Trecho recuperado é da Lei Maria da Penha, seja Resposta ou Recusa. O texto é escrito no front e conferido no gov.br, nunca gerado pelo LLM.
+_Evitar_: aviso, alerta, disclaimer
 
 **Contribuição**:
 Pergunta que a pessoa autorizou explicitamente guardar, sem identificação e por prazo limitado, para melhorar o ArtigoCerto. Sem essa autorização, nenhuma Pergunta é guardada.

@@ -59,6 +59,7 @@ def trecho(
     }.get(artigo, (f"Art. {artigo.removeprefix('art')}.", "TÍTULO X"))
     return TrechoRecuperado(
         trecho_id=trecho_id,
+        norma_urn="urn:lex:br:federal:lei:1990-09-11;8078",
         norma_nome_oficial=CDC,
         artigo_id_citavel=f"cdc:{artigo}",
         artigo_rotulo=rotulo,

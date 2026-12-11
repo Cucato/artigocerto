@@ -1,6 +1,19 @@
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
+from typing import Literal
+
+Assunto = Literal[
+    "consumo",
+    "trabalho-e-previdencia",
+    "moradia-e-familia",
+    "saude",
+    "direitos-de-grupos",
+    "transito",
+    "internet-e-dados",
+    "acesso-a-justica",
+]
+"""Tema de uma Norma para a pessoa que pergunta; agrupa a página do Acervo. Vem do manifesto."""
 
 
 class TipoDispositivo(StrEnum):
@@ -43,6 +56,7 @@ class Norma:
     tipo: str
     nome_oficial: str
     apelido: str
+    assunto: Assunto
     ementa: str
     data_assinatura: date
     estruturada: bool

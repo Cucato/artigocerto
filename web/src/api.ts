@@ -2,6 +2,8 @@ export type Recusa = {
   tipo: 'recusa'
   mensagem: string
   link_acervo: string
+  /** Algum Trecho recuperado é da Lei Maria da Penha: a tela mostra os canais de ajuda. */
+  tem_trecho_maria_da_penha: boolean
 }
 
 export type DispositivoExibido = {
@@ -31,13 +33,27 @@ export type Resposta = {
   /** Com marcadores [n]; cada um aponta para os cartões de mesmo marcador. */
   texto: string
   cartoes: CartaoDeCitacao[]
+  /** Algum Trecho recuperado é da Lei Maria da Penha: a tela mostra os canais de ajuda. */
+  tem_trecho_maria_da_penha: boolean
 }
+
+/** Vem do manifesto (dados/normas.yaml), o mesmo `Assunto` da API. */
+export type Assunto =
+  | 'consumo'
+  | 'trabalho-e-previdencia'
+  | 'moradia-e-familia'
+  | 'saude'
+  | 'direitos-de-grupos'
+  | 'transito'
+  | 'internet-e-dados'
+  | 'acesso-a-justica'
 
 export type NormaDoAcervo = {
   urn: string
   tipo: string
   nome_oficial: string
   apelido: string
+  assunto: Assunto
   consultada_em: string
   link: string
 }

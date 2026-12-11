@@ -6,6 +6,7 @@ import {
   type ResultadoPergunta,
   TAMANHO_MAXIMO_PERGUNTA,
 } from './api.ts'
+import CanaisDeAjuda from './CanaisDeAjuda.tsx'
 import CartoesDeCitacao from './CartoesDeCitacao.tsx'
 import estilos from './PaginaPergunta.module.css'
 
@@ -138,6 +139,9 @@ export default function PaginaPergunta() {
           {resultado?.tipo === 'recusa' && <p>{resultado.mensagem}</p>}
           {resultado?.tipo === 'resposta' && <p className={estilos.texto}>{resultado.texto}</p>}
         </div>
+        {/* Antes dos cartões, para não ficar escondido depois de artigos longos. */}
+        {(resultado?.tipo === 'resposta' || resultado?.tipo === 'recusa') &&
+          resultado.tem_trecho_maria_da_penha && <CanaisDeAjuda />}
         {resultado?.tipo === 'recusa' && (
           <Link to={resultado.link_acervo}>Ver as normas que o ArtigoCerto conhece</Link>
         )}

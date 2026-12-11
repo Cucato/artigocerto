@@ -4,6 +4,8 @@ from datetime import date
 from psycopg import AsyncConnection
 from psycopg.rows import class_row
 
+from artigocerto.normas.modelos import Assunto
+
 
 @dataclass(frozen=True)
 class NormaDoAcervo:
@@ -11,6 +13,7 @@ class NormaDoAcervo:
     tipo: str
     nome_oficial: str
     apelido: str
+    assunto: Assunto
     consultada_em: date
 
     @property
@@ -21,6 +24,7 @@ class NormaDoAcervo:
 async def listar_acervo(conexao: AsyncConnection) -> list[NormaDoAcervo]:
     async with conexao.cursor(row_factory=class_row(NormaDoAcervo)) as cursor:
         await cursor.execute(
-            "SELECT urn, tipo, nome_oficial, apelido, consultada_em FROM norma ORDER BY apelido"
+            "SELECT urn, tipo, nome_oficial, apelido, assunto, consultada_em FROM norma"
+            " ORDER BY apelido"
         )
         return await cursor.fetchall()
