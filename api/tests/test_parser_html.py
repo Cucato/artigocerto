@@ -1,4 +1,4 @@
-"""Parser de HTML com recortes reais das Normas da fase 2 (#58), sem passar pela CLI.
+"""Parser de HTML com recortes reais das Normas da fase 2 (#58 e #59), sem passar pela CLI.
 
 Cada recorte em `fixtures/html/` é um trecho do `texto-vigente.html` baixado do normas.leg.br
 em 10/12/2026, com o HTML como veio (spans, estilos e links das Notas de alteração).
@@ -6,14 +6,16 @@ em 10/12/2026, com o HTML como veio (spans, estilos e links das Notas de altera�
 
 from pathlib import Path
 
+import pytest
+
 from artigocerto.normas.modelos import Dispositivo
-from artigocerto.normas.parser_html import ler_html
+from artigocerto.normas.parser_html import AnexoAusente, Articulado, ler_html
 
 RECORTES = Path(__file__).parent / "fixtures" / "html"
 
 
-def ler(nome: str) -> tuple[dict[str, Dispositivo], list[str]]:
-    resultado = ler_html((RECORTES / f"{nome}.html").read_text(encoding="utf-8"))
+def ler(nome: str, articulado: Articulado = "norma") -> tuple[dict[str, Dispositivo], list[str]]:
+    resultado = ler_html((RECORTES / f"{nome}.html").read_text(encoding="utf-8"), articulado)
     return {d.id_local: d for d in resultado.dispositivos}, resultado.avisos
 
 
@@ -416,3 +418,215 @@ def test_parentese_sem_fechar_sem_citar_norma_fica_no_texto() -> None:
 
     assert caput.texto_vigente.endswith("(pena de multa com redação")
     assert caput.notas_alteracao == []
+
+
+# --- CLT e Código de Trânsito (#59) ---
+
+
+def test_clt_le_o_anexo_e_deixa_de_fora_o_articulado_do_decreto_lei() -> None:
+    # Decreto-Lei 5.452: "Art. 1º Fica aprovada a Consolidação..." e "Art. 2º ... entrará em
+    # vigor", a assinatura, e só então a CLT, com outro art. 1º.
+    d, avisos = ler("clt_anexo", "anexo")
+
+    assert d["art1_cpt"].texto_vigente.startswith("Esta Consolidação estatui as normas")
+    assert d["art2_cpt"].texto_vigente.startswith("Considera-se empregador")
+    assert d["art1_cpt"].contexto == "TÍTULO I - INTRODUÇÃO"
+    assert not any("_dup" in id_local for id_local in d)
+    assert avisos == ["articulado da própria Norma (2 artigos) ignorado: lido o anexo"]
+
+
+def test_sem_anexo_depois_do_fecho_a_norma_marcada_anexo_e_erro() -> None:
+    with pytest.raises(AnexoAusente):
+        ler_html(
+            html(
+                "Art. 1º Esta Lei entra em vigor na data de sua publicação.",
+                "Brasília, 11 de maio de 1990; 169º da Independência e 102º da República.",
+            ),
+            "anexo",
+        )
+
+
+def test_intervalo_de_artigos_revogados_vira_um_artigo_por_numero() -> None:
+    # CLT: "Arts. 22 a 24. (Revogados pelo Decreto-Lei nº 926, de 10/10/1969)". Antes, a linha
+    # ia para o texto do art. 21.
+    d, avisos = ler("clt_intervalo")
+
+    for numero in (22, 23, 24):
+        assert d[f"art{numero}"].rotulo == f"Art. {numero}."
+        assert d[f"art{numero}"].situacao == "revogado"
+        assert d[f"art{numero}_cpt"].notas_alteracao == [
+            "Revogados pelo Decreto-Lei nº 926, de 10/10/1969"
+        ]
+    assert d["art21_cpt"].texto_vigente == ""
+    assert avisos == []
+
+
+def test_nome_da_secao_continua_numa_linha_sem_destaque() -> None:
+    # CLT, Seção IV do Capítulo IV do Título III: o nome ocupa duas linhas em letras normais, sem
+    # centralização ("Dos Deveres ... dos Empregadores." + "Da Aprendizagem"). Antes, "Da
+    # Aprendizagem" ia para o fim do art. 423.
+    d, avisos = ler("clt_aprendizagem")
+
+    assert d["art423_cpt"].texto_vigente.endswith("férias e saída.")
+    assert d["art424_cpt"].contexto == (
+        "Seção IV - Dos Deveres dos Responsáveis Legais de Menores e dos Empregadores. "
+        "Da Aprendizagem"
+    )
+    assert avisos == []
+
+
+def test_hifen_invisivel_antes_do_rotulo_nao_esconde_o_inciso() -> None:
+    # CLT, art. 168, I: três U+00AD antes de "I - na admissão".
+    d, avisos = ler("clt_168")
+
+    assert d["art168_cpt_inc1"].texto_vigente == "na admissão;"
+    assert d["art168_cpt_inc1"].notas_alteracao == [
+        "Inciso acrescido pela Lei nº 7.855, de 24/10/1989"
+    ]
+    assert avisos == []
+
+
+def test_clt_artigo_com_letra() -> None:
+    d, avisos = ler("clt_477a")
+
+    assert d["art477-1"].rotulo == "Art. 477-A."
+    assert d["art477-1_cpt"].texto_vigente.startswith("As dispensas imotivadas individuais")
+    assert d["art477-1"].notas_alteracao == [
+        "Artigo acrescido pela Lei nº 13.467, de 13/7/2017, publicada no DOU de 14/7/2017, em "
+        "vigor 120 dias após a publicação"
+    ]
+    assert avisos == []
+
+
+def test_paragrafo_nao_recepcionado_pela_constituicao_nao_vige() -> None:
+    # CLT, art. 636, § 1º: "declarado não recepcionado pela Constituição Federal de 1988 ... pela
+    # ADPF nº 156". Como a inconstitucionalidade, tira o Dispositivo de vigência.
+    d, avisos = ler("clt_636")
+
+    assert d["art636_par1"].situacao == "revogado"
+    assert d["art636_par1"].texto_vigente == ""
+    assert "ADPF nº 156" in d["art636_par1"].notas_alteracao[0]
+    assert d["art636_cpt"].situacao == "vigente"
+    assert avisos == []
+
+
+def test_letra_l_no_lugar_do_algarismo_1_no_paragrafo() -> None:
+    # CLT, art. 682: a fonte escreve "§ lº" (letra l). Antes, o parágrafo ia para o texto do
+    # inciso XIV.
+    d, avisos = ler("clt_682")
+
+    assert d["art682_par1"].rotulo == "§ 1º"
+    assert d["art682_par1"].texto_vigente.startswith("Na falta ou impedimento do presidente")
+    assert d["art682_cpt_inc14"].texto_vigente == (
+        "assinar as folhas de pagamento dos vogais e servidores do Tribunal."
+    )
+    assert avisos == []
+
+
+def test_nota_de_alteracao_longa_sai_inteira_do_texto() -> None:
+    # CLT, art. 670: a nota "“Caput” do artigo atualizado em conformidade com as seguintes
+    # leis: ..." tem mais de mil caracteres e cita uma lei por Região.
+    d, avisos = ler("clt_670")
+
+    caput = d["art670_cpt"]
+    assert caput.texto_vigente.startswith("Os Tribunais Regionais compor-se-ão:")
+    assert "atualizado em conformidade" not in caput.texto_vigente
+    assert len(caput.notas_alteracao) == 1
+    assert caput.notas_alteracao[0].startswith("“Caput” do artigo atualizado em conformidade")
+    assert len(caput.notas_alteracao[0]) > 1000
+    assert avisos == []
+
+
+def test_frase_partida_em_dois_paragrafos_vira_uma_so() -> None:
+    # CLT, art. 791-A: "...o máximo de 15% (quinze por" + "cento) sobre o valor...".
+    d, avisos = ler("clt_791a")
+
+    caput = d["art791-1_cpt"].texto_vigente
+    assert "15% (quinze por cento) sobre o valor que resultar" in caput
+    assert "\n" not in caput
+    assert avisos == []
+
+
+def test_itens_com_hifen_penduram_na_alinea() -> None:
+    # Código de Trânsito, art. 96: "a) de passageiros:" seguido de "1 - bicicleta:", "2 -
+    # ciclomotor;"... Antes, cada item ia para o texto da alínea, com aviso.
+    d, avisos = ler("ctb_096")
+
+    assert d["art96_cpt_inc2_ali1"].texto_vigente == "de passageiros:"
+    assert d["art96_cpt_inc2_ali1_ite1"].rotulo == "1 -"
+    assert d["art96_cpt_inc2_ali1_ite1"].texto_vigente == "bicicleta:"
+    assert d["art96_cpt_inc2_ali1_ite12"].texto_vigente == "charrete;"
+    assert d["art96_cpt_inc2_ali2_ite9"].texto_vigente == "carro-de-mão;"
+    assert d["art96_cpt_inc1_ali2"].situacao == "revogado"
+    assert avisos == []
+
+
+def test_infracao_penalidade_e_medida_administrativa_continuam_o_dispositivo() -> None:
+    # Código de Trânsito, art. 162: cada inciso é uma infração, com a gravidade, a penalidade e
+    # a medida administrativa em linhas sem rótulo.
+    d, avisos = ler("ctb_162")
+
+    inciso = d["art162_cpt_inc1"].texto_vigente
+    assert inciso.startswith("sem possuir Carteira Nacional de Habilitação")
+    assert "\nInfração - gravíssima;" in inciso
+    assert "\nPenalidade - multa (três vezes);" in inciso
+    assert "\nMedida administrativa - retenção do veículo" in inciso
+    assert avisos == []
+
+
+def test_nota_sobre_a_infracao_sai_do_texto() -> None:
+    # Código de Trânsito: "Infração - gravíssima; (Infração com redação dada pela Lei nº 13.855,
+    # de 8/7/2019)" e "(Graduação da infração acrescida pela Lei nº 11.334...)".
+    resultado = ler_html(
+        html(
+            "Art. 218. Transitar em velocidade superior à máxima permitida:",
+            "III - quando a velocidade for superior à máxima em mais de 50%:",
+            "Infração - gravíssima; (Infração com redação dada pela Lei nº 13.855, de 8/7/2019)",
+            "Penalidade - multa (três vezes);"
+            " (Graduação da infração acrescida pela Lei nº 11.334, de 25/7/2006)",
+        )
+    )
+    inciso = {d.id_local: d for d in resultado.dispositivos}["art218_cpt_inc3"]
+
+    assert inciso.texto_vigente.endswith(
+        "\nInfração - gravíssima;\nPenalidade - multa (três vezes);"
+    )
+    assert inciso.notas_alteracao == [
+        "Infração com redação dada pela Lei nº 13.855, de 8/7/2019",
+        "Graduação da infração acrescida pela Lei nº 11.334, de 25/7/2006",
+    ]
+    assert resultado.avisos == []
+
+
+def test_inciso_vetado_em_lei_posterior() -> None:
+    # Código de Trânsito, art. 148-A, § 5º, I: "(VETADO na Lei nº 14.599, de 19/6/2023); e".
+    d, avisos = ler("ctb_148a")
+
+    inciso = d["art148-1_par5_inc1"]
+    assert inciso.situacao == "vetado"
+    assert inciso.texto_vigente == ""
+    assert inciso.notas_alteracao == ["VETADO na Lei nº 14.599, de 19/6/2023"]
+    # "vetado pelo Presidente da República, mantido pelo Congresso Nacional": o veto caiu e o
+    # parágrafo vige.
+    assert d["art148-1_par10"].situacao == "vigente"
+    assert avisos == []
+
+
+def test_dispositivo_vigente_sem_texto_na_fonte_gera_aviso() -> None:
+    # Código de Trânsito, art. 159, § 11: a fonte só traz a nota; o Planalto traz o texto.
+    d, avisos = ler("ctb_159")
+
+    assert d["art159_par11"].texto_vigente == ""
+    assert avisos == ["§ 11. (art159_par11) vigente e sem texto na fonte"]
+
+
+def test_ctb_inciso_revogado() -> None:
+    # Código de Trânsito, art. 40, IV: "(Revogado pela Lei nº ...)", sem texto.
+    d, avisos = ler("ctb_040")
+
+    inciso = d["art40_cpt_inc4"]
+    assert inciso.situacao == "revogado"
+    assert inciso.texto_vigente == ""
+    assert inciso.notas_alteracao and inciso.notas_alteracao[0].startswith("Revogado")
+    assert d["art40_cpt_inc3"].situacao == "vigente"
+    assert avisos == []

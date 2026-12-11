@@ -193,3 +193,15 @@ def test_manifesto_rejeita_valor_de_texto_desconhecido() -> None:
             planalto_url="p",
             texto="orignal",  # type: ignore[arg-type]
         )
+
+
+def test_manifesto_rejeita_valor_de_articulado_desconhecido() -> None:
+    with pytest.raises(ManifestoInvalido, match="'norma' ou 'anexo'"):
+        EntradaManifesto(
+            slug="x",
+            urn="u",
+            apelido="X",
+            fase=1,
+            planalto_url="p",
+            articulado="anexos",  # type: ignore[arg-type]
+        )

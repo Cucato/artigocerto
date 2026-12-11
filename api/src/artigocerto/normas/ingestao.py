@@ -80,7 +80,7 @@ def ingerir_norma(
     resultado = (
         ler_estruturado(dados)
         if metadados.estruturada
-        else ler_html(bruto_texto.decode("utf-8-sig"))
+        else ler_html(bruto_texto.decode("utf-8-sig"), entrada.articulado)
     )
     # O hash cobre as duas respostas: o texto pode mudar sem que o JSON mude.
     hash_bruto = hashlib.sha256(bruto_norma + bruto_texto).hexdigest()

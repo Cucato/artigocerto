@@ -9,6 +9,7 @@ alteração vêm em itálico ou como link no fim do parágrafo.
 import re
 import unicodedata
 from dataclasses import dataclass
+from typing import Literal
 
 from bs4 import BeautifulSoup
 from bs4.element import NavigableString, Tag
@@ -27,12 +28,17 @@ _ARTIGO = re.compile(
     rf"\s*{_ORDINAL}?{_LETRA}?\s*(?:[.\-–]\s*)?)(?P<resto>.*)$"
 )
 _PARAGRAFO_UNICO = re.compile(r"^(?P<rot>Par[áa]grafo\s+[úu]nico\.?\s*[-–]?\s*)(?P<resto>.*)$")
+# "§ lº", com a letra l no lugar do algarismo 1, é erro de digitação da fonte (CLT, art. 682).
 _PARAGRAFO = re.compile(
-    rf"^(?P<rot>§\s*(?P<num>\d+)\s*{_ORDINAL}?{_LETRA}?\.?\s*(?:[-–]\s*)?)(?P<resto>.*)$"
+    rf"^(?P<rot>§\s*(?P<num>\d+|l(?=[º°]))\s*{_ORDINAL}?{_LETRA}?\.?\s*(?:[-–]\s*)?)"
+    r"(?P<resto>.*)$"
 )
+# "Arts. 22 a 24. (Revogados pelo Decreto-Lei nº 926...)": vários artigos sem texto numa linha só.
+_INTERVALO = re.compile(r"^Arts\.\s*(?P<de>\d+)\s*a\s*(?P<ate>\d+)\s*\.?$")
 _INCISO = re.compile(rf"^(?P<rot>(?P<num>[IVXLCDM]+){_LETRA}?\s*[-–—]\s*)(?P<resto>.*)$")
 _ALINEA = re.compile(r"^(?P<rot>(?P<letra>[a-z])\)\s*)(?P<resto>.*)$")
-_ITEM = re.compile(r"^(?P<rot>(?P<num>\d+)[.)]\s*[-–]?\s*)(?P<resto>.*)$")
+# "1." e "1)", e também "1 - bicicleta" (Código de Trânsito, art. 96).
+_ITEM = re.compile(r"^(?P<rot>(?P<num>\d+)(?:[.)]\s*[-–]?|\s*[-–])\s*)(?P<resto>.*)$")
 
 # "rubrica": título sem rótulo, como o nome do crime acima de um artigo penal ou "DISPOSIÇÕES
 # FINAIS E TRANSITÓRIAS"; fica abaixo de todos os níveis numerados.
@@ -50,16 +56,20 @@ _INICIO_DE_NOTA = re.compile(
     r"subse[çc][ãa]o|t[íi]tulo|livro|parte|dispositivo|express[ãa]o|primitivo|reda[çc][ãa]o|"
     r"acrescid|inclu[íi]d|revogad|vetad|vide|retificad|regulament|vig[êe]ncia|"
     r"produ[çc][ãa]o de efeito|suprimid|renumerad|transformad|convertid|declarad|denomina|"
-    r"pena|para vig[êe]ncia)",
+    r"pena|para vig[êe]ncia|infra[çc][ãa]o|natureza|gradua[çc][ãa]o|medida administrativa)",
     re.IGNORECASE,
 )
 _PALAVRAS_DE_NOTA = re.compile(
     r"acrescid|redaç|revogad|\bvide\b|renumerad|transformad|vetad|retificad|incluíd|"
     r"suprimid|vigência|regulament|convertid|produção de efeito|alterad|substituíd|"
-    r"inconstitucional",
+    r"inconstitucional|atualizad|recepcionad",
     re.IGNORECASE,
 )
-_SO_VETADO = re.compile(r"^\(?\s*(vetad[oa]s?)\s*\)?\s*[.;]?$", re.IGNORECASE)
+# "(VETADO na Lei nº 14.599, de 19/6/2023); e" (Código de Trânsito, art. 148-A, § 5º, I): o veto
+# de um Dispositivo que outra lei tentou acrescentar.
+_SO_VETADO = re.compile(
+    r"^\(?\s*(vetad[oa]s?(?:\s+n[ao]s?\s+[^)]*)?)\s*\)?\s*[.;]?(?:\s*(?:e|ou))?$", re.IGNORECASE
+)
 _SO_REVOGADO = re.compile(r"^\(?\s*(revogad[oa]s?)\s*\)?\s*[.;]?$", re.IGNORECASE)
 _SITUACAO_POR_NOTA = [
     (re.compile(r"vetad", re.IGNORECASE), Situacao.VETADO),
@@ -67,7 +77,8 @@ _SITUACAO_POR_NOTA = [
     # ("prazo de vigência encerrado") e Dispositivo declarado inconstitucional pelo STF também.
     (
         re.compile(
-            r"revogad|transformad|renumerad|suprimid|vigência encerrad|inconstitucional",
+            r"revogad|transformad|renumerad|suprimid|vigência encerrad|inconstitucional|"
+            r"n[ãa]o recepcionad",
             re.IGNORECASE,
         ),
         Situacao.REVOGADO,
@@ -82,7 +93,7 @@ _SITUACAO_POR_NOTA = [
 _NAO_VIGE = re.compile(
     r"^[“\"]?(?:caput|artigo|par[áa]grafo|inciso|al[íi]nea|item|dispositivo)\b"
     r"(?:.*\b(?:acrescid|inclu[íi]d)[oa]s?\b.*(?:vig[êe]ncia encerrad|n[ãa]o mantid)"
-    r"|.*declarad[oa]s?\s+inconstitucional)",
+    r"|.*declarad[oa]s?\s+(?:inconstitucional|n[ãa]o recepcionad))",
     re.IGNORECASE,
 )
 # A nota sobre o artigo inteiro ("Artigo declarado inconstitucional") pode vir no fim de qualquer
@@ -99,12 +110,25 @@ _PROFUNDIDADE = {
     TipoDispositivo.ALINEA: 3,
     TipoDispositivo.ITEM: 4,
 }
-# "Pena - Detenção de..." e "Medida Administrativa - interdição..." (ECA) nos artigos penais
-# fazem parte do Dispositivo anterior.
-_PENA = re.compile(r"^(?:Pena|Medida Administrativa)\s*[-–:]")
+# "Pena - Detenção de..." e "Medida Administrativa - interdição..." (ECA) nos artigos penais, e
+# "Infração - grave;", "Penalidade - multa;" e "Medida administrativa - remoção do veículo." nas
+# infrações do Código de Trânsito, fazem parte do Dispositivo anterior.
+_PENA = re.compile(
+    r"^(?:(?:Penas?|Infra[çc][ãa]o|Penalidade|Medida [Aa]dministrativa)\s*[-–:]"
+    r"|Medida administrativa\s+[a-z])"
+)
 _PONTUACAO = re.compile(r"^[\s.;,:]*$")
 _ABRE_ASPAS = ('"', "“")
 _FECHA_ASPAS = ('"', "”")
+
+
+Articulado = Literal["norma", "anexo"]
+"""Onde está o texto a citar: no articulado da própria Norma ou no anexo que ela aprova, depois
+da assinatura (a CLT é o anexo do Decreto-Lei 5.452)."""
+
+
+class AnexoAusente(Exception):
+    """A Norma marcada `articulado: anexo` não tem artigos depois do fecho."""
 
 
 @dataclass
@@ -115,7 +139,8 @@ class _Bloco:
 
 
 def _normalizar(texto: str) -> str:
-    return " ".join(texto.replace("\xa0", " ").split())
+    # O hífen invisível (U+00AD) às vezes vem antes do rótulo: "­­­I - na admissão" (CLT, art. 168).
+    return " ".join(texto.replace("\xa0", " ").replace("\xad", "").split())
 
 
 def _sem_acento(palavra: str) -> str:
@@ -314,12 +339,14 @@ class _Leitor:
         # Rubrica em letras normais (ex.: nome do crime) vale só para o artigo seguinte.
         self.rubrica_de_um_artigo = False
         self.rubrica_usada = False
+        # Posição do fecho na lista de elementos, se houver: o anexo começa logo depois.
+        self.fecho: int | None = None
 
-    def ler(self, sopa: BeautifulSoup) -> ResultadoParse:
-        elementos = sopa.find_all(["p", "h1", "h2", "h3", "h4", "h5", "h6"])
+    def ler(self, elementos: list[Tag]) -> ResultadoParse:
         for posicao, elemento in enumerate(elementos):
             if (linha := elemento.find_parent("tr")) is not None:
                 if self._linha_de_tabela(linha):
+                    self.fecho = posicao
                     self._avisar_artigos_depois_do_fecho(elementos[posicao + 1 :])
                     break
                 continue
@@ -328,12 +355,21 @@ class _Leitor:
                 self.titulo_em_aberto = None
                 continue
             if self._fecho(bloco.texto):
+                self.fecho = posicao
                 self._avisar_artigos_depois_do_fecho(elementos[posicao + 1 :])
                 break
             self._processar(bloco)
         _realocar_notas(self.dispositivos)
         _artigos_fora_de_vigencia(self.dispositivos)
         consolidar_situacao_dos_artigos(self.dispositivos)
+        # Ex.: Código de Trânsito, art. 159, § 11: só a nota, sem o texto que o Planalto traz.
+        self.avisos.extend(
+            f"{d.rotulo} ({d.id_local}) vigente e sem texto na fonte"
+            for d in self.dispositivos
+            if d.situacao is Situacao.VIGENTE
+            and not d.texto_vigente
+            and d.tipo is not TipoDispositivo.ARTIGO
+        )
         return ResultadoParse(self.dispositivos, self.avisos)
 
     def _avisar_artigos_depois_do_fecho(self, restantes: list[Tag]) -> None:
@@ -398,9 +434,24 @@ class _Leitor:
             if self.ultimo_foi_dispositivo:
                 self.dispositivos[-1].notas_alteracao.extend(bloco.notas)
             return
+        if self._frase_partida(bloco):
+            return
         if not _PENA.match(bloco.texto):
             self.avisos.append(f"parágrafo sem rótulo anexado ao anterior: {bloco.texto[:80]}")
         self._continuar_ultimo(bloco)
+
+    def _frase_partida(self, bloco: _Bloco) -> bool:
+        """A fonte às vezes parte uma frase em dois parágrafos (CLT, art. 791-A: "...15% (quinze
+        por" + "cento) sobre o valor..."). O Dispositivo anterior termina sem pontuação e o
+        parágrafo seguinte começa em minúscula: é a mesma frase, junta com espaço."""
+        if not self.dispositivos or not bloco.texto[:1].islower():
+            return False
+        ultimo = self.dispositivos[-1]
+        if not ultimo.texto_vigente or ultimo.texto_vigente[-1] in '.;:!?)"”':
+            return False
+        ultimo.texto_vigente = f"{ultimo.texto_vigente} {bloco.texto}"
+        ultimo.notas_alteracao.extend(bloco.notas)
+        return True
 
     @property
     def contexto(self) -> str:
@@ -481,12 +532,17 @@ class _Leitor:
         para" + "a Investigação de Crimes..."). Depois de uma linha em branco ou de outro bloco,
         é uma rubrica: um título sem rótulo, que entra no contexto.
         """
-        if not bloco.texto or not (bloco.centralizado or _em_caixa_alta(bloco.texto)):
+        if not bloco.texto:
+            return False
+        destaque = bloco.centralizado or _em_caixa_alta(bloco.texto)
+        # Sem destaque, só continua um nome ainda aberto: texto de artigo nunca vem colado no nome
+        # de um título sem o rótulo "Art.".
+        if not destaque and em_aberto is None:
             return False
         # Antes do primeiro título, linhas assim são a epígrafe e a ementa da Norma.
         if self.artigo is None and not self.hierarquia:
             return False
-        if em_aberto is not None and not _NOVO_TITULO.match(bloco.texto):
+        if em_aberto is not None and (not destaque or not _NOVO_TITULO.match(bloco.texto)):
             rotulo, nome = self.hierarquia[em_aberto]
             if nome:
                 self.hierarquia[em_aberto] = (rotulo, f"{nome} {bloco.texto}")
@@ -568,30 +624,51 @@ class _Leitor:
         self.alinea = None
         return True
 
+    def _usar_rubrica(self) -> None:
+        """Rubrica em letras normais vale só para o artigo seguinte: sai no segundo."""
+        if "rubrica" in self.hierarquia:
+            if self.rubrica_de_um_artigo and self.rubrica_usada:
+                self.hierarquia.pop("rubrica")
+            self.rubrica_usada = True
+
+    def _intervalo(self, bloco: _Bloco) -> bool:
+        """ "Arts. 22 a 24. (Revogados ...)" vira os arts. 22, 23 e 24, cada um com a nota e sem
+        texto, como se a fonte tivesse uma linha para cada."""
+        m = _INTERVALO.match(bloco.texto)
+        if not m or not bloco.notas or int(m["de"]) >= int(m["ate"]):
+            return False
+        self.viu_artigo = True
+        self.pulado = None
+        for numero in range(int(m["de"]), int(m["ate"]) + 1):
+            self._novo_artigo(f"art{numero}", f"Art. {numero}.", "", list(bloco.notas))
+        return True
+
+    def _novo_artigo(
+        self, id_local: str, rotulo: str, texto_do_caput: str, notas: list[str]
+    ) -> None:
+        self.paragrafo = self.inciso = self.alinea = None
+        self.artigo = None
+        self._usar_rubrica()
+        artigo = self._adicionar(id_local, TipoDispositivo.ARTIGO, rotulo, "", [], None)
+        self.artigo = artigo
+        self.caput = self._adicionar(
+            f"{artigo}_cpt", TipoDispositivo.CAPUT, "caput", texto_do_caput, notas, artigo
+        )
+
     def _dispositivo(self, bloco: _Bloco) -> bool:
         texto, notas = bloco.texto, bloco.notas
         if self._pular(texto, notas):
             return True
+        if self._intervalo(bloco):
+            return True
 
         if m := _ARTIGO.match(texto):
-            self.paragrafo = self.inciso = self.alinea = None
-            self.artigo = None
-            if "rubrica" in self.hierarquia:
-                if self.rubrica_de_um_artigo and self.rubrica_usada:
-                    self.hierarquia.pop("rubrica")
-                self.rubrica_usada = True
             numero = m["num"].replace(".", "")
-            artigo = self._adicionar(
+            self._novo_artigo(
                 f"art{numero}{_sufixo_letra(_letra(m) or m['letra_colada'])}",
-                TipoDispositivo.ARTIGO,
                 _rotulo(m),
-                "",
-                [],
-                None,
-            )
-            self.artigo = artigo
-            self.caput = self._adicionar(
-                f"{artigo}_cpt", TipoDispositivo.CAPUT, "caput", m["resto"], notas, artigo
+                m["resto"],
+                notas,
             )
             return True
         if self.artigo is None:
@@ -610,10 +687,11 @@ class _Leitor:
             return True
         if m := _PARAGRAFO.match(texto):
             self.inciso = self.alinea = None
+            numero = m["num"].replace("l", "1")
             self.paragrafo = self._adicionar(
-                f"{self.artigo}_par{m['num']}{_sufixo_letra(_letra(m))}",
+                f"{self.artigo}_par{numero}{_sufixo_letra(_letra(m))}",
                 TipoDispositivo.PARAGRAFO,
-                _rotulo(m),
+                _rotulo(m).replace(f"§ {m['num']}", f"§ {numero}"),
                 m["resto"],
                 notas,
                 self.artigo,
@@ -655,8 +733,24 @@ class _Leitor:
         return False
 
 
-def ler_html(html: str) -> ResultadoParse:
-    return _Leitor().ler(BeautifulSoup(html, "html.parser"))
+def ler_html(html: str, articulado: Articulado = "norma") -> ResultadoParse:
+    sopa = BeautifulSoup(html, "html.parser")
+    elementos = sopa.find_all(["p", "h1", "h2", "h3", "h4", "h5", "h6"])
+    leitor = _Leitor()
+    resultado = leitor.ler(elementos)
+    if articulado == "norma":
+        return resultado
+    # O articulado da própria Norma ("Fica aprovada a Consolidação...") fica de fora: o que se
+    # cita é o anexo, lido do zero, com ids e contexto próprios.
+    restantes = elementos[leitor.fecho + 1 :] if leitor.fecho is not None else []
+    anexo = _Leitor().ler(restantes)
+    if not any(d.tipo is TipoDispositivo.ARTIGO for d in anexo.dispositivos):
+        raise AnexoAusente("marcada `articulado: anexo`, mas não há artigos depois do fecho")
+    artigos_da_norma = sum(1 for d in resultado.dispositivos if d.tipo is TipoDispositivo.ARTIGO)
+    anexo.avisos.insert(
+        0, f"articulado da própria Norma ({artigos_da_norma} artigos) ignorado: lido o anexo"
+    )
+    return anexo
 
 
 def _artigos_fora_de_vigencia(dispositivos: list[Dispositivo]) -> None:

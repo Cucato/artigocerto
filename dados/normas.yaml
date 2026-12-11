@@ -147,3 +147,33 @@ normas:
     observacao: >-
       Comparada com o Planalto em 10/12/2026: o Planalto cita a MP 871/2019, que a compilação não
       cita (candidata a Divergência, #62). A fonte não informa o idioma do texto.
+
+  - slug: clt
+    urn: urn:lex:br:federal:decreto.lei:1943-05-01;5452
+    apelido: CLT
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm
+    articulado: anexo
+    observacao: >-
+      O Decreto-Lei só aprova a Consolidação, que vem como anexo depois da assinatura: a
+      ingestão lê o anexo, e os arts. 1º e 2º do próprio Decreto-Lei ficam de fora. Comparada
+      artigo a artigo com a página compilada do Planalto em 11/12/2026: 840 artigos vigentes, os
+      mesmos nas duas, menos o art. 594, revogado pela Lei 4.589/1964 na compilação e com texto
+      no Planalto (candidata a Divergência, #62). As duas citam a Lei 15.377/2026 como alteração
+      mais recente; o Planalto também cita as MPs 1.170/2023 e 1.259/2024 e as Leis 14.599/2023 e
+      15.156/2025, que a compilação não cita (#62). Os §§ 4º e 5º do art. 134, o § 8º do art. 392
+      e o art. 392-D só trazem "Vide Lei nº 15.371/2026" e ficam de fora. Erro de digitação na
+      fonte: art. 682, "§ lº", com a letra l, lido como § 1º.
+
+  - slug: codigo-de-transito
+    urn: urn:lex:br:federal:lei:1997-09-23;9503
+    apelido: Código de Trânsito
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l9503.htm
+    observacao: >-
+      Comparada artigo a artigo com a página compilada do Planalto em 11/12/2026: 364 artigos
+      vigentes, os mesmos nas duas. As duas citam a Lei 15.503/2026 como alteração mais recente;
+      o Planalto também cita a MP 1.360/2026, que a compilação não cita (candidata a Divergência,
+      #62). O art. 159, § 11, vem só com a nota, sem o texto que o Planalto traz (Correção de
+      fonte na #61). O art. 282-A, § 5º, só traz "Vide Lei nº 14.440/2022", nas duas, e fica de
+      fora.
