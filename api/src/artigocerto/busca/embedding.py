@@ -35,6 +35,11 @@ HASH_SESSAO = "dbc127ba0052199910051dab170c3632d922fd08ba4118b8b979f2da664d7971"
 NOME_MODELO = "embeddinggemma-300m"
 DIMENSAO = 768
 MAXIMO_TOKENS = 2048
+# Um lote ocupa `Trechos * tokens do mais longo` posições (com enchimento), e a memória da
+# inferência cresce com elas e, na atenção, com o quadrado do comprimento. Com 8.192 posições o
+# pico do embedding fica abaixo de 900 MB (docs/conceitos/embeddings-e-cosseno.md, seção 7).
+ORCAMENTO_LOTE = 8192
+MAXIMO_LOTE = 16
 
 # Prompts de tarefa do EmbeddingGemma: o modelo é assimétrico, Pergunta e documento entram
 # com prefixos diferentes. Mudar um deles exige uma nova Indexação.
@@ -215,7 +220,7 @@ class Embedder:
         arquivo_tokenizer = str(diretorio / "tokenizer.json")
         self._tokenizer = Tokenizer.from_file(arquivo_tokenizer)
         self._tokenizer.enable_truncation(MAXIMO_TOKENS)
-        self._tokenizer.enable_padding()
+        self._enchimento = self._tokenizer.token_to_id("<pad>")
         # Para contar, sem truncamento: um artigo de 3.000 tokens precisa aparecer como 3.000.
         self._contador = Tokenizer.from_file(arquivo_tokenizer)
         self._sessao = ort.InferenceSession(
@@ -247,20 +252,51 @@ class Embedder:
     def vetorizar_trechos(self, trechos: list[str]) -> Vetores:
         return self._vetorizar([PROMPT_TRECHO + t for t in trechos])
 
-    def _vetorizar(self, textos: list[str], lote: int = 16) -> Vetores:
+    def _vetorizar(self, textos: list[str]) -> Vetores:
         if not textos:
             return np.zeros((0, DIMENSAO), dtype=np.float32)
-        # Lotes de textos de tamanho parecido desperdiçam menos padding.
-        ordem = sorted(range(len(textos)), key=lambda i: len(textos[i]))
+        # Só os ids, tokenizados em blocos: os objetos que o `encode_batch` devolve para os
+        # milhares de Trechos do Acervo de uma vez ocupariam uns 200 MB.
+        tokens_por_texto = [
+            np.array(codificado.ids, dtype=np.int64)
+            for inicio in range(0, len(textos), 256)
+            for codificado in self._tokenizer.encode_batch(textos[inicio : inicio + 256])
+        ]
         vetores = np.zeros((len(textos), DIMENSAO), dtype=np.float32)
-        for inicio in range(0, len(ordem), lote):
-            indices = ordem[inicio : inicio + lote]
-            codificados = self._tokenizer.encode_batch([textos[i] for i in indices])
-            entradas = {
-                "input_ids": np.array([c.ids for c in codificados], dtype=np.int64),
-                "attention_mask": np.array([c.attention_mask for c in codificados], dtype=np.int64),
-            }
-            (embeddings,) = self._sessao.run(["sentence_embedding"], entradas)
+        for indices in dividir_em_lotes([len(t) for t in tokens_por_texto]):
+            comprimento = max(len(tokens_por_texto[i]) for i in indices)
+            # Enchimento à direita, até o mais longo do lote; a máscara manda o modelo ignorá-lo.
+            ids = np.full((len(indices), comprimento), self._enchimento, dtype=np.int64)
+            mascara = np.zeros_like(ids)
+            for linha, i in enumerate(indices):
+                tokens = tokens_por_texto[i]
+                ids[linha, : len(tokens)] = tokens
+                mascara[linha, : len(tokens)] = 1
+            (embeddings,) = self._sessao.run(
+                ["sentence_embedding"], {"input_ids": ids, "attention_mask": mascara}
+            )
             vetores[indices] = embeddings
         comprimentos = np.linalg.norm(vetores, axis=1, keepdims=True)
         return (vetores / comprimentos).astype(np.float32)
+
+
+def dividir_em_lotes(
+    comprimentos: list[int], orcamento: int = ORCAMENTO_LOTE, maximo: int = MAXIMO_LOTE
+) -> list[list[int]]:
+    """Os índices dos textos em lotes, do mais curto ao mais longo, pelo número de tokens.
+
+    Em ordem crescente, quem entra é sempre o mais longo do lote: ele cabe enquanto
+    `(Trechos já no lote + 1) * comprimento dele` não passa do orçamento. Um texto que sozinho
+    passa do orçamento vai num lote só dele. Textos de comprimento parecido no mesmo lote
+    também desperdiçam menos enchimento.
+    """
+    lotes: list[list[int]] = []
+    lote: list[int] = []
+    for i in sorted(range(len(comprimentos)), key=comprimentos.__getitem__):
+        if lote and (len(lote) == maximo or (len(lote) + 1) * comprimentos[i] > orcamento):
+            lotes.append(lote)
+            lote = []
+        lote.append(i)
+    if lote:
+        lotes.append(lote)
+    return lotes

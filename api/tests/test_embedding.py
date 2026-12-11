@@ -15,9 +15,11 @@ import pytest
 from artigocerto.busca.embedding import (
     DIMENSAO,
     HASH_SESSAO,
+    ORCAMENTO_LOTE,
     REVISAO,
     Embedder,
     derivar_grafo,
+    dividir_em_lotes,
 )
 from artigocerto.config import Configuracao
 
@@ -59,6 +61,40 @@ def test_pergunta_e_trecho_usam_prompts_diferentes(embedder: Embedder) -> None:
 def test_contar_tokens_usa_o_tokenizer_do_modelo(embedder: Embedder) -> None:
     assert embedder.contar_tokens("O consumidor pode desistir do contrato") < 15
     assert embedder.contar_tokens("") == 0
+
+
+def test_vetor_nao_depende_do_lote(embedder: Embedder) -> None:
+    # Sozinho, o Trecho curto não tem enchimento; ao lado de um longo, recebe dezenas de <pad>.
+    curto = "O consumidor pode desistir do contrato no prazo de 7 dias."
+    longo = " ".join(["Parágrafo único. O fornecedor responde pelos vícios do produto."] * 20)
+
+    sozinho = embedder.vetorizar_trechos([curto])[0]
+    no_lote = embedder.vetorizar_trechos([longo, curto])[1]
+
+    assert float(np.max(np.abs(sozinho - no_lote))) < 1e-5
+
+
+def test_lotes_vao_do_mais_curto_ao_mais_longo() -> None:
+    lotes = dividir_em_lotes([30, 10, 20], orcamento=100, maximo=2)
+
+    assert lotes == [[1, 2], [0]]
+
+
+def test_lote_respeita_o_orcamento_de_posicoes() -> None:
+    # #80: 16 Trechos de 1.288 tokens no mesmo lote eram 20.608 posições, quase 2 GB de pico.
+    comprimentos = [100] * 40 + [1288] * 16
+
+    lotes = dividir_em_lotes(comprimentos)
+
+    assert sorted(i for lote in lotes for i in lote) == list(range(len(comprimentos)))
+    for lote in lotes:
+        assert len(lote) * max(comprimentos[i] for i in lote) <= ORCAMENTO_LOTE
+        assert len(lote) <= 16
+    assert [len(lote) for lote in lotes] == [16, 16, 8, 6, 6, 4]
+
+
+def test_texto_maior_que_o_orcamento_vai_sozinho() -> None:
+    assert dividir_em_lotes([10, 50, 10], orcamento=40) == [[0, 2], [1]]
 
 
 @pytest.fixture(scope="module")
