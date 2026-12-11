@@ -80,11 +80,13 @@ WITH citados AS (
 )
 SELECT n.slug, n.nome_oficial, n.apelido, n.urn, n.planalto_url, n.consultada_em,
        a.id_local, COALESCE(a.id_original, a.id_local), a.rotulo, a.notas_alteracao,
-       d.id_local, d.tipo, d.pai, d.rotulo, d.texto_vigente, d.notas_alteracao
+       d.id_local, d.tipo, d.pai, d.rotulo, d.texto_vigente, d.notas_alteracao,
+       cf.nota, cf.conferida_em
 FROM citados c
 JOIN norma n ON n.id = c.norma_id
 JOIN dispositivo a ON a.norma_id = c.norma_id AND a.id_local = c.artigo
 JOIN dispositivo d ON d.norma_id = c.norma_id AND d.artigo = c.artigo
+LEFT JOIN correcao cf ON cf.id = d.correcao_ref
 WHERE d.id <> a.id AND d.situacao = 'vigente'
 ORDER BY n.id, d.ordem
 """
@@ -151,6 +153,8 @@ async def _carregar_artigos(
         rotulo,
         texto,
         notas,
+        nota_da_correcao,
+        correcao_conferida_em,
     ) in await cursor.fetchall():
         chave = f"{slug}:{artigo_id_local}"
         artigo = artigos.setdefault(
@@ -170,11 +174,18 @@ async def _carregar_artigos(
         )
         id_citavel = f"{slug}:{id_local}"
         pai_citavel = f"{slug}:{pai}" if pai else None
+        if nota_da_correcao is not None:
+            notas = [*notas, _nota_de_correcao(nota_da_correcao, correcao_conferida_em)]
         artigo.dispositivos.append(
             _Dispositivo(id_citavel, tipo, pai_citavel, rotulo, texto, notas)
         )
         artigo_de[id_citavel] = chave
     return artigos, artigo_de
+
+
+def _nota_de_correcao(nota: str, conferida_em: date) -> str:
+    """A Correção de fonte vira mais uma Nota de alteração, dizendo que não é texto da fonte."""
+    return f"{nota} (Correção de fonte do ArtigoCerto, conferida em {conferida_em:%d/%m/%Y})"
 
 
 def _cartao(marcador: int, artigo: _Artigo, citados: set[str]) -> CartaoDeCitacao:

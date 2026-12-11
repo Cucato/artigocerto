@@ -1,0 +1,196 @@
+# Correções de fonte (ADR 0003): ajustes curados à mão sobre o snapshot, aplicados no `carregar`.
+# Cada Correção corrige um Dispositivo (ou uma faixa de artigos revogados) e diz qual Norma causou
+# a mudança, onde foi conferida e quando. As regras estão em docs/conceitos/correcoes-de-fonte.md.
+# `test_correcoes.py` falha quando a fonte passar a trazer o que uma Correção corrige: aí ela sai.
+
+correcoes:
+  # Código Civil (Lei 10.406/2002)
+
+  - norma: codigo-civil
+    dispositivo: art44_cpt_inc4
+    texto: as organizações religiosas;
+    causa: Lei nº 10.825, de 22 de dezembro de 2003
+    nota: >-
+      Vigente: a Lei nº 14.382 de 27/06/2022 revogou o inciso VI, e não este
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/lei/l14382.htm
+    conferida_em: 2026-12-11
+    observacao: >-
+      A árvore da fonte dá o inciso IV como revogado pela Lei 14.382/2022, mas a lei revoga o
+      inciso VI (a EIRELI). O Planalto e a compilação em HTML da própria fonte trazem o IV.
+
+  - norma: codigo-civil
+    dispositivo: art44_cpt_inc7
+    incluir_depois_de: art44_cpt_inc6
+    tipo: inciso
+    rotulo: VII –
+    texto: os empreendimentos de economia solidária.
+    causa: Lei nº 15.068, de 23 de dezembro de 2024
+    nota: Incluído pela Lei nº 15.068 de 23/12/2024
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l15068.htm
+    conferida_em: 2026-12-11
+    observacao: >-
+      Art. 15 da Lei 15.068/2024. A árvore da fonte não tem a mudança; a compilação em HTML da
+      própria fonte tem.
+
+  - norma: codigo-civil
+    dispositivo: art44_par2
+    texto: >-
+      As disposições concernentes às associações aplicam-se subsidiariamente aos empreendimentos
+      de economia solidária e às sociedades que são objeto do Livro II da Parte Especial deste
+      Código.
+    causa: Lei nº 15.068, de 23 de dezembro de 2024
+    nota: Redação dada pela Lei nº 15.068 de 23/12/2024
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l15068.htm
+    conferida_em: 2026-12-11
+
+  - norma: codigo-civil
+    dispositivo: art59_cpt_inc3
+    situacao: revogado
+    causa: Lei nº 11.127, de 28 de junho de 2005
+    nota: Revogado pela Lei nº 11.127 de 28/06/2005
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2005/lei/l11127.htm
+    conferida_em: 2026-12-11
+    observacao: >-
+      A Lei 11.127/2005 deu nova redação ao art. 59 só com os incisos I e II. A fonte aplicou a
+      nova redação aos dois e manteve os incisos III e IV do texto original.
+
+  - norma: codigo-civil
+    dispositivo: art59_cpt_inc4
+    situacao: revogado
+    causa: Lei nº 11.127, de 28 de junho de 2005
+    nota: Revogado pela Lei nº 11.127 de 28/06/2005
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2005/lei/l11127.htm
+    conferida_em: 2026-12-11
+
+  - norma: codigo-civil
+    dispositivo: art206_par1_inc2
+    situacao: revogado
+    causa: Lei nº 15.040, de 9 de dezembro de 2024
+    nota: Revogado pela Lei nº 15.040 de 09/12/2024
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l15040.htm
+    conferida_em: 2026-12-11
+    observacao: Art. 133 da Lei 15.040/2024 (marco legal dos seguros), em vigor desde dez/2025.
+
+  - norma: codigo-civil
+    dispositivo: art757
+    ate: art802
+    situacao: revogado
+    causa: Lei nº 15.040, de 9 de dezembro de 2024
+    nota: Revogado pela Lei nº 15.040 de 09/12/2024
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l15040.htm
+    conferida_em: 2026-12-11
+    observacao: >-
+      Art. 133 da Lei 15.040/2024 (marco legal dos seguros), em vigor desde dez/2025: o contrato
+      de seguro inteiro (Capítulo XV do Título VI do Livro I da Parte Especial).
+
+  - norma: codigo-civil
+    dispositivo: art1510-4_cpt
+    texto: >-
+      Em caso de alienação de qualquer das unidades sobrepostas, terão direito de preferência, em
+      igualdade de condições com terceiros, os titulares da construção-base e da laje, nessa
+      ordem, que serão cientificados por escrito para que se manifestem no prazo de trinta dias,
+      salvo se o contrato dispuser de modo diverso.
+    causa: Lei nº 13.465, de 11 de julho de 2017
+    nota: Texto conforme a Lei nº 13.465 de 11/07/2017; a fonte trazia "essa ordem"
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2017/lei/l13465.htm
+    conferida_em: 2026-12-11
+
+  - norma: codigo-civil
+    dispositivo: art1783-1_par10
+    texto: >-
+      O apoiador pode solicitar ao juiz a exclusão de sua participação do processo de tomada de
+      decisão apoiada, sendo seu desligamento condicionado à manifestação do juiz sobre a matéria.
+    causa: Lei nº 13.146, de 6 de julho de 2015
+    nota: Texto conforme a Lei nº 13.146 de 06/07/2015; a fonte trazia acentos corrompidos
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm
+    conferida_em: 2026-12-11
+
+  - norma: codigo-civil
+    dispositivo: art1783-1_par11
+    texto: >-
+      Aplicam-se à tomada de decisão apoiada, no que couber, as disposições referentes à prestação
+      de contas na curatela.
+    causa: Lei nº 13.146, de 6 de julho de 2015
+    nota: Texto conforme a Lei nº 13.146 de 06/07/2015; a fonte trazia acentos corrompidos
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm
+    conferida_em: 2026-12-11
+
+  # Estatuto da Pessoa Idosa (Lei 10.741/2003)
+
+  - norma: estatuto-pessoa-idosa
+    dispositivo: art94_cpt
+    texto: >-
+      Aos crimes previstos nesta Lei aplicam-se, no que couber, as disposições do Decreto-Lei nº
+      2.848, de 7 de dezembro de 1940 (Código Penal), e do Decreto-Lei nº 3.689, de 3 de outubro
+      de 1941 (Código de Processo Penal).
+    causa: Lei nº 15.163, de 3 de julho de 2025
+    nota: Caput com redação dada pela Lei nº 15.163, de 3/7/2025
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15163.htm
+    conferida_em: 2026-12-11
+
+  - norma: estatuto-pessoa-idosa
+    dispositivo: art94_par1u
+    incluir_depois_de: art94_cpt
+    tipo: paragrafo
+    rotulo: Parágrafo único.
+    texto: >-
+      Aos crimes previstos nesta Lei e aos crimes praticados com violência contra a pessoa idosa,
+      independentemente da pena prevista, não se aplica a Lei nº 9.099, de 26 de setembro de 1995.
+    causa: Lei nº 15.163, de 3 de julho de 2025
+    nota: Parágrafo acrescido pela Lei nº 15.163, de 3/7/2025
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15163.htm
+    conferida_em: 2026-12-11
+
+  - norma: estatuto-pessoa-idosa
+    dispositivo: art99_cpt
+    texto: |-
+      Expor a perigo a integridade e a saúde, física ou psíquica, da pessoa idosa, submetendo-a a condições desumanas ou degradantes ou privando-a de alimentos e cuidados indispensáveis, quando obrigado a fazê-lo, ou sujeitando-a a trabalho excessivo ou inadequado:
+      Pena - reclusão, de 2 (dois) a 5 (cinco) anos.
+    causa: Lei nº 15.163, de 3 de julho de 2025
+    nota: Pena com redação dada pela Lei nº 15.163, de 3/7/2025
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15163.htm
+    conferida_em: 2026-12-11
+
+  - norma: estatuto-pessoa-idosa
+    dispositivo: art99_par1
+    texto: |-
+      Se do fato resulta lesão corporal de natureza grave:
+      Pena - reclusão, de 3 (três) a 7 (sete) anos.
+    causa: Lei nº 15.163, de 3 de julho de 2025
+    nota: Pena com redação dada pela Lei nº 15.163, de 3/7/2025
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15163.htm
+    conferida_em: 2026-12-11
+
+  - norma: estatuto-pessoa-idosa
+    dispositivo: art99_par2
+    texto: |-
+      Se resulta a morte:
+      Pena - reclusão, de 8 (oito) a 14 (quatorze) anos.
+    causa: Lei nº 15.163, de 3 de julho de 2025
+    nota: Pena com redação dada pela Lei nº 15.163, de 3/7/2025
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15163.htm
+    conferida_em: 2026-12-11
+
+  # ECA (Lei 8.069/1990)
+
+  - norma: eca
+    dispositivo: art260-5_cpt_inc2_dup2
+    id_novo: art260-5_cpt_inc3
+    rotulo: III -
+    causa: Lei nº 12.594, de 18 de janeiro de 2012
+    nota: Inciso III conforme a Lei nº 12.594, de 18/1/2012; a fonte o numerava como um segundo II
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12594.htm
+    conferida_em: 2026-12-11
+
+  # Código de Trânsito (Lei 9.503/1997)
+
+  - norma: codigo-de-transito
+    dispositivo: art159_par11
+    situacao: revogado
+    causa: Lei nº 14.071, de 13 de outubro de 2020
+    nota: Revogado pela Lei nº 14.071, de 13/10/2020
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2020/lei/l14071.htm
+    conferida_em: 2026-12-11
+    observacao: >-
+      A Lei 14.071/2020 deu ao § 11 a redação "(Revogado)." A fonte registra a nova redação na
+      nota, mas deixa o parágrafo vigente e sem texto.

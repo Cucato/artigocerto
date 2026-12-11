@@ -12,9 +12,9 @@ from artigocerto.busca.consultas import (
     obter_indexacao_ativa,
 )
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
-from artigocerto.normas.carga import carregar_acervo
 from tests.apoio import (
     VetorizadorFalso,
+    carregar,
     ingerir_sem_rede,
     preparar_dados,
     um_trecho_por_artigo,
@@ -173,7 +173,7 @@ def test_recarregar_o_acervo_preserva_os_trechos(banco_com_acervo: str, tmp_path
     ingerir_sem_rede(dados)
     with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
         relatorio = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
-        recargas = carregar_acervo(conexao, dados / "snapshot")
+        recargas = carregar(conexao, dados)
         trechos = conexao.execute(
             "SELECT count(*) FROM trecho WHERE indexacao_id = %s", (relatorio.indexacao_id,)
         ).fetchone()
@@ -195,7 +195,7 @@ def test_texto_alterado_na_recarga_avisa_que_a_indexacao_ficou_desatualizada(
     )
     with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
         relatorio = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
-        recargas = carregar_acervo(conexao, dados / "snapshot")
+        recargas = carregar(conexao, dados)
         trechos = conexao.execute(
             "SELECT count(*) FROM trecho WHERE indexacao_id = %s", (relatorio.indexacao_id,)
         ).fetchone()

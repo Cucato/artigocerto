@@ -345,6 +345,48 @@ def test_norma_estruturada_usa_o_id_original_no_link_do_normas_leg_br(
     )
 
 
+def test_correcao_de_fonte_aparece_no_cartao_como_nota_de_alteracao(
+    cliente_real: TestClient, llm: LLMRoteirizado
+) -> None:
+    # A fonte não tem o inciso VII do art. 44 (Lei 15.068/2024): a Correção de fonte o inclui,
+    # e o Trecho indexado já tem o texto corrigido (tests/apoio.py, CORRECOES).
+    llm.roteiro.append(
+        resposta_do_llm(
+            "Sim, o empreendimento de economia solidária é pessoa jurídica de direito privado [1].",
+            (1, ["codigo-civil:art44_cpt_inc7"]),
+        )
+    )
+
+    corpo = perguntar(
+        cliente_real, "Empreendimento de economia solidária é pessoa jurídica de direito privado?"
+    )
+
+    assert "os empreendimentos de economia solidária." in contexto_enviado(llm)
+    [cartao] = corpo["cartoes"]
+    assert (cartao["norma_apelido"], cartao["artigo_rotulo"]) == ("Código Civil", "Art. 44.")
+    dispositivos = {d["id"]: d for d in cartao["dispositivos"]}
+    assert dispositivos["codigo-civil:art44_cpt_inc7"] == {
+        "id": "codigo-civil:art44_cpt_inc7",
+        "rotulo": "VII –",
+        "texto_vigente": "os empreendimentos de economia solidária.",
+        "notas_alteracao": [
+            "Incluído pela Lei nº 15.068 de 23/12/2024"
+            " (Correção de fonte do ArtigoCerto, conferida em 11/12/2026)"
+        ],
+        "destacado": False,
+    }
+    # A nota da Correção vem depois das notas da própria fonte.
+    assert dispositivos["codigo-civil:art44_cpt_inc4"]["notas_alteracao"] == [
+        "Incluído pela Lei nº 10.825 de 22/12/2003",
+        "Revogado pela Lei nº 14.382 de 27/06/2022",
+        "Vigente: a Lei nº 14.382 de 27/06/2022 revogou o inciso VI, e não este"
+        " (Correção de fonte do ArtigoCerto, conferida em 11/12/2026)",
+    ]
+    assert dispositivos["codigo-civil:art44_par3"]["notas_alteracao"] == [
+        "Incluído pela Lei nº 10.825 de 22/12/2003"
+    ]
+
+
 def test_pergunta_sem_relacao_e_recusada_pelo_corte_sem_chamar_o_llm(
     cliente_real: TestClient, llm: LLMRoteirizado, caplog: pytest.LogCaptureFixture
 ) -> None:

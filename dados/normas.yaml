@@ -49,15 +49,16 @@ normas:
     observacao: >-
       Norma estruturada, lida pela árvore de Dispositivos do JSON. Comparada com o Planalto em
       11/12/2026 (artigo a artigo, vigente ou não): batem, salvo os arts. 757 a 802 e o art. 206,
-      § 1º, II, revogados pela Lei 15.040/2024 (Correção de fonte na #61), e os arts. 1.768 a
-      1.772, que o Planalto dá como revogados pela Lei 13.105/2015 e a fonte como reincluídos
-      pela Lei 13.146/2015. A árvore também está atrás da compilação em HTML da própria fonte no
-      art. 44 (Lei 15.068/2024: inciso IV dado como revogado, inciso VII ausente, § 2º com a
-      redação antiga) e mantém os incisos III e IV do art. 59, que a Lei 11.127/2005 tirou.
-      Erros conhecidos na fonte: art. 1.783-A, §§ 10 e 11, com acentos corrompidos ("aÌ"); art.
-      1.510-D, "essa ordem" onde o Planalto diz "nessa ordem"; arts. 228 e 1.550, o parágrafo
-      único que virou § 1º pela Lei 13.146/2015 continua com o rótulo antigo. Candidatos a
-      Correção de fonte para a #61 e a #62.
+      § 1º, II, revogados pela Lei 15.040/2024, e os arts. 1.768 a 1.772, que o Planalto dá como
+      revogados pela Lei 13.105/2015 e a fonte como reincluídos pela Lei 13.146/2015. A árvore
+      também está atrás da compilação em HTML da própria fonte no art. 44 (Lei 15.068/2024:
+      inciso IV dado como revogado, inciso VII ausente, § 2º com a redação antiga) e mantém os
+      incisos III e IV do art. 59, que a Lei 11.127/2005 tirou. Erros conhecidos na fonte: art.
+      1.783-A, §§ 10 e 11, com acentos corrompidos ("aÌ"); art. 1.510-D, "essa ordem" onde a lei
+      diz "nessa ordem"; arts. 228 e 1.550, o parágrafo único que virou § 1º pela Lei 13.146/2015
+      continua com o rótulo antigo. Viraram Correção de fonte (dados/correcoes.yaml, #61) os
+      arts. 44, 59, 206, 757 a 802, 1.510-D e 1.783-A; os arts. 1.768 a 1.772, 228 e 1.550 ficam
+      para revisão (#62).
 
   - slug: estatuto-pessoa-idosa
     urn: urn:lex:br:federal:lei:2003-10-01;10741
@@ -66,7 +67,8 @@ normas:
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/2003/l10.741.htm
     observacao: >-
       Comparada com o Planalto em 10/12/2026: a compilação não traz as mudanças da Lei
-      15.163/2025, que o Planalto já traz (Correção de fonte na #61).
+      15.163/2025 nos arts. 94 e 99, que o Planalto já traz (Correção de fonte em
+      dados/correcoes.yaml).
 
   - slug: sac
     urn: urn:lex:br:federal:decreto:2026-10-09;13135
@@ -86,8 +88,8 @@ normas:
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8069.htm
     observacao: >-
       Comparada com o Planalto em 10/12/2026: as duas citam a Lei 15.556/2026 como alteração mais
-      recente. Erro conhecido na fonte: art. 260-E com dois incisos II, onde o Planalto diz II e
-      III (Correção de fonte na #61). O art. 10-A e o § 6º do art. 14 só trazem "Vide" de leis
+      recente. Erro conhecido na fonte: art. 260-E com dois incisos II, onde a Lei 12.594/2012
+      diz II e III (Correção de fonte em dados/correcoes.yaml). O art. 10-A e o § 6º do art. 14 só trazem "Vide" de leis
       ainda sem vigência e ficam de fora.
 
   - slug: estatuto-pessoa-deficiencia
@@ -192,6 +194,6 @@ normas:
       Comparada artigo a artigo com a página compilada do Planalto em 11/12/2026: 364 artigos
       vigentes, os mesmos nas duas. As duas citam a Lei 15.503/2026 como alteração mais recente;
       o Planalto também cita a MP 1.360/2026, que a compilação não cita (candidata a Divergência,
-      #62). O art. 159, § 11, vem só com a nota, sem o texto que o Planalto traz (Correção de
-      fonte na #61). O art. 282-A, § 5º, só traz "Vide Lei nº 14.440/2022", nas duas, e fica de
-      fora.
+      #62). O art. 159, § 11, vem vigente e sem texto, só com a nota da Lei 14.071/2020, que deu
+      a ele a redação "(Revogado)." (Correção de fonte em dados/correcoes.yaml). O art. 282-A,
+      § 5º, só traz "Vide Lei nº 14.440/2022", nas duas, e fica de fora.

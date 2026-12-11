@@ -14,6 +14,8 @@ from artigocerto.__main__ import app
 from artigocerto.busca.chunking import ArtigoParaChunking, TrechoNovo
 from artigocerto.busca.embedding import IdentidadeDoModelo, Vetores
 from artigocerto.busca.indexacao import indexar
+from artigocerto.normas.carga import RelatorioCarga, carregar_acervo
+from artigocerto.normas.correcoes import ler_correcoes
 
 FIXTURES = Path(__file__).parent / "fixtures" / "brutos"
 
@@ -66,11 +68,49 @@ normas:
     planalto_url: https://www.planalto.gov.br/ccivil_03/leis/l8009.htm
 """
 
+# As Correções reais do art. 44 do Código Civil, que está no recorte (dados/correcoes.yaml).
+CORRECOES = """
+correcoes:
+  - norma: codigo-civil
+    dispositivo: art44_cpt_inc4
+    texto: as organizações religiosas;
+    causa: Lei nº 10.825, de 22 de dezembro de 2003
+    nota: "Vigente: a Lei nº 14.382 de 27/06/2022 revogou o inciso VI, e não este"
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/lei/l14382.htm
+    conferida_em: 2026-12-11
+  - norma: codigo-civil
+    dispositivo: art44_cpt_inc7
+    incluir_depois_de: art44_cpt_inc6
+    tipo: inciso
+    rotulo: VII –
+    texto: os empreendimentos de economia solidária.
+    causa: Lei nº 15.068, de 23 de dezembro de 2024
+    nota: Incluído pela Lei nº 15.068 de 23/12/2024
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l15068.htm
+    conferida_em: 2026-12-11
+  - norma: codigo-civil
+    dispositivo: art44_par2
+    texto: >-
+      As disposições concernentes às associações aplicam-se subsidiariamente aos
+      empreendimentos de economia solidária e às sociedades que são objeto do Livro II da Parte
+      Especial deste Código.
+    causa: Lei nº 15.068, de 23 de dezembro de 2024
+    nota: Redação dada pela Lei nº 15.068 de 23/12/2024
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/lei/l15068.htm
+    conferida_em: 2026-12-11
+"""
+
 
 def preparar_dados(destino: Path) -> Path:
     (destino / "normas.yaml").write_text(MANIFESTO, encoding="utf-8")
+    (destino / "correcoes.yaml").write_text(CORRECOES, encoding="utf-8")
     shutil.copytree(FIXTURES, destino / "brutos")
     return destino
+
+
+def carregar(conexao: psycopg.Connection, dados: Path) -> list[RelatorioCarga]:
+    """O que o `carregar` faz: o snapshot com as Correções de fonte do diretório de dados."""
+    return carregar_acervo(conexao, dados / "snapshot", ler_correcoes(dados / "correcoes.yaml"))
 
 
 def ler(dados: Path, slug: str) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
