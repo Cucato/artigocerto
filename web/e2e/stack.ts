@@ -25,7 +25,18 @@ export default function subirStack() {
     // --wait espera o healthcheck da API, que só passa com o modelo de embedding carregado.
     compose('up', '--detach', '--build', '--wait')
     compose('exec', '-T', 'api', 'python', '-m', 'artigocerto', 'carregar')
-    compose('exec', '-T', 'api', 'python', '-m', 'artigocerto', 'indexar')
+    // Com o cache de embeddings, só Trechos novos passam pelo modelo (compose.e2e.yaml).
+    compose(
+      'exec',
+      '-T',
+      'api',
+      'python',
+      '-m',
+      'artigocerto',
+      'indexar',
+      '--cache-embeddings',
+      '/cache-embeddings',
+    )
   } catch (erro) {
     // Sem isto a stack ficaria de pé, segurando a porta: o Playwright só chama o teardown
     // devolvido por um setup que terminou.

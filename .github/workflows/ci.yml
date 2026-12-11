@@ -69,7 +69,7 @@ jobs:
   e2e:
     # Playwright com axe contra a stack do Compose (compose.e2e.yaml), com o LLM roteirizado.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # A stack fica de pé no fim para o passo de logs; o runner é descartado de qualquer jeito.
       E2E_MANTER: "1"
@@ -98,8 +98,33 @@ jobs:
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web
+      - name: Restaura o cache de embeddings dos Trechos
+        id: cache-embeddings
+        # A chave nunca bate (a gravação usa o hash do conteúdo): vale o prefixo, que traz o cache
+        # mais recente desta branch ou da main. Um vetor velho nunca é usado: cada vetor tem a
+        # chave do texto do Trecho e do modelo (busca/cache_embeddings.py).
+        uses: actions/cache/restore@v4
+        with:
+          path: dados/cache-embeddings/*.npz
+          key: embeddings-restaurar-${{ github.run_id }}
+          restore-keys: embeddings-
       - run: pnpm e2e
         working-directory: web
+        # Abaixo do limite do job: com o cache frio, o `indexar` pode não terminar, e sobra tempo
+        # para guardar o que ele já calculou. A execução seguinte continua dali.
+        timeout-minutes: 35
+      - name: Guarda o cache de embeddings dos Trechos
+        # Mesmo se o e2e falhou ou estourou o tempo. Cache igual ao restaurado, mesma chave: não
+        # grava de novo. Só os .npz: depois do tempo estourado, o `indexar` ainda roda no
+        # container, e um .parcial pela metade não entra.
+        if: >-
+          always() && hashFiles('dados/cache-embeddings/*.npz') != '' &&
+          steps.cache-embeddings.outputs.cache-matched-key !=
+          format('embeddings-{0}', hashFiles('dados/cache-embeddings/*.npz'))
+        uses: actions/cache/save@v4
+        with:
+          path: dados/cache-embeddings/*.npz
+          key: embeddings-${{ hashFiles('dados/cache-embeddings/*.npz') }}
       - name: Logs da stack
         if: failure()
         run: docker compose -p artigocerto-e2e logs --no-color

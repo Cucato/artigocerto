@@ -22,6 +22,9 @@ services:
       - ./web/e2e/roteiro-llm.json:/e2e/roteiro-llm.json:ro
       # Para o `carregar` dentro do container.
       - ./dados/snapshot:/dados/snapshot:ro
+      # Para o `indexar --cache-embeddings`: só Trechos novos passam pelo modelo. O CI guarda o
+      # diretório no Actions entre execuções.
+      - ${DIRETORIO_CACHE_EMBEDDINGS:-./dados/cache-embeddings}:/cache-embeddings
     healthcheck:
       # Saudável só com o modelo de embedding carregado: o `--wait` espera por isso.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/pronto')"]
