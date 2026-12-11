@@ -7,12 +7,11 @@ from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
+from artigocerto.config import RAIZ_REPOSITORIO
 from artigocerto.normas.carga import carregar_acervo
 from artigocerto.normas.manifesto import ler_manifesto
 from artigocerto.normas.snapshot import ler_snapshot
 from tests.apoio import ingerir_sem_rede, preparar_dados
-
-DADOS = Path(__file__).resolve().parents[2] / "dados"
 
 
 def carregar_fixtures(url_banco: str, tmp_path: Path) -> Path:
@@ -76,8 +75,9 @@ def test_acervo_lista_as_normas_carregadas(
 def test_snapshot_versionado_tem_o_assunto_do_manifesto() -> None:
     # O snapshot só muda pelo `ingerir`: um assunto trocado no manifesto sem ingerir de novo não
     # chegaria ao banco.
-    manifesto = {e.slug: e.assunto for e in ler_manifesto(DADOS / "normas.yaml")}
-    snapshot = {norma.slug: norma.assunto for norma, _ in ler_snapshot(DADOS / "snapshot")}
+    dados = RAIZ_REPOSITORIO / "dados"
+    manifesto = {e.slug: e.assunto for e in ler_manifesto(dados / "normas.yaml")}
+    snapshot = {norma.slug: norma.assunto for norma, _ in ler_snapshot(dados / "snapshot")}
 
     assert snapshot == manifesto
 
