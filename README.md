@@ -128,8 +128,10 @@ As Normas do Acervo estão listadas em [`dados/normas.yaml`](dados/normas.yaml).
 cd api
 uv run python -m artigocerto ingerir              # baixa do normas.leg.br e regenera o snapshot
 uv run python -m artigocerto ingerir --sem-rede   # reprocessa as respostas brutas já baixadas
-uv run python -m artigocerto carregar             # snapshot → banco
+uv run python -m artigocerto carregar             # snapshot + Correções de fonte → banco
 ```
+
+O snapshot guarda o texto da fonte, sem ajuste. Quando a fonte atrasa ou erra, a Correção de fonte entra em [`dados/correcoes.yaml`](dados/correcoes.yaml), com a Norma que causou a mudança e a referência consultada, e é aplicada no `carregar` ([ADR 0003](docs/adr/0003-normas-leg-br-com-correcoes-de-fonte.md), [`docs/conceitos/correcoes-de-fonte.md`](docs/conceitos/correcoes-de-fonte.md)).
 
 As respostas brutas ficam em `dados/brutos/`, fora do git, assim como o modelo em `dados/modelos/`.
 

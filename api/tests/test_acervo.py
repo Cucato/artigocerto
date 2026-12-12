@@ -8,17 +8,16 @@ from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
 from artigocerto.config import RAIZ_REPOSITORIO
-from artigocerto.normas.carga import carregar_acervo
 from artigocerto.normas.manifesto import ler_manifesto
 from artigocerto.normas.snapshot import ler_snapshot
-from tests.apoio import ingerir_sem_rede, preparar_dados
+from tests.apoio import carregar, ingerir_sem_rede, preparar_dados
 
 
 def carregar_fixtures(url_banco: str, tmp_path: Path) -> Path:
     dados = preparar_dados(tmp_path)
     ingerir_sem_rede(dados)
     with psycopg.connect(url_banco) as conexao:
-        carregar_acervo(conexao, dados / "snapshot")
+        carregar(conexao, dados)
     return dados
 
 
@@ -70,6 +69,7 @@ def test_acervo_lista_as_normas_carregadas(
         "consumo",
         "moradia-e-familia",
         "moradia-e-familia",
+        "direitos-de-grupos",
         "internet-e-dados",
     ]
 

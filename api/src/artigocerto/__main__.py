@@ -30,6 +30,7 @@ from artigocerto.busca.indexacao import TrechoInvalido, indexar
 from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
 from artigocerto.normas.carga import carregar_acervo
 from artigocerto.normas.cliente import ClienteNormasLegBr, UrnInexistente
+from artigocerto.normas.correcoes import CorrecaoInvalida, ler_correcoes
 from artigocerto.normas.ingestao import (
     RespostaBrutaAusente,
     baixar_respostas_brutas,
@@ -93,18 +94,28 @@ def ingerir(
 
 @app.command()
 def carregar(dados: OpcaoDados = None) -> None:
-    """Monta o Acervo no banco a partir do snapshot, sem rede."""
+    """Monta o Acervo no banco a partir do snapshot e das Correções de fonte, sem rede."""
     configuracao = Configuracao()
     diretorio = dados or configuracao.diretorio_dados
-    with psycopg.connect(configuracao.database_url, autocommit=True) as conexao:
-        relatorios = carregar_acervo(conexao, diretorio / "snapshot")
+    try:
+        correcoes = ler_correcoes(diretorio / "correcoes.yaml")
+        with psycopg.connect(configuracao.database_url, autocommit=True) as conexao:
+            relatorios = carregar_acervo(conexao, diretorio / "snapshot", correcoes)
+    except CorrecaoInvalida as erro:
+        typer.echo(f"erro nas Correções de fonte: {erro}", err=True)
+        raise typer.Exit(1) from erro
     if not relatorios:
         typer.echo("Acervo carregado: nenhuma Norma no snapshot")
     for r in relatorios:
+        corrigidos = ""
+        if r.correcoes:
+            corrigidos = f", {r.correcoes} Correç{'ão' if r.correcoes == 1 else 'ões'} de fonte"
         typer.echo(
             f"{r.apelido}: {r.dispositivos} Dispositivos "
-            f"({r.alterados} alterados, {r.removidos} removidos)"
+            f"({r.alterados} alterados, {r.removidos} removidos{corrigidos})"
         )
+        for aviso in r.avisos:
+            typer.echo(f"  aviso: {aviso}")
         if r.indexacoes_desatualizadas:
             typer.echo(f"  aviso: a Indexação ficou desatualizada para {r.apelido}; rode `indexar`")
 

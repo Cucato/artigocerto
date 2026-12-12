@@ -15,12 +15,12 @@ from psycopg import sql
 from artigocerto.busca.embedding import Embedder, ModeloAusente
 from artigocerto.busca.indexacao import indexar
 from artigocerto.config import Configuracao
-from artigocerto.normas.carga import carregar_acervo
 from artigocerto.resposta.llm import LLMRoteirizado
 from artigocerto.web.app import criar_app
 from tests.apoio import (
     VetorizadorFalso,
     ativar_indexacao_vazia,
+    carregar,
     ingerir_sem_rede,
     preparar_dados,
 )
@@ -80,7 +80,7 @@ def banco_com_acervo(url_banco: str, tmp_path: Path) -> str:
     dados = preparar_dados(tmp_path)
     ingerir_sem_rede(dados)
     with psycopg.connect(url_banco) as conexao:
-        carregar_acervo(conexao, dados / "snapshot")
+        carregar(conexao, dados)
     return url_banco
 
 
@@ -93,7 +93,7 @@ def indexacao_real(
     dados = preparar_dados(tmp_path_factory.mktemp("dados"))
     ingerir_sem_rede(dados)
     with psycopg.connect(url_banco, autocommit=True) as conexao:
-        carregar_acervo(conexao, dados / "snapshot")
+        carregar(conexao, dados)
         return indexar(conexao, embedder).indexacao_id
 
 

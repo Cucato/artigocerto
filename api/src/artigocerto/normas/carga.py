@@ -1,8 +1,11 @@
-"""Monta o Acervo no banco a partir do snapshot, sem rede.
+"""Monta o Acervo no banco a partir do snapshot e das Correções de fonte, sem rede.
 
 A carga faz upsert por (Norma, id_local): o id de banco de um Dispositivo que continua existindo
 não muda, então os Trechos das Indexações sobrevivem a uma recarga (ADR 0004). Só os Dispositivos
 que sumiram do snapshot são apagados, levando junto os Trechos que os cobriam.
+
+As Correções de fonte (ADR 0003) entram por cima do snapshot, antes do upsert: o banco tem o texto
+corrigido, e o snapshot continua sendo o texto da fonte.
 """
 
 from dataclasses import dataclass
@@ -11,7 +14,13 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from artigocerto.normas.modelos import Dispositivo, Norma
+from artigocerto.normas.correcoes import (
+    Correcao,
+    CorrecaoInvalida,
+    NormaCorrigida,
+    aplicar_correcoes,
+)
+from artigocerto.normas.modelos import Norma
 from artigocerto.normas.snapshot import ler_snapshot
 
 _UPSERT_NORMA = """
@@ -35,12 +44,23 @@ ON CONFLICT (urn) DO UPDATE SET
 RETURNING id
 """
 
+_UPSERT_CORRECAO = """
+INSERT INTO correcao (id, norma_id, nota, causa, referencia, conferida_em)
+VALUES (%(id)s, %(norma_id)s, %(nota)s, %(causa)s, %(referencia)s, %(conferida_em)s)
+ON CONFLICT (id) DO UPDATE SET
+    norma_id = EXCLUDED.norma_id,
+    nota = EXCLUDED.nota,
+    causa = EXCLUDED.causa,
+    referencia = EXCLUDED.referencia,
+    conferida_em = EXCLUDED.conferida_em
+"""
+
 _UPSERT_DISPOSITIVO = """
 INSERT INTO dispositivo (norma_id, id_local, id_original, tipo, rotulo, pai, artigo, ordem,
-                         texto_vigente, situacao, notas_alteracao, contexto)
+                         texto_vigente, situacao, notas_alteracao, correcao_ref, contexto)
 VALUES (%(norma_id)s, %(id_local)s, %(id_original)s, %(tipo)s, %(rotulo)s, %(pai)s,
         %(artigo)s, %(ordem)s, %(texto_vigente)s, %(situacao)s, %(notas_alteracao)s,
-        %(contexto)s)
+        %(correcao_ref)s, %(contexto)s)
 ON CONFLICT (norma_id, id_local) DO UPDATE SET
     id_original = EXCLUDED.id_original,
     tipo = EXCLUDED.tipo,
@@ -51,6 +71,7 @@ ON CONFLICT (norma_id, id_local) DO UPDATE SET
     texto_vigente = EXCLUDED.texto_vigente,
     situacao = EXCLUDED.situacao,
     notas_alteracao = EXCLUDED.notas_alteracao,
+    correcao_ref = EXCLUDED.correcao_ref,
     contexto = EXCLUDED.contexto
 """
 
@@ -64,11 +85,15 @@ class RelatorioCarga:
     removidos: int
     indexacoes_desatualizadas: bool
     """Há Trechos desta Norma numa Indexação e algo mudou: rode `indexar` de novo."""
+    correcoes: int
+    """Correções de fonte aplicadas."""
+    avisos: list[str]
 
 
 def carregar_norma(
-    conexao: psycopg.Connection, norma: Norma, dispositivos: list[Dispositivo]
+    conexao: psycopg.Connection, norma: Norma, corrigida: NormaCorrigida
 ) -> RelatorioCarga:
+    dispositivos = corrigida.dispositivos
     with conexao.transaction():
         linha = conexao.execute(_UPSERT_NORMA, vars(norma)).fetchone()
         assert linha is not None
@@ -81,6 +106,20 @@ def carregar_norma(
             ).fetchall()
         }
         with conexao.cursor() as cursor:
+            cursor.executemany(
+                _UPSERT_CORRECAO,
+                [
+                    {
+                        "id": c.id,
+                        "norma_id": norma_id,
+                        "nota": c.nota,
+                        "causa": c.causa,
+                        "referencia": c.referencia,
+                        "conferida_em": c.conferida_em,
+                    }
+                    for c in corrigida.aplicadas
+                ],
+            )
             # A ordem do snapshot põe cada pai antes dos filhos, o que satisfaz as FKs.
             cursor.executemany(
                 _UPSERT_DISPOSITIVO,
@@ -91,6 +130,7 @@ def carregar_norma(
                         "tipo": d.tipo.value,
                         "situacao": d.situacao.value,
                         "notas_alteracao": Jsonb(d.notas_alteracao),
+                        "correcao_ref": corrigida.referencias.get(d.id_local),
                     }
                     for d in dispositivos
                 ],
@@ -100,6 +140,12 @@ def carregar_norma(
             "DELETE FROM dispositivo WHERE norma_id = %s AND NOT (id_local = ANY(%s))",
             (norma_id, atuais),
         ).rowcount
+        conexao.execute(
+            "DELETE FROM correcao WHERE norma_id = %s AND NOT (id = ANY(%s))",
+            (norma_id, [c.id for c in corrigida.aplicadas]),
+        )
+        # Um Dispositivo novo (incluído pela fonte ou por uma Correção) também pede `indexar`.
+        novos = sum(1 for d in dispositivos if anteriores and d.id_local not in anteriores)
         alterados = sum(
             1
             for d in dispositivos
@@ -117,12 +163,22 @@ def carregar_norma(
         alterados=alterados,
         removidos=removidos,
         indexacoes_desatualizadas=bool(com_trechos and com_trechos[0])
-        and (alterados > 0 or removidos > 0),
+        and (alterados > 0 or removidos > 0 or novos > 0),
+        correcoes=len(corrigida.aplicadas),
+        avisos=corrigida.avisos,
     )
 
 
-def carregar_acervo(conexao: psycopg.Connection, diretorio_snapshot: Path) -> list[RelatorioCarga]:
-    return [
-        carregar_norma(conexao, norma, dispositivos)
-        for norma, dispositivos in ler_snapshot(diretorio_snapshot)
+def carregar_acervo(
+    conexao: psycopg.Connection, diretorio_snapshot: Path, correcoes: list[Correcao]
+) -> list[RelatorioCarga]:
+    acervo = ler_snapshot(diretorio_snapshot)
+    slugs = {norma.slug for norma, _ in acervo}
+    if fora := sorted({c.id for c in correcoes if c.norma not in slugs}):
+        raise CorrecaoInvalida(f"Correção para Norma fora do snapshot: {', '.join(fora)}")
+    # Todas as Correções antes de gravar: uma Correção inválida não deixa o Acervo pela metade.
+    corrigidas = [
+        (norma, aplicar_correcoes(dispositivos, [c for c in correcoes if c.norma == norma.slug]))
+        for norma, dispositivos in acervo
     ]
+    return [carregar_norma(conexao, norma, corrigida) for norma, corrigida in corrigidas]
