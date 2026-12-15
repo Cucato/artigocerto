@@ -90,7 +90,7 @@ Isso aparece em dois lugares:
 - **No teste.** `test_correcoes.py` roda um caso por Correção de `dados/correcoes.yaml` contra o snapshot versionado. Quando alguém reingere e a fonte passou a trazer o texto corrigido, o caso daquela Correção falha, com o id dela no nome do teste. A Correção sai do arquivo, e a Nota de alteração da própria fonte passa a aparecer no cartão.
 - **No `carregar`.** A Correção que a fonte já traz é pulada, com aviso. Uma Correção que aponta para um Dispositivo ou uma Norma que não existe é erro, e nada é carregado: ela foi escrita errada, ou a fonte mudou a estrutura e a Correção precisa ser revista. O arquivo também é obrigatório: sem ele, o banco receberia os erros conhecidos da fonte sem aviso nenhum. Sem Correções, o arquivo diz `correcoes: []`.
 
-Um caso de borda que nenhum dos dois pega: a fonte muda o Dispositivo **de outro jeito**, por exemplo com uma lei ainda mais nova. A Correção continuaria sobrescrevendo com o texto antigo. Quem pega isso é o verificador de Divergência da #62, que compara o banco com o Planalto. Por isso a data da conferência importa: ela diz quão velha é a Correção.
+Um caso de borda que nenhum dos dois pega: a fonte muda o Dispositivo **de outro jeito**, por exemplo com uma lei ainda mais nova. A Correção continuaria sobrescrevendo com o texto antigo. Quem pega isso é o verificador de Divergência (seção 9), que compara o Acervo, já com as Correções, com o Planalto. Por isso a data da conferência importa: ela diz quão velha é a Correção.
 
 ## 6. No banco e no cartão
 
@@ -109,3 +109,70 @@ Algumas candidatas da #60 não viraram Correção (a lista está na descrição 
 - Nunca edite o snapshot à mão: a próxima ingestão apagaria a edição, sem deixar rastro.
 - Toda Correção nova precisa de `causa`, `referencia` e `conferida_em`, e o teste da seção 5 passa a cobri-la sozinho.
 - A Correção some do arquivo quando a fonte se corrigir. O teste que falha é o aviso de que é hora de tirá-la.
+
+## 9. O verificador de Divergência: de onde vêm as candidatas
+
+Leitura para a issue #62. O código é `verificar_norma` e `comparar`, em `api/src/artigocerto/normas/verificador.py`, e a leitura do Planalto fica em `normas/planalto.py`. O comando é o `verificar`, e o relatório vai para `dados/divergencias.md`.
+
+As Correções das seções anteriores foram achadas à mão, comparando artigo por artigo. O verificador faz essa comparação para as 18 Normas de uma vez e devolve uma lista de **Divergências**: Dispositivos em que o Acervo e a página compilada do Planalto não batem. Cada uma é só uma candidata. Ele não corrige nada, não toca no banco, e quem decide se vira Correção é uma pessoa.
+
+### 9.1 Os dois lados da comparação
+
+- **O Acervo:** o snapshot com as Correções de fonte aplicadas, exatamente o que o `carregar` põe no banco. Por isso uma Correção que o Planalto confirma não aparece como Divergência. No Código Civil, a fonte dá o art. 44, IV, como revogado; a Correção o deixa vigente, o Planalto também, e o art. 44 sai limpo. Ler do snapshot, e não do banco, deixa o comando rodar sem Postgres e sempre sobre a versão do git.
+- **O Planalto:** a página do `planalto_url` de cada Norma, lida pelo mesmo parser de HTML do normas.leg.br depois de uma limpeza (9.2). A página fica guardada em `dados/brutos/<slug>/planalto.html`, e o `--sem-rede` compara de novo sem baixar.
+
+### 9.2 A limpeza da página do Planalto
+
+O HTML do Planalto é heterogêneo (ADR 0003). Cada problema abaixo apareceu nas 18 páginas, e cada regra tem um recorte real em `api/tests/fixtures/planalto/`:
+
+| Problema | Exemplo | O que o verificador faz |
+| --- | --- | --- |
+| Sem charset declarado | Quase tudo em Windows-1252; a Lei Maria da Penha em UTF-16 | Lê o BOM do UTF-16; senão tenta UTF-8 e cai para Windows-1252 |
+| Tags mal aninhadas | No CDC, o `<p>` do art. 57 começa com um `</font>` solto | Monta a árvore com o html5lib, como um navegador; o html.parser deixava o artigo fora de qualquer parágrafo |
+| Redação revogada riscada | `<strike>`, `<span style="text-decoration: line-through">` | Tira o texto riscado; sobra só a redação vigente |
+| `<s>` em volta do ordinal | CDC, art. 8º: `§ 1<s>º</s>` | É enfeite: o "º" fica. Depois de um rótulo riscado (`<strike>§ 3</strike><s>º</s>`), sai junto |
+| Remissão em link | Código Civil, art. 968, II: "nos termos da `<a>`Lei Complementar nº 123`</a>`" | Só link entre parênteses é Nota de alteração; a remissão é texto |
+| Link solto depois da nota | ECA, art. 100: "(Incluído pela Lei nº 12.010, de 2009) `<a>`Vigência`</a>`" | Sai, para o parser achar a nota no fim |
+| Rubrica só em negrito | CLT: "Gorjetas", antes do art. 457 | Vira título; senão grudaria no § 4º |
+| Aspas antes do ponto | CDC, art. 110: `coletivo".` | Troca para `coletivo."`; senão a citação engoliria os arts. 111 a 119 |
+| Texto todo riscado | `III - <strike>...</strike>;` | O Dispositivo que sobra só com rótulo e pontuação não vige |
+
+O Planalto também derruba a conexão de quem não se apresenta como navegador. O cliente usa `Mozilla/5.0 (compatible; ArtigoCerto/0.1; +URL)`, o costume dos robôs que se identificam, espera 6 s entre páginas e tenta de novo uma conexão derrubada, um 429 ou um 5xx, esperando o dobro a cada vez. Uma página que não vem, ou não pode ser lida, deixa só aquela Norma como "não verificada": as outras seguem, e o relatório sai mesmo assim.
+
+### 9.3 Como dois Dispositivos são comparados
+
+Pelo id do LexML, que o parser de HTML gera igual para as duas páginas (`art49_par1u`). Antes de comparar, o texto passa por uma normalização que tira o que não muda o sentido:
+
+- espaços, quebras de linha e o espaço antes de vírgula e parêntese (`(Lei de Arbitragem) ;`);
+- aspas curvas e retas, travessão e hífen (`sub - rogados` e `sub-rogados`);
+- `nº`, `n°`, `n.º` e `no 123`; ordinais como `1o`, `1 o` e `1°`, mas nunca o "o" de "ou";
+- trema (`cinqüenta`), reticências e as linhas só com notas entre parênteses ("(Rejeitada)").
+
+Depois disso, cada Dispositivo cai num tipo:
+
+| Tipo | Quando | Exemplo real |
+| --- | --- | --- |
+| Texto | Os dois vigentes, com palavras diferentes | Lei do Inquilinato, art. 5º, parágrafo único: "missão" na fonte, "imissão" no Planalto |
+| Só forma | As mesmas palavras, sem acento, maiúscula e pontuação | Estatuto da Pessoa Idosa, art. 32: "database" e "data-base" |
+| Situação | Vigente de um lado, revogado ou vetado do outro | Código de Trânsito, art. 13, § 4º, I: vigente na fonte, dentro de um § 4º vetado |
+| Numeração | O mesmo texto, no mesmo artigo, com outro rótulo | Código Civil, art. 228: parágrafo único na fonte, § 1º no Planalto |
+| Só no Acervo, só no Planalto | Vigente de um lado, sem o id do outro | Quase sempre um parágrafo que o parser leu errado numa das páginas |
+
+Dois casos de borda:
+
+- **O que não vige dos dois lados não é Divergência**, mesmo que um diga revogado e o outro vetado. E o que só existe de um lado, sem vigência, também não: o Planalto guarda muita coisa riscada que o Acervo nem tem.
+- **O mesmo texto com outro id é o mesmo Dispositivo.** No Código Civil, a fonte manteve o id `art44_par1u` para o que hoje é o § 1º. Sem parear pelo texto, isso viraria duas Divergências falsas (só no Acervo e só no Planalto). Pareado, só é Divergência se o rótulo também mudou.
+
+A Divergência num Dispositivo que já tem Correção traz o id da Correção: o Planalto discordar de uma Correção é sinal de que ela envelheceu.
+
+### 9.4 Como ler o relatório
+
+O relatório mostra, para texto e forma, só os pedaços que mudam, com seis palavras em volta e a diferença em negrito; `‸` marca o lugar de uma palavra que só o outro lado tem. As de forma ficam recolhidas, porque quase nunca mudam o sentido.
+
+Falso positivo é esperado. Os mais comuns na primeira execução:
+
+- **Erro do Planalto:** "O O art. 21" no Estatuto da Pessoa Idosa, "Art.. 177" na CLT (o parser não reconhece o artigo, e os seguintes viram "só no Acervo").
+- **Inconstitucionalidade só como "Vide ADI":** na CLT, o art. 790-B e o art. 235-C, § 9º, foram declarados inconstitucionais pelo STF. A fonte os dá como revogados; o Planalto mantém o texto, com a ADI só numa nota.
+- **Redações antigas não riscadas:** a Lei de Benefícios tem dois incisos VI no art. 11, § 8º, e só um é vigente.
+
+Por isso a lista é de candidatas. Uma Divergência vira Correção de fonte só depois de conferida na lei que causou a mudança, como manda a seção 3.

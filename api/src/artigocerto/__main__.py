@@ -16,7 +16,13 @@ from pgvector.psycopg import register_vector_async
 from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
 from artigocerto.avaliacao.conjunto import ConjuntoInvalido, PerguntaDeAvaliacao, ler_conjunto
 from artigocerto.avaliacao.metricas import calcular_metricas
-from artigocerto.avaliacao.relatorio import Execucao, caminho_do_conjunto, gravar_resultados
+from artigocerto.avaliacao.relatorio import (
+    ROTULO,
+    Execucao,
+    ResultadoJaExiste,
+    caminho_do_conjunto,
+    gravar_resultados,
+)
 from artigocerto.busca.cache_embeddings import VetorizadorComCache
 from artigocerto.busca.embedding import (
     Embedder,
@@ -39,6 +45,10 @@ from artigocerto.normas.ingestao import (
 from artigocerto.normas.manifesto import ManifestoInvalido, ler_manifesto
 from artigocerto.normas.metadados import MetadadosInvalidos
 from artigocerto.normas.parser_html import AnexoAusente
+from artigocerto.normas.planalto import ClientePlanalto
+from artigocerto.normas.relatorio_divergencias import escrever_relatorio
+from artigocerto.normas.snapshot import ler_snapshot
+from artigocerto.normas.verificador import TipoDivergencia, verificar_norma
 from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -120,6 +130,65 @@ def carregar(dados: OpcaoDados = None) -> None:
             typer.echo(f"  aviso: a Indexação ficou desatualizada para {r.apelido}; rode `indexar`")
 
 
+@app.command()
+def verificar(
+    dados: OpcaoDados = None,
+    sem_rede: Annotated[
+        bool,
+        typer.Option("--sem-rede", help="Usa as páginas do Planalto já baixadas em dados/brutos"),
+    ] = False,
+    saida: Annotated[
+        Path | None,
+        typer.Option(help="Onde gravar o relatório (padrão: dados/divergencias.md)"),
+    ] = None,
+) -> None:
+    """Compara o Acervo com as páginas do Planalto e grava o relatório de Divergências.
+
+    Não corrige nada e não toca no banco: lê o snapshot e as Correções de fonte.
+    """
+    configuracao = Configuracao()
+    diretorio = dados or configuracao.diretorio_dados
+    try:
+        manifesto = ler_manifesto(diretorio / "normas.yaml")
+        correcoes = ler_correcoes(diretorio / "correcoes.yaml")
+    except (ManifestoInvalido, CorrecaoInvalida) as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    por_slug = {
+        norma.slug: dispositivos for norma, dispositivos in ler_snapshot(diretorio / "snapshot")
+    }
+    cliente = None if sem_rede else ClientePlanalto(configuracao.pausa_planalto)
+    verificacoes = []
+    try:
+        for entrada in manifesto:
+            if entrada.slug not in por_slug:
+                typer.echo(f"{entrada.apelido}: fora do snapshot; rode `ingerir`", err=True)
+                continue
+            verificacao = verificar_norma(
+                entrada, por_slug[entrada.slug], correcoes, diretorio / "brutos", cliente
+            )
+            verificacoes.append(verificacao)
+            if verificacao.erro is not None:
+                typer.echo(f"{entrada.apelido}: não verificada: {verificacao.erro}", err=True)
+                continue
+            forma = verificacao.contar(TipoDivergencia.FORMA)
+            outras = len(verificacao.divergencias) - forma
+            typer.echo(
+                f"{entrada.apelido}: {verificacao.comparados} Dispositivos comparados, "
+                f"{outras} Divergência{'' if outras == 1 else 's'} e {forma} só de forma"
+            )
+    finally:
+        if cliente is not None:
+            cliente.fechar()
+    destino = saida or diretorio / "divergencias.md"
+    destino.write_text(
+        escrever_relatorio(verificacoes, date.today()), encoding="utf-8", newline="\n"
+    )
+    typer.echo(f"Relatório em {destino}")
+    if any(v.erro is not None for v in verificacoes):
+        raise typer.Exit(1)
+
+
 @app.command("baixar-modelo")
 def baixar_modelo_de_embedding() -> None:
     """Baixa o EmbeddingGemma ONNX int8 na revisão fixada e confere os hashes."""
@@ -179,7 +248,7 @@ def indexar_acervo(
 def avaliar(
     conjunto: Annotated[
         Path | None,
-        typer.Option(help="Conjunto de avaliação (padrão: dados/avaliacao/conjunto.yaml)"),
+        typer.Option(help="Conjunto de avaliação (padrão: dados/avaliacao/fumaca.yaml)"),
     ] = None,
     so_recuperacao: Annotated[
         bool, typer.Option("--so-recuperacao", help="Só embedding e busca, sem o LLM")
@@ -188,10 +257,21 @@ def avaliar(
         Path | None,
         typer.Option(help="Onde gravar (padrão: dados/avaliacao/resultados)"),
     ] = None,
+    rotulo: Annotated[
+        str | None,
+        typer.Option(
+            help="Sufixo do diretório de resultados (ex.: prompt-44), para gravar ao lado de"
+            " outra execução do mesmo dia"
+        ),
+    ] = None,
 ) -> None:
     """Roda o Conjunto de avaliação pela Indexação ativa e grava JSON e tabela Markdown."""
+    if rotulo is not None and not ROTULO.fullmatch(rotulo):
+        raise typer.BadParameter(
+            "use minúsculas, números e hífens (ex.: prompt-44)", param_hint="--rotulo"
+        )
     configuracao = Configuracao()
-    caminho = conjunto or configuracao.diretorio_dados / "avaliacao" / "conjunto.yaml"
+    caminho = conjunto or configuracao.diretorio_dados / "avaliacao" / "fumaca.yaml"
     try:
         perguntas = ler_conjunto(caminho)
     except ConjuntoInvalido as erro:
@@ -222,10 +302,19 @@ def avaliar(
         modelo_llm=None if so_recuperacao else configuracao.modelo_llm,
         coleta=coleta,
         metricas=calcular_metricas(coleta.resultados),
+        rotulo=rotulo,
     )
-    destino = gravar_resultados(
-        resultados or configuracao.diretorio_dados / "avaliacao" / "resultados", execucao
-    )
+    try:
+        destino = gravar_resultados(
+            resultados or configuracao.diretorio_dados / "avaliacao" / "resultados", execucao
+        )
+    except ResultadoJaExiste as erro:
+        typer.echo(
+            f"erro: já existe um resultado em {erro}; nada foi gravado. Rode de novo com"
+            " --rotulo (ex.: --rotulo prompt-44) para gravar ao lado.",
+            err=True,
+        )
+        raise typer.Exit(1) from erro
     typer.echo(f"{len(coleta.resultados)} Perguntas avaliadas; resultados em {destino}")
 
 

@@ -21,7 +21,12 @@ from artigocerto.__main__ import app
 from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
 from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.metricas import Metricas, calcular_metricas
-from artigocerto.avaliacao.relatorio import Execucao, caminho_do_conjunto, gravar_resultados
+from artigocerto.avaliacao.relatorio import (
+    Execucao,
+    ResultadoJaExiste,
+    caminho_do_conjunto,
+    gravar_resultados,
+)
 from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
@@ -258,7 +263,7 @@ async def coleta_completa(url: str) -> Coleta:
 def execucao(coleta: Coleta, metricas: Metricas, modelo_llm: str | None) -> Execucao:
     return Execucao(
         quando=datetime(2026, 12, 9, 14, 30).astimezone(),
-        conjunto="dados/avaliacao/conjunto.yaml",
+        conjunto="dados/avaliacao/fumaca.yaml",
         hash_conjunto="ab" * 32,
         modelo_llm=modelo_llm,
         coleta=coleta,
@@ -266,7 +271,7 @@ def execucao(coleta: Coleta, metricas: Metricas, modelo_llm: str | None) -> Exec
     )
 
 
-async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
+async def test_grava_json_e_tabela_num_diretorio_com_data_indexacao_e_conjunto(
     banco_indexado: str, tmp_path: Path
 ) -> None:
     coleta = await coleta_completa(banco_indexado)
@@ -275,7 +280,7 @@ async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
         tmp_path, execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
     )
 
-    assert destino == tmp_path / f"2026-12-09_indexacao-{coleta.indexacao.id}"
+    assert destino == tmp_path / f"2026-12-09_indexacao-{coleta.indexacao.id}_fumaca"
     dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
     assert dados["modo"] == "completo"
     assert dados["metricas"]["acerto_de_artigo"] == 1.0
@@ -299,6 +304,69 @@ async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
         " | cdc:art49_cpt | x:art1_cpt | ok |"
     ) in tabela
     assert "| bolo | fora_do_assunto | — | cdc:art49, cdc:art6 | sim | — | — | — |" in tabela
+
+
+async def test_fumaca_e_conjunto_no_mesmo_dia_nao_se_sobrescrevem(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    coleta = await coleta_completa(banco_indexado)
+    fumaca = execucao(coleta, calcular_metricas(coleta.resultados), None)
+    conjunto = dataclasses.replace(fumaca, conjunto="dados/avaliacao/conjunto.yaml")
+
+    destinos = {gravar_resultados(tmp_path, e).name for e in (fumaca, conjunto)}
+
+    indexacao = coleta.indexacao.id
+    assert destinos == {
+        f"2026-12-09_indexacao-{indexacao}_fumaca_recuperacao",
+        f"2026-12-09_indexacao-{indexacao}_conjunto_recuperacao",
+    }
+
+
+async def test_mesmo_dia_indexacao_e_conjunto_nao_sobrescreve_em_silencio(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    coleta = await coleta_completa(banco_indexado)
+    primeira = execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
+    destino = gravar_resultados(tmp_path, primeira)
+    antes = (destino / "resultados.json").read_bytes()
+    # Um experimento de prompt, no mesmo dia, com o mesmo Conjunto e a mesma Indexação.
+    segunda = dataclasses.replace(primeira, quando=primeira.quando.replace(hour=18))
+
+    with pytest.raises(ResultadoJaExiste, match=destino.name):
+        gravar_resultados(tmp_path, segunda)
+
+    assert (destino / "resultados.json").read_bytes() == antes
+    com_rotulo = gravar_resultados(tmp_path, dataclasses.replace(segunda, rotulo="prompt-44"))
+    assert com_rotulo.name == f"{destino.name}_prompt-44"
+    dados = json.loads((com_rotulo / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["rotulo"] == "prompt-44"
+
+
+@pytest.mark.parametrize(
+    ("conjunto", "so_recuperacao", "rotulo", "sufixo"),
+    [
+        ("dados/avaliacao/conjunto-fase-2.yaml", False, None, "conjunto-fase-2"),
+        ("dados/avaliacao/fumaca.yaml", True, None, "fumaca_recuperacao"),
+        ("dados/avaliacao/fumaca.yaml", True, "prompt-44", "fumaca_recuperacao_prompt-44"),
+    ],
+    ids=["conjunto-da-fase-2", "sem-rotulo", "com-rotulo"],
+)
+async def test_nome_do_diretorio_tem_conjunto_modo_e_rotulo(
+    banco_indexado: str,
+    tmp_path: Path,
+    conjunto: str,
+    so_recuperacao: bool,
+    rotulo: str | None,
+    sufixo: str,
+) -> None:
+    coleta = await coleta_completa(banco_indexado)
+    base = execucao(coleta, calcular_metricas(coleta.resultados), None if so_recuperacao else "x")
+
+    destino = gravar_resultados(
+        tmp_path, dataclasses.replace(base, conjunto=conjunto, rotulo=rotulo)
+    )
+
+    assert destino.name == f"2026-12-09_indexacao-{coleta.indexacao.id}_{sufixo}"
 
 
 async def test_tabela_mostra_os_problemas_de_formato_de_cada_resposta(
@@ -340,7 +408,7 @@ async def test_tabela_mostra_metricas_e_modo_so_de_recuperacao(
 
     destino = gravar_resultados(tmp_path, execucao(coleta, metricas, None))
 
-    assert destino.name == f"2026-12-09_indexacao-{coleta.indexacao.id}_recuperacao"
+    assert destino.name == f"2026-12-09_indexacao-{coleta.indexacao.id}_fumaca_recuperacao"
     tabela = (destino / "resultados.md").read_text(encoding="utf-8")
     assert "LLM: nenhum (modo só de recuperação)" in tabela
     assert "| recall@5 | 0,80 |" in tabela
@@ -418,8 +486,8 @@ def test_avaliar_sem_conjunto_grava_o_padrao_relativo_a_raiz(
     assert resultado.exit_code == 0, resultado.output
     (destino,) = resultados.iterdir()
     dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
-    assert dados["conjunto"] == "dados/avaliacao/conjunto.yaml"
-    padrao = RAIZ_REPOSITORIO / "dados" / "avaliacao" / "conjunto.yaml"
+    assert dados["conjunto"] == "dados/avaliacao/fumaca.yaml"
+    padrao = RAIZ_REPOSITORIO / "dados" / "avaliacao" / "fumaca.yaml"
     assert dados["hash_conjunto"] == hashlib.sha256(padrao.read_bytes()).hexdigest()
 
 
@@ -458,3 +526,49 @@ def test_avaliar_grava_o_conjunto_sem_o_caminho_local(
     tabela = (destino / "resultados.md").read_text(encoding="utf-8")
     assert "- Conjunto: `meu-conjunto.yaml` (1 Perguntas," in tabela
     assert str(tmp_path) not in tabela
+
+
+def avaliar_bolo(
+    url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *extras: str
+) -> tuple[int, str]:
+    conjunto = tmp_path / "bolo.yaml"
+    conjunto.write_text(
+        "perguntas:\n"
+        "  - id: bolo\n"
+        "    pergunta: Qual a receita de bolo de cenoura?\n"
+        "    tipo: fora_do_assunto\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setattr("artigocerto.__main__.Embedder", lambda _: VetorizadorFalso())
+    argumentos = ["avaliar", "--so-recuperacao", "--conjunto", str(conjunto)]
+    argumentos += ["--resultados", str(tmp_path / "resultados"), *extras]
+    resultado = CliRunner().invoke(app, argumentos)
+    return resultado.exit_code, resultado.output
+
+
+def test_avaliar_repetido_no_mesmo_dia_pede_um_rotulo(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert avaliar_bolo(banco_indexado, tmp_path, monkeypatch)[0] == 0
+
+    codigo, saida = avaliar_bolo(banco_indexado, tmp_path, monkeypatch)
+
+    assert codigo == 1
+    assert "já existe um resultado" in saida
+    assert "--rotulo" in saida
+    codigo, saida = avaliar_bolo(banco_indexado, tmp_path, monkeypatch, "--rotulo", "de-novo")
+    assert codigo == 0, saida
+    nomes = sorted(d.name for d in (tmp_path / "resultados").iterdir())
+    assert len(nomes) == 2
+    assert nomes[1] == f"{nomes[0]}_de-novo"
+
+
+def test_avaliar_recusa_rotulo_que_nao_serve_de_nome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    codigo, saida = avaliar_bolo("postgresql://ninguem", tmp_path, monkeypatch, "--rotulo", "../x")
+
+    assert codigo == 2
+    assert "minúsculas, números e hífens" in saida
+    assert not (tmp_path / "resultados").exists()
