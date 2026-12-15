@@ -277,7 +277,7 @@ Até a #68, o nome era `data_indexacao-N_conjunto`. Só que o número da Indexa�
 data       Indexação   modelo de embedding      chunking corte    Conjunto       modo        rótulo
 ```
 
-- **Modelo:** o nome do repositório do modelo, sem a organização e sem o "-ONNX" (todo modelo do ArtigoCerto é ONNX, ADR 0005), mais a variante do arquivo: `model_quantized.onnx` vira `int8`. O grafo derivado da #50 (`model_quantized_gather.onnx`) dá os mesmos vetores e também vira `int8`. Para a #69, o EmbeddingGemma sem quantização (`model.onnx`) fica `embeddinggemma-300m`.
+- **Modelo:** o nome do repositório do modelo, sem a organização e sem o "-ONNX" (todo modelo do ArtigoCerto é ONNX, ADR 0005), mais a variante do arquivo: `model_quantized.onnx` vira `int8`. O grafo derivado da #50 (`model_quantized_gather.onnx`) dá os mesmos vetores e também vira `int8`. Para a #69, o EmbeddingGemma sem quantização (`model.onnx`) fica `embeddinggemma-300m`. O apelido também é o nome do diretório do modelo em `dados/modelos/`, e um ponto no repositório vira hífen: o Arctic Embed M v2.0 int8 fica `snowflake-arctic-embed-m-v2-0-int8` (`modelos-de-embedding.md`, seção 8).
 - **Chunking:** a estratégia da Indexação (`v1`). Os parâmetros (limite do artigo e tamanho da janela) ficam no JSON e nas tabelas.
 - **Corte:** o `CORTE_DISTANCIA` da execução, com ponto (`0.75`), porque é um nome de diretório.
 - **Modo** (`_recuperacao`) e **rótulo** continuam como antes, no fim.

@@ -1,6 +1,6 @@
 # Embeddings e similaridade de cosseno
 
-Leitura para as issues #5 (chunking) e #6 (consulta de similaridade). Os números abaixo foram medidos com o modelo que o ArtigoCerto usa (EmbeddingGemma-300m ONNX int8) sobre o CDC real.
+Leitura para as issues #5 (chunking) e #6 (consulta de similaridade). Os números abaixo foram medidos com o modelo que o ArtigoCerto usa (EmbeddingGemma-300m ONNX int8) sobre o CDC real. A comparação com outros modelos (#69) está em `modelos-de-embedding.md`.
 
 ## 1. O que é um embedding
 
