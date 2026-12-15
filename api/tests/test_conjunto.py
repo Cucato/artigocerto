@@ -103,14 +103,15 @@ def test_dispositivo_esperado_nao_confunde_artigos_de_prefixo_igual(tmp_path: Pa
 
 
 def test_perguntas_de_fumaca_cobrem_as_normas_e_os_tipos() -> None:
-    perguntas = ler_conjunto(DADOS / "avaliacao" / "conjunto.yaml")
+    perguntas = ler_conjunto(DADOS / "avaliacao" / "fumaca.yaml")
 
-    assert len(perguntas) == 10
+    # As 10 da fase 1 continuam, para comparar as fases, e a fase 2 acrescenta uma.
+    assert len(perguntas) == 11
     assert {p.tipo for p in perguntas} == set(TipoDePergunta)
     normas = {a.split(":")[0] for p in perguntas for a in p.artigos}
-    # A fumaça é a da fase 1 e cobre as Normas dela; a #65 a refaz com as 18 Normas.
+    # O aviso prévio virou respondível com a CLT; as outras respondíveis são da fase 1.
     fase_1 = {e.slug for e in ler_manifesto(DADOS / "normas.yaml") if e.fase == 1}
-    assert normas == fase_1
+    assert normas == fase_1 | {"clt"}
 
 
 def test_ids_esperados_existem_vigentes_no_snapshot() -> None:
@@ -121,7 +122,7 @@ def test_ids_esperados_existem_vigentes_no_snapshot() -> None:
         for d in dispositivos
         if d.situacao is Situacao.VIGENTE
     }
-    perguntas = ler_conjunto(DADOS / "avaliacao" / "conjunto.yaml")
+    perguntas = ler_conjunto(DADOS / "avaliacao" / "fumaca.yaml")
 
     esperados = {i for p in perguntas for i in (*p.artigos, *p.dispositivos)}
     assert esperados - vigentes == set()

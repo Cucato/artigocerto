@@ -250,7 +250,7 @@ async def coleta_completa(url: str) -> Coleta:
 def execucao(coleta: Coleta, metricas: Metricas, modelo_llm: str | None) -> Execucao:
     return Execucao(
         quando=datetime(2026, 12, 9, 14, 30).astimezone(),
-        conjunto="dados/avaliacao/conjunto.yaml",
+        conjunto="dados/avaliacao/fumaca.yaml",
         hash_conjunto="ab" * 32,
         modelo_llm=modelo_llm,
         coleta=coleta,
@@ -258,7 +258,7 @@ def execucao(coleta: Coleta, metricas: Metricas, modelo_llm: str | None) -> Exec
     )
 
 
-async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
+async def test_grava_json_e_tabela_num_diretorio_com_data_indexacao_e_conjunto(
     banco_indexado: str, tmp_path: Path
 ) -> None:
     coleta = await coleta_completa(banco_indexado)
@@ -267,7 +267,7 @@ async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
         tmp_path, execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
     )
 
-    assert destino == tmp_path / f"2026-12-09_indexacao-{coleta.indexacao.id}"
+    assert destino == tmp_path / f"2026-12-09_indexacao-{coleta.indexacao.id}_fumaca"
     dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
     assert dados["modo"] == "completo"
     assert dados["metricas"]["acerto_de_artigo"] == 1.0
@@ -291,6 +291,22 @@ async def test_grava_json_e_tabela_num_diretorio_com_data_e_indexacao(
         " | cdc:art49_cpt | x:art1_cpt | ok |"
     ) in tabela
     assert "| bolo | fora_do_assunto | — | cdc:art49, cdc:art6 | sim | — | — | — |" in tabela
+
+
+async def test_fumaca_e_conjunto_no_mesmo_dia_nao_se_sobrescrevem(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    coleta = await coleta_completa(banco_indexado)
+    fumaca = execucao(coleta, calcular_metricas(coleta.resultados), None)
+    conjunto = dataclasses.replace(fumaca, conjunto="dados/avaliacao/conjunto.yaml")
+
+    destinos = {gravar_resultados(tmp_path, e).name for e in (fumaca, conjunto)}
+
+    indexacao = coleta.indexacao.id
+    assert destinos == {
+        f"2026-12-09_indexacao-{indexacao}_fumaca_recuperacao",
+        f"2026-12-09_indexacao-{indexacao}_conjunto_recuperacao",
+    }
 
 
 async def test_tabela_mostra_os_problemas_de_formato_de_cada_resposta(
@@ -332,7 +348,7 @@ async def test_tabela_mostra_metricas_e_modo_so_de_recuperacao(
 
     destino = gravar_resultados(tmp_path, execucao(coleta, metricas, None))
 
-    assert destino.name == f"2026-12-09_indexacao-{coleta.indexacao.id}_recuperacao"
+    assert destino.name == f"2026-12-09_indexacao-{coleta.indexacao.id}_fumaca_recuperacao"
     tabela = (destino / "resultados.md").read_text(encoding="utf-8")
     assert "LLM: nenhum (modo só de recuperação)" in tabela
     assert "| recall@5 | 0,80 |" in tabela
@@ -410,8 +426,8 @@ def test_avaliar_sem_conjunto_grava_o_padrao_relativo_a_raiz(
     assert resultado.exit_code == 0, resultado.output
     (destino,) = resultados.iterdir()
     dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
-    assert dados["conjunto"] == "dados/avaliacao/conjunto.yaml"
-    padrao = RAIZ_REPOSITORIO / "dados" / "avaliacao" / "conjunto.yaml"
+    assert dados["conjunto"] == "dados/avaliacao/fumaca.yaml"
+    padrao = RAIZ_REPOSITORIO / "dados" / "avaliacao" / "fumaca.yaml"
     assert dados["hash_conjunto"] == hashlib.sha256(padrao.read_bytes()).hexdigest()
 
 

@@ -179,7 +179,7 @@ def indexar_acervo(
 def avaliar(
     conjunto: Annotated[
         Path | None,
-        typer.Option(help="Conjunto de avaliação (padrão: dados/avaliacao/conjunto.yaml)"),
+        typer.Option(help="Conjunto de avaliação (padrão: dados/avaliacao/fumaca.yaml)"),
     ] = None,
     so_recuperacao: Annotated[
         bool, typer.Option("--so-recuperacao", help="Só embedding e busca, sem o LLM")
@@ -191,7 +191,7 @@ def avaliar(
 ) -> None:
     """Roda o Conjunto de avaliação pela Indexação ativa e grava JSON e tabela Markdown."""
     configuracao = Configuracao()
-    caminho = conjunto or configuracao.diretorio_dados / "avaliacao" / "conjunto.yaml"
+    caminho = conjunto or configuracao.diretorio_dados / "avaliacao" / "fumaca.yaml"
     try:
         perguntas = ler_conjunto(caminho)
     except ConjuntoInvalido as erro:

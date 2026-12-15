@@ -1,8 +1,8 @@
 name: Avaliação noturna
 
-# Toda noite, sem ninguém rodar nada à mão: carrega o snapshot num banco vazio, indexa e roda o
-# Conjunto de avaliação só de recuperação (embedding e busca, sem LLM). A tabela de métricas
-# aparece no resumo da execução, e o JSON fica no artefato `avaliacao`.
+# Toda noite, sem ninguém rodar nada à mão: carrega o snapshot num banco vazio, indexa o Acervo
+# inteiro e roda as Perguntas de fumaça só de recuperação (embedding e busca, sem LLM). A tabela
+# de métricas aparece no resumo da execução, e o JSON fica no artefato `avaliacao`.
 on:
   schedule:
     # Todo dia, 06:00 UTC (03:00 em Brasília).
@@ -84,7 +84,7 @@ jobs:
       - name: Avaliação só de recuperação
         run: |
           uv run python -m artigocerto avaliar --so-recuperacao \
-            --resultados "$RUNNER_TEMP/avaliacao"
+            --conjunto ../dados/avaliacao/fumaca.yaml --resultados "$RUNNER_TEMP/avaliacao"
           cat "$RUNNER_TEMP"/avaliacao/*/resultados.md >> "$GITHUB_STEP_SUMMARY"
       - name: Guarda os resultados
         uses: actions/upload-artifact@v4

@@ -1,10 +1,10 @@
-"""Resultados versionados: um diretório por data e Indexação, com JSON e tabela Markdown."""
+"""Resultados versionados: um diretório por execução, com JSON e tabela Markdown."""
 
 import dataclasses
 import json
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path, PurePath
+from pathlib import Path, PurePath, PurePosixPath
 from typing import Any
 
 from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado
@@ -62,8 +62,15 @@ def caminho_do_conjunto(caminho: PurePath, raiz: PurePath) -> str:
 
 
 def nome_do_diretorio(execucao: Execucao) -> str:
+    """Data, Indexação, Conjunto e modo: `2026-12-15_indexacao-4_fumaca_recuperacao`.
+
+    O nome do arquivo do Conjunto entra porque a fumaça e o Conjunto de avaliação rodam sobre a
+    mesma Indexação, às vezes no mesmo dia, e um não pode sobrescrever o resultado do outro.
+    """
+    conjunto = PurePosixPath(execucao.conjunto).stem
     modo = "_recuperacao" if execucao.so_recuperacao else ""
-    return f"{execucao.quando:%Y-%m-%d}_indexacao-{execucao.coleta.indexacao.id}{modo}"
+    indexacao = execucao.coleta.indexacao.id
+    return f"{execucao.quando:%Y-%m-%d}_indexacao-{indexacao}_{conjunto}{modo}"
 
 
 def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
