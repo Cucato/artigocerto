@@ -23,17 +23,17 @@ Uma Divergência marcada "Correção" é de um Dispositivo que já tem Correçã
 | Código Civil | 3858 | 0 | 5 | 2 | 4 | 0 | 7 | 81 (0) |
 | Estatuto da Pessoa Idosa | 317 | 5 | 0 | 0 | 0 | 0 | 8 | 5 (0) |
 | Decreto do SAC | 104 | 0 | 0 | 0 | 0 | 0 | 0 | — |
-| ECA | 1243 | 14 | 1 | 0 | 3 | 8 | 64 | 1 (0) |
+| ECA | 1243 | 13 | 1 | 0 | 3 | 8 | 64 | 1 (0) |
 | Estatuto da Pessoa com Deficiência | 427 | 1 | 0 | 0 | 0 | 0 | 5 | — |
 | Lei Maria da Penha | 200 | 0 | 0 | 0 | 0 | 0 | 9 | — |
 | Lei dos Planos de Saúde | 341 | 17 | 1 | 0 | 3 | 3 | 9 | — |
-| Lei de Benefícios da Previdência | 746 | 34 | 0 | 0 | 1 | 1 | 46 | — |
+| Lei de Benefícios da Previdência | 746 | 32 | 0 | 0 | 1 | 1 | 46 | — |
 | Lei do FGTS | 350 | 11 | 1 | 0 | 0 | 0 | 27 | — |
 | Lei dos Juizados Especiais | 241 | 0 | 0 | 0 | 0 | 0 | 0 | — |
 | Marco Civil da Internet | 141 | 0 | 0 | 0 | 0 | 0 | 0 | — |
 | Lei do Bem de Família | 19 | 0 | 0 | 0 | 0 | 0 | 1 | — |
 | CLT | 2728 | 345 | 16 | 0 | 27 | 7 | 410 | — |
-| Código de Trânsito | 1638 | 51 | 5 | 1 | 2 | 1 | 100 | 1 (0) |
+| Código de Trânsito | 1638 | 49 | 5 | 1 | 2 | 1 | 100 | 1 (0) |
 
 ## CDC
 
@@ -326,7 +326,7 @@ Nenhuma Divergência além das de forma.
 
 Página: <https://www.planalto.gov.br/ccivil_03/leis/l8069.htm>
 
-### Texto (14)
+### Texto (13)
 
 | Dispositivo | Rótulo | Acervo | Planalto |
 | --- | --- | --- | --- |
@@ -341,7 +341,6 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l8069.htm>
 | `art247_par2` | Art. 247, § 2º | … poderá determinar a apreensão da publicação **ou a suspensão da programação da emissora até por dois dias, bem como da publicação do periódico até por dois números.** | … poderá determinar a apreensão da publicação ‸ |
 | `art254_cpt` | Art. 254, caput | … através de rádio ou televisão, espetáculo **em horário diverso do autorizado** ou sem aviso de sua classificação: … | … através de rádio ou televisão, espetáculo ‸ ou sem aviso de sua classificação: … |
 | `art256_cpt` | Art. 256, caput | … vídeo, em desacordo com a classificação **atribuído** pelo órgão competente: Pena-multa de três … | … vídeo, em desacordo com a classificação **atribuída** pelo órgão competente: Pena-multa de três … |
-| `art260_par5` | Art. 260, § 5º | … que trata o inciso I do ‸ | … que trata o inciso I do **caput:** |
 | `art263_cpt` | Art. 263, caput | O Decreto-Lei nº 2.848, de **07** de dezembro de 1940, Código Penal, … / … 2.848, de 07 de dezembro de **1940, Código Penal,** passa a vigorar com as seguintes … / … a vigorar com as seguintes alterações: **"1)** Art. 121... § 4º No homicídio … | O Decreto-Lei nº 2.848, de **7** de dezembro de 1940 (Código Penal), … / … 2.848, de 7 de dezembro de **1940 (Código Penal),** passa a vigorar com as seguintes … / … a vigorar com as seguintes alterações: **1)** Art. 121... |
 | `art267_cpt` | Art. 267, caput | Revogam-se as Leis **nºs** 4.513, de 1964 e 6.697, de … / Revogam-se as Leis nºs 4.513, de **1964** e 6.697, de 10 de outubro … | Revogam-se as Leis **nº** 4.513, de 1964, e 6.697, de … / Revogam-se as Leis nº 4.513, de **1964,** e 6.697, de 10 de outubro … |
 
@@ -587,7 +586,7 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9656.htm>
 
 Página: <https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm>
 
-### Texto (34)
+### Texto (32)
 
 | Dispositivo | Rótulo | Acervo | Planalto |
 | --- | --- | --- | --- |
@@ -601,11 +600,9 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm>
 | `art31_cpt` | Art. 31, caput | … e no art. 86, § 5º. ‸ | … e no art. 86, § 5º. **(Restabelecido com nova redação pela Lei nº 9.528, de 1997)** |
 | `art36_cpt` | Art. 36, caput | … benefício requerido, não comprovar o efetivo **o** recolhimento das contribuições devidas, será concedido … | … benefício requerido, não comprovar o efetivo ‸ recolhimento das contribuições devidas, será concedido … |
 | `art57_par6` | Art. 57, § 6º | … II do art. 22 da Lei **nº** 8.212, de 24 de julho de … | … II do art. 22 da Lei **n** 8.212, de 24 de julho de … |
-| `art57_par7` | Art. 57, § 7º | … sujeito às condições especiais referidas no ‸ | … sujeito às condições especiais referidas no **caput.** |
 | `art60_par4` | Art. 60, § 4º | … médico e o abono das faltas **correspondentes** ao período referido no § 3º, … | … médico e o abono das faltas **correpondentes** ao período referido no § 3º, … |
 | `art66_cpt_inc1` | Art. 66, caput, I | … 51.000,00 (cinquenta e um mil cruzeiros); **(Valores atualizados pela Portaria MPAS nº 4.479,** de 4/6/1998, a partir de 1º … / … pela Portaria MPAS nº 4.479, de **4/6/1998, a partir** de 1º de junho de 1998 … / … 4.479, de 4/6/1998, a partir de **1º de junho de 1998 para, respectivamente, R$ 8,6… | … 51.000,00 (cinquenta e um mil cruzeiros); **Atualizações decorrentes** de normas de hierarquia inferior / … um mil cruzeiros); Atualizações decorrentes de **normas** de hierarquia inferior / … cruzeiros); Atualizações decorrentes de normas de **hierarquia inferior** |
 | `art66_cpt_inc2` | Art. 66, caput, II | … 51.000,00 (cinquenta e um mil cruzeiros). **(Valores atualizados pela Portaria MPAS nº 4.479,** de 4/6/1998, a partir de 1º … / … pela Portaria MPAS nº 4.479, de **4/6/1998, a partir** de 1º de junho de 1998 … / … 4.479, de 4/6/1998, a partir de **1º de junho de 1998 para, respectivamente, R$ 1,0… | … 51.000,00 (cinquenta e um mil cruzeiros). **Atualizações decorrentes** de normas de hierarquia inferior / … um mil cruzeiros). Atualizações decorrentes de **normas** de hierarquia inferior / … cruzeiros). Atualizações decorrentes de normas de **hierarquia inferior** |
-| `art67_par1u` | Art. 67, Parágrafo único | … a certidão de nascimento referida no ‸ | … a certidão de nascimento referida no **caput.** |
 | `art77_par1` | Art. 77, § 1º | … dos demais a parte daquele cujo **direto** à pensão cessar. | … dos demais a parte daquele cujo **direito** à pensão cessar. |
 | `art86_par4` | Art. 86, § 4º | … para o trabalho que habitualmente exercia. ‸ | … para o trabalho que habitualmente exercia. **(Restabelecido com nova redação pela Lei nº 9.528, de 1997)** |
 | `art93_cpt` | Art. 93, caput | … beneficiários reabilitados ou pessoas portadoras de **deficiências,** habilitadas, na seguinte proporção: | … beneficiários reabilitados ou pessoas portadoras de **deficiência,** habilitadas, na seguinte proporção: |
@@ -617,7 +614,7 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm>
 | `art124_par1u` | Art. 124, Parágrafo único | É **vetado** o recebimento conjunto do seguro-desemprego com … | É **vedado** o recebimento conjunto do seguro-desemprego com … |
 | `art126_cpt_inc1` | Art. 126, caput, I | … INSS nos processos de interesse dos **beneficiários;** | … INSS nos processos de interesse dos **beneficiários, exceto os recursos a que se refere o art. 126-A;** |
 | `art128_cpt` | Art. 128, caput | … Lei cujos valores de execução não ‸ superiores a R$ 5.180,25 (cinco mil, … / … um dos exequentes, ser quitadas no **prezo** de até sessenta dias após a … | … Lei cujos valores de execução não **forem** superiores a R$ 5.180,25 (cinco mil, … / … um dos exequentes, ser quitadas no **prazo** de até sessenta dias após a … |
-| `art128_par2` | Art. 128, § 2º | É vedada a expedição de **predicatório** complementar ou suplementar do valor pago … / … do valor pago na forma do ‸ | É vedada a expedição de **precatório** complementar ou suplementar do valor pago … / … do valor pago na forma do **caput.** |
+| `art128_par2` | Art. 128, § 2º | É vedada a expedição de **predicatório** complementar ou suplementar do valor pago … | É vedada a expedição de **precatório** complementar ou suplementar do valor pago … |
 | `art128_par3` | Art. 128, § 3º | … o valor da execução ultrapassar o **estabelecimento** no caput, o pagamento far-se-à sempre … / … o estabelecimento no caput, o pagamento **far-se-à** sempre por meio de precatório. | … o valor da execução ultrapassar o **estabelecido** no caput, o pagamento far-se-á sempre … / … o estabelecido no caput, o pagamento **far-se-á** sempre por meio de precatório. |
 | `art128_par4` | Art. 128, § 4º | … exequente a renúncia ao crédito, no ‸ exceder ao valor estabelecido no caput, … | … exequente a renúncia ao crédito, no **que** exceder ao valor estabelecido no caput, … |
 | `art128_par5` | Art. 128, § 5º | … a renúncia do restante dos créditos ‸ existentes e que sejam oriundos do … | … a renúncia do restante dos créditos **porventura** existentes e que sejam oriundos do … |
@@ -1801,7 +1798,7 @@ Página: <https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm>
 
 Página: <https://www.planalto.gov.br/ccivil_03/leis/l9503.htm>
 
-### Texto (51)
+### Texto (49)
 
 | Dispositivo | Rótulo | Acervo | Planalto |
 | --- | --- | --- | --- |
@@ -1847,13 +1844,11 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9503.htm>
 | `art225_cpt` | Art. 225, caput | … omitir-se quanto a providências necessárias para **tomar** visível o local, quando: | … omitir-se quanto a providências necessárias para **tornar** visível o local, quando: |
 | `art231_cpt_inc5` | Art. 231, caput, V | … por equipamento, na forma a ser **estabeleci a** pelo CONTRAN: Infração-média; Penalidade-multa acrescida a … | … por equipamento, na forma a ser **estabelecida** pelo CONTRAN: Infração-média; Penalidade-multa acrescida a … |
 | `art231_cpt_inc5_ali6` | Art. 231, caput, V, f) | … do veículo e transbordo da carga **excedentes;** | … do veículo e transbordo da carga **excedente; 'VI-em desacordo com a autorização especial, expedida pela autoridade competente para transitar com dimensões excedentes, ou quando a mesma estiver vencida: Infração-grave; Penalidade-multa e apreensão do veículo; Medida administrativa-remoção do veíc… |
-| `art253-1_par1` | Art. 253-A, § 1º | … aos organizadores da conduta prevista no ‸ | … aos organizadores da conduta prevista no **caput.** |
 | `art268_par1u` | Art. 268, Parágrafo único | … e V do caput deste artigo. ‸ | … e V do caput deste artigo. **(Incluído pela Lei nº 14.071, de 2020) (Vigência) (Parte promulgada pelo Congresso Nacional)** |
 | `art269_par1` | Art. 269, § 1º | … adotadas pelas autoridades de trânsito e **sem** agentes terão por objetivo prioritário a … | … adotadas pelas autoridades de trânsito e **seus** agentes terão por objetivo prioritário a … |
 | `art272_cpt` | Art. 272, caput | … Código, quando houver suspeita de sua **inautencidade** ou adulteração. | … Código, quando houver suspeita de sua **inautenticidade** ou adulteração. |
 | `art275_par1u` | Art. 275, Parágrafo único | … disposto neste artigo, o veículo será **recolhida** ao depósito, sendo liberado após sanada … | … disposto neste artigo, o veículo será **recolhido** ao depósito, sendo liberado após sanada … |
 | `art288_par1` | Art. 288, § 1º | … pela autoridade que impôs a penalidade. ‸ | … pela autoridade que impôs a penalidade. **Rejeitada** |
-| `art306_par4` | Art. 306, § 4º | … Tecnologia-INMETRO-para se determinar o previsto no ‸ | … Tecnologia-INMETRO-para se determinar o previsto no **caput.** |
 | `art312-1_cpt_inc4` | Art. 312-A, caput, IV | outras atividades relacionadas **a** resgate, atendimento e recuperação de vítimas … / … atendimento e recuperação de vítimas de **sinistros** de trânsito. | outras atividades relacionadas **ao** resgate, atendimento e recuperação de vítimas … / … atendimento e recuperação de vítimas de **acidentes** de trânsito. |
 | `art341_cpt` | Art. 341, caput | … de 25 de outubro de 1974, **6.308,de** 15 de dezembro de 1975, 6.369, … / … de fevereiro de 1967, e os **Decretos-lei** nºs 584, de 16 de maio … | … de 25 de outubro de 1974, **6.308, de** 15 de dezembro de 1975, 6.369, … / … de fevereiro de 1967, e os **Decretos-leis** nºs 584, de 16 de maio … |
 
