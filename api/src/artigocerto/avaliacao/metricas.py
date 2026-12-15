@@ -148,8 +148,10 @@ class Resumo:
 class DistanciasDoGrupo:
     grupo: str
     """Um Tipo de pergunta (`respondivel`, ...) ou `NAO_RESPONDIVEIS`, os quatro juntos."""
-    distancia_do_1o: Resumo | None
+    distancia_do_1o: Resumo
+    """Todo grupo da distribuição tem pelo menos uma Pergunta com distância."""
     diferenca_do_1o_ao_10o: Resumo | None
+    """None se nenhuma Pergunta do grupo tem 10 Trechos."""
 
 
 def distancias_por_tipo(resultados: Sequence[ResultadoColetado]) -> list[DistanciasDoGrupo]:

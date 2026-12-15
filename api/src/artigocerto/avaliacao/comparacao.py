@@ -68,7 +68,8 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
             " compare a separação entre respondíveis e não respondíveis dentro de cada coluna,"
             " não os números de uma coluna com os de outra."
         )
-    cabecalho = [*avisos, ""] if avisos else []
+    # Uma linha em branco depois de cada aviso: sem ela, o Markdown junta os dois num parágrafo.
+    cabecalho = [parte for aviso in avisos for parte in (aviso, "")]
     return "\n".join([*cabecalho, *linhas]) + "\n"
 
 

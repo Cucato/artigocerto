@@ -769,12 +769,17 @@ def test_comando_completar_distancias_so_acrescenta(
         for campo in ("distancias", "distancia_do_1o", "diferenca_do_1o_ao_10o"):
             del resultado[campo]
     (destino / "resultados.json").write_text(json.dumps(antigo), encoding="utf-8")
+    # Um corte que a execução não pode ter usado: nenhum Trecho gravado passaria dele.
+    saida = CliRunner().invoke(app, ["completar-distancias", str(destino), "--corte", "0.0001"])
+    assert saida.exit_code == 1
+    assert "não devolve os Trechos gravados" in saida.output
+    assert json.loads((destino / "resultados.json").read_text(encoding="utf-8")) == antigo
 
-    saida = CliRunner().invoke(app, ["completar-distancias", str(destino)])
+    saida = CliRunner().invoke(app, ["completar-distancias", str(destino), "--corte", "0.75"])
 
     assert saida.exit_code == 0, saida.output
     assert json.loads((destino / "resultados.json").read_text(encoding="utf-8")) == completo
     assert "### Por Tipo de pergunta" in (destino / "resultados.md").read_text(encoding="utf-8")
-    saida = CliRunner().invoke(app, ["completar-distancias", str(destino)])
+    saida = CliRunner().invoke(app, ["completar-distancias", str(destino), "--corte", "0.75"])
     assert saida.exit_code == 0
     assert "já tem as distâncias" in saida.output

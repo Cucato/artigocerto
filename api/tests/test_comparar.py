@@ -136,6 +136,15 @@ def test_nome_do_diretorio_traz_a_configuracao_com_o_corte_exato() -> None:
         "2026-12-15_indexacao-4_embeddinggemma-300m-int8_v1_corte-0.725"
         "_conjunto-fase-2_recuperacao_corte-novo"
     )
+    quase_igual = nome_do_diretorio(
+        quando=datetime(2026, 12, 15, 23, 59),
+        conjunto="dados/avaliacao/conjunto-fase-2.yaml",
+        indexacao=INT8,
+        corte_distancia=0.7250001,
+        so_recuperacao=True,
+        rotulo=None,
+    )
+    assert "_corte-0.7250001_" in quase_igual
 
 
 def test_ler_devolve_a_execucao_gravada(tmp_path: Path) -> None:
@@ -214,6 +223,15 @@ def test_comparar_avisa_quando_os_conjuntos_sao_diferentes() -> None:
 
     assert tabela.startswith("> Atenção: as execuções não usaram o mesmo Conjunto de avaliação.")
     assert "modelos de embedding diferentes" not in tabela
+
+
+def test_dois_avisos_ficam_em_paragrafos_separados() -> None:
+    tabela = comparar([("a", uma_execucao()), ("b", uma_execucao(FP32, hash_conjunto="cd" * 32))])
+
+    primeira, branca, segunda, *_ = tabela.splitlines()
+    assert primeira.startswith("> Atenção: as execuções não usaram o mesmo Conjunto")
+    assert branca == ""
+    assert segunda.startswith("> Atenção: modelos de embedding diferentes.")
 
 
 def test_comparar_le_o_antigo_e_mostra_o_que_ele_nao_mediu_como_traco() -> None:
@@ -311,6 +329,15 @@ def test_comando_comparar_mostra_a_tabela_e_grava_com_saida(tmp_path: Path) -> N
     resultado = CliRunner().invoke(app, ["comparar", str(antigo), str(novo), "--saida", str(saida)])
     assert resultado.exit_code == 0, resultado.output
     assert "| Execução |" in saida.read_text(encoding="utf-8")
+
+
+def test_comando_comparar_com_saida_impossivel(tmp_path: Path) -> None:
+    saida = tmp_path / "nao-existe" / "comparacao.md"
+
+    resultado = CliRunner().invoke(app, ["comparar", str(ANTIGO), "--saida", str(saida)])
+
+    assert resultado.exit_code == 1
+    assert "não consegui gravar" in resultado.output
 
 
 def test_comando_comparar_com_diretorio_sem_resultado(tmp_path: Path) -> None:

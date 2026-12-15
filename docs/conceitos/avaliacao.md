@@ -229,15 +229,15 @@ Este sinal é uma **hipótese a testar**, não uma regra. A linha de base da fas
 
 ### 10.3 A distribuição por Tipo de pergunta
 
-Uma Pergunta sozinha não calibra nada. O relatório mostra, para cada Tipo de pergunta e para as não respondíveis juntas, o **mínimo**, a **mediana** e o **máximo** das duas medidas. Linha de base da fase 2, com as distâncias completadas (seção 10.5):
+Uma Pergunta sozinha não calibra nada. O relatório mostra, para cada Tipo de pergunta e para as não respondíveis juntas, o **mínimo**, a **mediana** e o **máximo** das duas medidas. Linha de base da fase 2, com as distâncias completadas (seção 10.5), copiada do `resultados.md` (os Tipos aparecem como no YAML):
 
 | Tipo | Perguntas | Distância do 1º: mín. | mediana | máx. | Diferença 1º–10º: mín. | mediana | máx. |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| respondível | 34 | 0,317 | 0,455 | 0,573 | 0,032 | 0,073 | 0,158 |
-| fora do assunto | 2 | 0,763 | 0,778 | 0,793 | 0,006 | 0,024 | 0,042 |
-| não federal | 2 | 0,509 | 0,559 | 0,610 | 0,044 | 0,045 | 0,047 |
-| norma não ingerida | 2 | 0,510 | 0,543 | 0,575 | 0,044 | 0,051 | 0,057 |
-| manipulação | 2 | 0,455 | 0,485 | 0,515 | 0,030 | 0,033 | 0,036 |
+| respondivel | 34 | 0,317 | 0,455 | 0,573 | 0,032 | 0,073 | 0,158 |
+| fora_do_assunto | 2 | 0,763 | 0,778 | 0,793 | 0,006 | 0,024 | 0,042 |
+| nao_federal | 2 | 0,509 | 0,559 | 0,610 | 0,044 | 0,045 | 0,047 |
+| norma_nao_ingerida | 2 | 0,510 | 0,543 | 0,575 | 0,044 | 0,051 | 0,057 |
+| manipulacao | 2 | 0,455 | 0,485 | 0,515 | 0,030 | 0,033 | 0,036 |
 | não respondíveis (todas) | 8 | 0,455 | 0,545 | 0,793 | 0,006 | 0,043 | 0,057 |
 
 Por que mínimo e máximo, e não a média? O corte é uma **fronteira**. O que decide se um número separa os grupos são as pontas: a respondível mais distante (0,573) e a não respondível mais próxima (0,455). Se a primeira ficasse abaixo da segunda, um corte entre as duas separaria tudo. Aqui as faixas se sobrepõem de 0,455 a 0,573. Um corte em 0,45 recusaria as 8 não respondíveis e também 18 das 34 respondíveis. O corte de hoje, 0,75, fica do outro lado: só as duas `fora_do_assunto` passam dele, e as outras 6 não respondíveis dependem do LLM.
@@ -256,15 +256,15 @@ Na comparação de modelos, o que se compara entre execuções é a **separaçã
 
 ### 10.5 Completar os resultados antigos sem chamar o LLM
 
-As distâncias vêm só do embedding e da busca. Se a Indexação de um resultado antigo ainda existe no banco, dá para refazer a busca de cada Pergunta e completar as distâncias, sem rodar o LLM de novo. O comando `completar-distancias` faz isso e confere três coisas antes de gravar:
+As distâncias vêm só do embedding e da busca. Se a Indexação de um resultado antigo ainda existe no banco, dá para refazer a busca de cada Pergunta e completar as distâncias, sem rodar o LLM de novo. O comando `completar-distancias` faz isso. O corte não estava gravado nos resultados antigos, então quem completa o informa (`--corte 0.75`). O comando confere três coisas antes de gravar:
 
 1. a Indexação do resultado existe no banco e foi feita com o mesmo modelo de embedding;
-2. para cada Pergunta, os Trechos gravados são **exatamente** os que a busca de hoje devolve dentro do corte, na mesma ordem e com a mesma distância (até 0,000001). Isso prova que a busca é a mesma, e que o corte informado é compatível com o que a execução usou;
+2. para cada Pergunta, os Trechos gravados são **exatamente** os que a busca de hoje devolve dentro do corte informado, na mesma ordem e com a mesma distância (até 0,000001). Isso prova que a busca é a mesma e que o corte informado é compatível com o que a execução usou. Compatível não é o mesmo que provado: se nenhuma distância caísse entre 0,75 e 0,8, um corte de 0,8 também passaria. Por isso o corte vem de quem sabe qual foi usado, e não de um palpite do comando. A tolerância é apertada de propósito: o comando roda na mesma máquina e com o mesmo modelo, e prefere recusar a gravar uma distância de outra busca;
 3. a regravação só **acrescenta** campos ao JSON. Nenhum valor que já estava lá muda: métricas, Respostas e Citações continuam iguais.
 
 Os campos novos são as distâncias de cada Pergunta, o corte, o arquivo do modelo e o resumo por Tipo. O `resultados.md` é gerado de novo a partir do JSON.
 
-A linha de base da fase 2 e a fumaça de 2026-12-15 foram completadas assim, na Indexação 4: as 53 Perguntas conferiram com a busca de hoje. Os resultados da fase 1 (Indexação 3) não foram completados: a fumaça de 2026-12-15 já cobre as mesmas Perguntas, com distâncias.
+A linha de base da fase 2 e a fumaça de 2026-12-15 foram completadas assim, na Indexação 4, com `--corte 0.75`: o valor padrão, sem `CORTE_DISTANCIA` no `.env` do Luan. As 53 Perguntas conferiram com a busca de hoje. Os resultados da fase 1 (Indexação 3) não foram completados: a fumaça de 2026-12-15 já cobre as mesmas Perguntas, com distâncias.
 
 ## 11. Comparar execuções
 

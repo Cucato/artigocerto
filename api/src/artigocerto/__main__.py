@@ -4,7 +4,8 @@ import asyncio
 import dataclasses
 import hashlib
 import sys
-from collections.abc import Coroutine
+from collections.abc import AsyncIterator, Coroutine
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any, NoReturn
@@ -301,7 +302,12 @@ def avaliar(
     diretorio_resultados = resultados or configuracao.diretorio_dados / "avaliacao" / "resultados"
     # Também antes da coleta: uma execução repetida não pode perder os minutos do LLM para só
     # então descobrir que o diretório já existe. A gravação confere de novo, de forma atômica.
-    indexacao = _rodar(_descrever_indexacao_ativa(configuracao))
+    try:
+        indexacao = _rodar(_descrever_indexacao_ativa(configuracao))
+    except psycopg.OperationalError as erro:
+        _banco_fora(erro)
+    # Sem Indexação ativa, a coleta explica o erro. O nome da gravação sai da coleta, que pode
+    # ter visto outra Indexação se alguém rodou `indexar` no meio: a gravação confere de novo.
     if indexacao is not None:
         nome = nome_do_diretorio(
             quando=quando,
@@ -346,6 +352,11 @@ def avaliar(
     typer.echo(f"{len(coleta.resultados)} Perguntas avaliadas; resultados em {destino}")
 
 
+def _banco_fora(erro: psycopg.OperationalError) -> NoReturn:
+    typer.echo(f"erro: o banco não respondeu ({erro}); o PostgreSQL está rodando?", err=True)
+    raise typer.Exit(1) from erro
+
+
 def _resultado_ja_existe(erro: ResultadoJaExiste) -> NoReturn:
     typer.echo(
         f"erro: já existe um resultado em {erro}; nada foi gravado. Rode de novo com"
@@ -377,18 +388,30 @@ def comparar_resultados(
     if saida is None:
         typer.echo(tabela, nl=False)
         return
-    saida.write_text(tabela, encoding="utf-8", newline="\n")
+    try:
+        saida.write_text(tabela, encoding="utf-8", newline="\n")
+    except OSError as erro:
+        typer.echo(f"erro: não consegui gravar {saida} ({erro})", err=True)
+        raise typer.Exit(1) from erro
     typer.echo(f"Tabela de {len(execucoes)} execuções em {saida}")
 
 
 @app.command("completar-distancias")
 def completar_distancias_de_resultado(
     diretorio: Annotated[Path, typer.Argument(help="Diretório de um resultado do `avaliar`")],
+    corte: Annotated[
+        float,
+        typer.Option(
+            "--corte",
+            help="O CORTE_DISTANCIA que a execução usou (os resultados antigos não o gravavam)",
+        ),
+    ],
 ) -> None:
     """Grava as distâncias num resultado antigo, refazendo só a busca (sem o LLM).
 
-    Confere que a busca de hoje devolve os mesmos Trechos gravados, com o corte configurado
-    (CORTE_DISTANCIA), e só acrescenta campos: nenhum valor já gravado muda.
+    O corte não estava no JSON: quem completa o informa, e o comando confere que ele é
+    compatível (a busca de hoje, com esse corte, devolve exatamente os Trechos gravados). Só
+    acrescenta campos: nenhum valor já gravado muda.
     """
     configuracao = Configuracao()
     try:
@@ -401,11 +424,19 @@ def completar_distancias_de_resultado(
         return
     try:
         embedder = Embedder(configuracao.diretorio_modelo)
-        coleta = _rodar(_completar(configuracao, execucao.coleta, embedder))
+        coleta = _rodar(_completar(configuracao, execucao.coleta, embedder, corte))
         regravar_resultados(diretorio, dataclasses.replace(execucao, coleta=coleta))
-    except (ModeloAusente, ModeloCorrompido, AvaliacaoImpossivel, RegravacaoAlteraria) as erro:
+    except (
+        ModeloAusente,
+        ModeloCorrompido,
+        AvaliacaoImpossivel,
+        RegravacaoAlteraria,
+        ResultadoIlegivel,
+    ) as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro
+    except psycopg.OperationalError as erro:
+        _banco_fora(erro)
     typer.echo(
         f"{len(coleta.resultados)} Perguntas com distâncias em {diretorio}: {ARQUIVO_JSON}"
         f" ganhou campos, sem mudar nenhum valor, e {ARQUIVO_MD} foi gerado de novo"
@@ -415,21 +446,26 @@ def completar_distancias_de_resultado(
             typer.echo(f"  {r.pergunta.id}: barrada pelo corte, 1º Trecho a {distancia:.3f}")
 
 
-async def _descrever_indexacao_ativa(configuracao: Configuracao) -> DescricaoDaIndexacao | None:
-    async with await psycopg.AsyncConnection.connect(
-        configuracao.database_url, autocommit=True
-    ) as conexao:
-        return await descrever_indexacao_ativa(conexao)
-
-
-async def _completar(configuracao: Configuracao, coleta: Coleta, embedder: Embedder) -> Coleta:
+@asynccontextmanager
+async def _conectar(configuracao: Configuracao) -> AsyncIterator[psycopg.AsyncConnection]:
+    """Conexão do banco da CLI, com o adaptador do pgvector registrado."""
     async with await psycopg.AsyncConnection.connect(
         configuracao.database_url, autocommit=True
     ) as conexao:
         await register_vector_async(conexao)
-        return await completar_distancias(
-            conexao, coleta, embedder, corte_distancia=configuracao.corte_distancia
-        )
+        yield conexao
+
+
+async def _descrever_indexacao_ativa(configuracao: Configuracao) -> DescricaoDaIndexacao | None:
+    async with _conectar(configuracao) as conexao:
+        return await descrever_indexacao_ativa(conexao)
+
+
+async def _completar(
+    configuracao: Configuracao, coleta: Coleta, embedder: Embedder, corte: float
+) -> Coleta:
+    async with _conectar(configuracao) as conexao:
+        return await completar_distancias(conexao, coleta, embedder, corte_distancia=corte)
 
 
 async def _coletar(
@@ -440,10 +476,7 @@ async def _coletar(
 ) -> Coleta:
     llm = None if so_recuperacao else criar_llm(configuracao)
     try:
-        async with await psycopg.AsyncConnection.connect(
-            configuracao.database_url, autocommit=True
-        ) as conexao:
-            await register_vector_async(conexao)
+        async with _conectar(configuracao) as conexao:
             return await coletar(
                 conexao, perguntas, embedder, llm, corte_distancia=configuracao.corte_distancia
             )

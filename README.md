@@ -159,10 +159,10 @@ Sem `--conjunto`, o `avaliar` roda as Perguntas de fumaça ([`dados/avaliacao/fu
 
 ```sh
 uv run python -m artigocerto comparar ../dados/avaliacao/resultados/<execução> ../dados/avaliacao/resultados/<outra>
-uv run python -m artigocerto completar-distancias ../dados/avaliacao/resultados/<execução antiga>
+uv run python -m artigocerto completar-distancias ../dados/avaliacao/resultados/<execução antiga> --corte 0.75
 ```
 
-O `comparar` junta várias execuções numa tabela Markdown, uma coluna por execução, com a configuração e as métricas de cada uma; é a tabela dos ADRs dos experimentos. O `completar-distancias` grava as distâncias num resultado de antes delas, refazendo só a busca, sem o LLM, e só acrescenta campos.
+O `comparar` junta várias execuções numa tabela Markdown, uma coluna por execução, com a configuração e as métricas de cada uma; é a tabela dos ADRs dos experimentos. O `completar-distancias` grava as distâncias num resultado de antes delas, refazendo só a busca, sem o LLM; ele confere que o corte informado é compatível com os Trechos gravados e só acrescenta campos.
 
 O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa e põe a tabela de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
 

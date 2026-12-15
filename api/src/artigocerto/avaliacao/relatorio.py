@@ -123,7 +123,8 @@ def nome_do_diretorio(
         para_nome([indexacao.estrategia_chunking]),
     ]
     if corte_distancia is not None:
-        partes.append(f"corte-{corte_distancia:g}")
+        # `str`, e não `:g`: 0,7250001 e 0,725 são cortes diferentes e não podem dar o mesmo nome.
+        partes.append(f"corte-{corte_distancia}")
     partes.append(PurePosixPath(conjunto).stem)
     if so_recuperacao:
         partes.append("recuperacao")
@@ -163,7 +164,7 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
         destino.mkdir()
     except FileExistsError as erro:
         raise ResultadoJaExiste(str(destino)) from erro
-    _escrever(destino, _serializar(_para_json(execucao)), execucao)
+    _escrever(destino, execucao)
     return destino
 
 
@@ -174,11 +175,12 @@ def regravar_resultados(destino: Path, execucao: Execucao) -> None:
     Resposta, uma distância), levanta `RegravacaoAlteraria` sem tocar em nada.
     """
     antigo = _ler_json(destino)
-    novo = _serializar(_para_json(execucao))
+    distribuicao = distancias_por_tipo(execucao.coleta.resultados)
+    novo = _serializar(_para_json(execucao, distribuicao))
     # Compara o que iria para o arquivo: datas já como texto, tuplas como listas.
     if caminho := _primeira_alteracao(antigo, json.loads(novo), ""):
         raise RegravacaoAlteraria(f"{destino}: o valor de {caminho} mudaria")
-    _escrever(destino, novo, execucao)
+    _escrever(destino, execucao)
 
 
 def ler_execucao(diretorio: Path) -> Execucao:
@@ -208,9 +210,14 @@ def _serializar(dados: dict[str, Any]) -> str:
     return json.dumps(dados, ensure_ascii=False, indent=2, default=str) + "\n"
 
 
-def _escrever(destino: Path, json_serializado: str, execucao: Execucao) -> None:
+def _escrever(destino: Path, execucao: Execucao) -> None:
+    # Uma distribuição só para os dois arquivos: o JSON e o Markdown nunca discordam.
+    distribuicao = distancias_por_tipo(execucao.coleta.resultados)
+    json_serializado = _serializar(_para_json(execucao, distribuicao))
     (destino / ARQUIVO_JSON).write_text(json_serializado, encoding="utf-8", newline="\n")
-    (destino / ARQUIVO_MD).write_text(_tabela(execucao), encoding="utf-8", newline="\n")
+    (destino / ARQUIVO_MD).write_text(
+        _tabela(execucao, distribuicao), encoding="utf-8", newline="\n"
+    )
 
 
 def _primeira_alteracao(antigo: Any, novo: Any, caminho: str) -> str | None:
@@ -232,7 +239,7 @@ def _primeira_alteracao(antigo: Any, novo: Any, caminho: str) -> str | None:
     return None if antigo == novo and type(antigo) is type(novo) else caminho or "."
 
 
-def _para_json(execucao: Execucao) -> dict[str, Any]:
+def _para_json(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> dict[str, Any]:
     return {
         "quando": execucao.quando.isoformat(timespec="seconds"),
         "conjunto": execucao.conjunto,
@@ -243,9 +250,7 @@ def _para_json(execucao: Execucao) -> dict[str, Any]:
         "corte_distancia": execucao.coleta.corte_distancia,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
         "metricas": dataclasses.asdict(execucao.metricas),
-        "distancias_por_tipo": [
-            dataclasses.asdict(g) for g in distancias_por_tipo(execucao.coleta.resultados)
-        ],
+        "distancias_por_tipo": [dataclasses.asdict(g) for g in distribuicao],
         "resultados": [
             {
                 **dataclasses.asdict(r),
@@ -316,7 +321,7 @@ def descrever_chunking(indexacao: DescricaoDaIndexacao) -> str:
     return f"{indexacao.estrategia_chunking} ({parametros})"
 
 
-def _tabela(execucao: Execucao) -> str:
+def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
     indexacao = execucao.coleta.indexacao
     corte = execucao.coleta.corte_distancia
     linhas = [
@@ -344,11 +349,13 @@ def _tabela(execucao: Execucao) -> str:
         "| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: |",
     ]
     linhas += [_linha(r) for r in execucao.coleta.resultados]
-    linhas += _secao_de_distancias(execucao.coleta.resultados)
+    linhas += _secao_de_distancias(execucao.coleta.resultados, distribuicao)
     return "\n".join(linhas) + "\n"
 
 
-def _secao_de_distancias(resultados: Sequence[ResultadoColetado]) -> list[str]:
+def _secao_de_distancias(
+    resultados: Sequence[ResultadoColetado], distribuicao: list[DistanciasDoGrupo]
+) -> list[str]:
     linhas = [
         "",
         "## Distâncias",
@@ -357,7 +364,6 @@ def _secao_de_distancias(resultados: Sequence[ResultadoColetado]) -> list[str]:
         " similaridade (docs/conceitos/avaliacao.md, seção 10).",
         "",
     ]
-    distribuicao = distancias_por_tipo(resultados)
     if not distribuicao:
         return [*linhas, "Esta execução não gravou as distâncias (resultado de antes da #68)."]
     linhas += [
@@ -376,15 +382,14 @@ def _secao_de_distancias(resultados: Sequence[ResultadoColetado]) -> list[str]:
         "| --- | --- | ---: | ---: | ---: | --- |",
     ]
     # Sem distância (a busca não devolveu nada) vai para o fim.
-    ordenados = sorted(
-        resultados, key=lambda r: (distancia_do_1o(r) is None, distancia_do_1o(r) or 0.0)
-    )
-    for r in ordenados:
+    medidos = [(distancia_do_1o(r), r) for r in resultados]
+    ordenados = sorted(medidos, key=lambda par: (par[0] is None, par[0] or 0.0))
+    for distancia, r in ordenados:
         posicao = posicao_do_esperado(r) if r.pergunta.respondivel else None
         celulas = [
             r.pergunta.id,
             r.pergunta.tipo.value,
-            formatar_distancia(distancia_do_1o(r)),
+            formatar_distancia(distancia),
             formatar_distancia(diferenca_do_1o_ao_10o(r)),
             "—" if posicao is None else str(posicao),
             _recusa(r),
@@ -399,8 +404,12 @@ def nome_do_grupo(grupo: str) -> str:
 
 def _linha_do_grupo(grupo: DistanciasDoGrupo) -> str:
     distancia, diferenca = grupo.distancia_do_1o, grupo.diferenca_do_1o_ao_10o
-    perguntas = 0 if distancia is None else distancia.perguntas
-    celulas = [nome_do_grupo(grupo.grupo), str(perguntas), *_tres(distancia), *_tres(diferenca)]
+    celulas = [
+        nome_do_grupo(grupo.grupo),
+        str(distancia.perguntas),
+        *_tres(distancia),
+        *_tres(diferenca),
+    ]
     return "| " + " | ".join(celulas) + " |"
 
 
@@ -460,4 +469,4 @@ def formatar_numero(valor: float) -> str:
 
 def formatar_corte(corte: float | None) -> str:
     """Todas as casas do corte (0,725 não vira 0,72); None nos resultados de antes da #68."""
-    return "não registrado" if corte is None else f"{corte:g}".replace(".", ",")
+    return "não registrado" if corte is None else str(corte).replace(".", ",")
