@@ -145,7 +145,7 @@ uv run python -m artigocerto avaliar --so-recuperacao   # só embedding e busca,
 uv run python -m artigocerto avaliar                    # completo, com o Ollama
 ```
 
-Sem `--conjunto`, o `avaliar` roda as Perguntas de fumaça ([`dados/avaliacao/fumaca.yaml`](dados/avaliacao/fumaca.yaml)): as 10 da fase 1, mais uma da fase 2, mantidas num arquivo próprio para comparar as fases. Os resultados vão para `dados/avaliacao/resultados/`, num diretório com a data, a Indexação e o Conjunto. Conceitos e métricas em [`docs/conceitos/avaliacao.md`](docs/conceitos/avaliacao.md).
+Sem `--conjunto`, o `avaliar` roda as Perguntas de fumaça ([`dados/avaliacao/fumaca.yaml`](dados/avaliacao/fumaca.yaml)): as 10 da fase 1, mais uma da fase 2, mantidas num arquivo próprio para comparar as fases. Os resultados vão para `dados/avaliacao/resultados/`, num diretório com a data, a Indexação e o Conjunto. O `avaliar` não sobrescreve um diretório que já existe: para rodar de novo no mesmo dia, como num experimento de prompt, use `--rotulo` (ex.: `--rotulo prompt-44`), que entra no fim do nome. Conceitos e métricas em [`docs/conceitos/avaliacao.md`](docs/conceitos/avaliacao.md).
 
 O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa e põe a tabela de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
 
