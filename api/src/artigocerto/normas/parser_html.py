@@ -184,16 +184,25 @@ def _grupos_entre_parenteses(texto: str) -> list[str] | None:
 
 
 def _parece_nota(texto: str) -> bool:
-    # As duas condições: "caput" em itálico no fim de uma frase começa como nota, mas não é.
+    # As duas condições: "caput" em itálico no fim de uma frase, sozinho, começa como nota, mas
+    # não é. Seguido de uma nota, quem o segura é o "(" em `_notas_validas`.
     return bool(_INICIO_DE_NOTA.match(texto) and _PALAVRAS_DE_NOTA.search(texto))
 
 
 def _notas_validas(regiao: str) -> list[str] | None:
+    """Notas da região marcada (itálico ou link) no fim do parágrafo; None se não é só nota."""
     regiao = regiao.rstrip(" .;,:")
     grupos = _grupos_entre_parenteses(regiao)
     if grupos is not None:
         return grupos if all(_parece_nota(g) for g in grupos) else None
-    return [regiao] if _parece_nota(regiao) else None
+    # Nota sem parênteses: a fonte às vezes a escreve assim (CDC, art. 39, XI), ou o "(" ficou
+    # num trecho sem marcação ("(Parágrafo acrescido..., e" + "revogado pela Lei...)"). Com um
+    # "(" e o que vem antes dele fora dos parênteses, a região não é uma nota só: o itálico do
+    # texto encostou no da nota. Em "...referidas no *caput*. *(Parágrafo acrescido...)*", a
+    # região "caput. (Parágrafo acrescido...)" começa com "caput" e cita "acrescido", e passava
+    # por uma nota só, cortando o Texto vigente (#90). Recusada, o parágrafo inteiro vai para
+    # `separar_notas`, que tira só o que está entre parênteses.
+    return [regiao] if "(" not in regiao and _parece_nota(regiao) else None
 
 
 def separar_notas(texto: str) -> tuple[str, list[str]]:
