@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -187,6 +188,48 @@ def test_decreto_com_encoding_objeto_e_texto_original(dados: Path) -> None:
     assert norma["nome_oficial"] == "Decreto nº 13.135, de 09 de outubro de 2026"
     assert [x for x in d if d[x]["tipo"] == "artigo"] == ["art1", "art2", "art3"]
     assert d["art1_cpt"]["texto_vigente"].startswith("Este Decreto regulamenta a Lei nº 8.078")
+
+
+# Lei 12.506/2011 (#91): fica fora do MANIFESTO de apoio, para não mexer no Acervo das fixtures
+# que os outros testes carregam e indexam. A resposta bruta inteira é o recorte: são dois artigos.
+AVISO_PREVIO = """
+normas:
+  - slug: aviso-previo
+    urn: urn:lex:br:federal:lei:2011-10-11;12506
+    apelido: Lei do Aviso Prévio
+    assunto: trabalho-e-previdencia
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12506.htm
+    texto: original
+    observacao: Nunca alterada (conferido no Planalto).
+"""
+
+
+def test_lei_curta_so_com_o_original_e_sem_idioma(tmp_path: Path) -> None:
+    # Nunca alterada: a fonte só tem o original, e a versão não informa o idioma.
+    (tmp_path / "normas.yaml").write_text(AVISO_PREVIO, encoding="utf-8")
+    shutil.copytree(FIXTURES / "aviso-previo", tmp_path / "brutos" / "aviso-previo")
+
+    saida = ingerir_sem_rede(tmp_path)
+    norma, d = ler(tmp_path, "aviso-previo")
+
+    assert saida == "Lei do Aviso Prévio: 5 Dispositivos\n"
+    assert norma["tipo"] == "lei"
+    assert norma["nome_oficial"] == "Lei nº 12.506, de 11 de outubro de 2011"
+    assert norma["assunto"] == "trabalho-e-previdencia"
+    # O marcador "###LEI-012506-...@@@" do topo, a ementa e as assinaturas ficam de fora.
+    assert list(d) == ["art1", "art1_cpt", "art1_par1u", "art2", "art2_cpt"]
+    assert d["art1_cpt"]["texto_vigente"].endswith(
+        "será concedido na proporção de 30 (trinta) dias aos empregados que contem até 1 (um) "
+        "ano de serviço na mesma empresa."
+    )
+    assert d["art1_par1u"]["texto_vigente"] == (
+        "Ao aviso prévio previsto neste artigo serão acrescidos 3 (três) dias por ano de serviço "
+        "prestado na mesma empresa, até o máximo de 60 (sessenta) dias, perfazendo um total de "
+        "até 90 (noventa) dias."
+    )
+    assert d["art2_cpt"]["texto_vigente"] == "Esta Lei entra em vigor na data de sua publicação."
+    assert all(x["situacao"] == "vigente" and not x["notas_alteracao"] for x in d.values())
 
 
 def test_norma_sem_idioma_informado_e_nota_de_alteracao(dados: Path) -> None:

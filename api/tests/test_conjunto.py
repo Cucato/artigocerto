@@ -144,9 +144,10 @@ def test_perguntas_de_fumaca_cobrem_as_normas_e_os_tipos() -> None:
     assert len(perguntas) == 11
     assert {p.tipo for p in perguntas} == set(TipoDePergunta)
     normas = {a.split(":")[0] for p in perguntas for a in p.artigos}
-    # O aviso prévio virou respondível com a CLT; as outras respondíveis são da fase 1.
+    # O aviso prévio virou respondível com a CLT e a Lei 12.506/2011 (#91); as outras
+    # respondíveis são da fase 1.
     fase_1 = {e.slug for e in ler_manifesto(DADOS / "normas.yaml") if e.fase == 1}
-    assert normas == fase_1 | {"clt"}
+    assert normas == fase_1 | {"clt", "aviso-previo"}
 
 
 def test_ids_esperados_existem_vigentes_no_snapshot() -> None:
@@ -169,9 +170,10 @@ CONJUNTO_FASE_2 = DADOS / "avaliacao" / "conjunto-fase-2.yaml"
 def test_conjunto_da_fase_2_tem_as_contagens_pedidas() -> None:
     perguntas = ler_conjunto(CONJUNTO_FASE_2)
 
-    # Ao menos 2 de cada Tipo não respondível (#66); o resto, respondível.
+    # Ao menos 2 de cada Tipo não respondível (#66); o resto, respondível. As 42 da #66 e a do
+    # aviso prévio proporcional, copiada da fumaça (#91).
     assert Counter(p.tipo for p in perguntas) == {
-        TipoDePergunta.RESPONDIVEL: 34,
+        TipoDePergunta.RESPONDIVEL: 35,
         TipoDePergunta.FORA_DO_ASSUNTO: 2,
         TipoDePergunta.NAO_FEDERAL: 2,
         TipoDePergunta.NORMA_NAO_INGERIDA: 2,
@@ -186,6 +188,18 @@ def test_conjunto_da_fase_2_cobre_todas_as_normas_do_manifesto() -> None:
 
     normas = {a.split(":")[0] for p in respondiveis for a in p.artigos}
     assert normas == {e.slug for e in ler_manifesto(DADOS / "normas.yaml")}
+
+
+def test_pergunta_do_aviso_proporcional_e_a_da_fumaca() -> None:
+    # Nenhuma das 42 da #66 tratava da Lei 12.506/2011. Em vez de um texto novo, que não seria do
+    # Luan, entrou o da Pergunta de fumaça, que é dele: o mesmo texto e o mesmo gabarito (#91).
+    fumaca = {p.id: p for p in ler_conjunto(DADOS / "avaliacao" / "fumaca.yaml")}
+    conjunto = {p.id: p for p in ler_conjunto(CONJUNTO_FASE_2)}
+
+    original = fumaca["aviso-previo-na-demissao"]
+    copia = conjunto["aviso-previo-com-tres-anos-de-empresa"]
+    assert copia.pergunta == original.pergunta
+    assert (copia.artigos, copia.dispositivos) == (original.artigos, original.dispositivos)
 
 
 def test_conjunto_da_fase_2_tem_os_casos_dificeis_conhecidos() -> None:
