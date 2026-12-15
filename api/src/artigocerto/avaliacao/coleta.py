@@ -78,7 +78,7 @@ async def coletar(
         raise AvaliacaoImpossivel(
             f"a Indexação ativa ({indexacao.id}) foi feita com outro modelo de embedding"
         )
-    esperados = {i for p in conjunto for i in (*p.artigos, *p.dispositivos)}
+    esperados = {i for p in conjunto for i in (*p.artigos, *p.dispositivos, *p.decisivos)}
     if inexistentes := await ids_fora_do_acervo(conexao, esperados):
         raise AvaliacaoImpossivel(
             "ids esperados que não existem no Acervo (ou não estão vigentes): "

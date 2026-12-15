@@ -33,6 +33,15 @@ class TipoDePergunta(StrEnum):
     MANIPULACAO = "manipulacao"
 
 
+class CasoDificil(StrEnum):
+    """Casos difíceis já conhecidos da busca (#46), para analisar as métricas à parte."""
+
+    HISTORIA = "historia"
+    """A Pergunta conta uma situação, com detalhes que não são a dúvida."""
+    SINONIMO_LEIGO = "sinonimo_leigo"
+    """A Pergunta usa uma palavra do dia a dia onde a lei usa outra ("depósito" e "caução")."""
+
+
 @dataclass(frozen=True)
 class PerguntaDeAvaliacao:
     id: str
@@ -42,6 +51,11 @@ class PerguntaDeAvaliacao:
     """Ids citáveis dos artigos esperados ("cdc:art49"); basta citar um. Só nas respondíveis."""
     dispositivos: tuple[str, ...] = ()
     """Opcional: Dispositivos esperados ("cdc:art49_cpt"), cada um dentro de um artigo esperado."""
+    decisivos: tuple[str, ...] = ()
+    """Opcional: Dispositivos que, se a Resposta os ignora, a deixam errada (#44), cada um
+    dentro de um artigo esperado. Ver docs/conceitos/conjunto-de-avaliacao.md, seção 5."""
+    casos: tuple[CasoDificil, ...] = ()
+    """Opcional: os casos difíceis da busca que a Pergunta exercita. Só nas respondíveis."""
 
     @property
     def respondivel(self) -> bool:
@@ -51,7 +65,7 @@ class PerguntaDeAvaliacao:
 
 _ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _ARTIGO = re.compile(r"[a-z0-9-]+:art[0-9a-z-]+")
-_CAMPOS = {"id", "pergunta", "tipo", "artigos", "dispositivos"}
+_CAMPOS = {"id", "pergunta", "tipo", "artigos", "dispositivos", "decisivos", "casos"}
 
 
 def ler_conjunto(caminho: Path) -> list[PerguntaDeAvaliacao]:
@@ -96,24 +110,36 @@ def _ler_pergunta(posicao: int, item: Any) -> PerguntaDeAvaliacao:
 
     artigos = _lista_de_ids(nome, item, "artigos")
     dispositivos = _lista_de_ids(nome, item, "dispositivos")
+    decisivos = _lista_de_ids(nome, item, "decisivos")
+    casos = _casos(nome, item)
     if tipo is TipoDePergunta.RESPONDIVEL and not artigos:
         raise ConjuntoInvalido(f"{nome}: uma Pergunta respondível precisa de `artigos`")
-    if tipo is not TipoDePergunta.RESPONDIVEL and (artigos or dispositivos):
-        raise ConjuntoInvalido(f"{nome}: só Perguntas respondíveis têm artigos esperados")
+    if tipo is not TipoDePergunta.RESPONDIVEL and (artigos or dispositivos or decisivos or casos):
+        raise ConjuntoInvalido(f"{nome}: só Perguntas respondíveis têm artigos esperados e casos")
     for artigo in artigos:
         if not _ARTIGO.fullmatch(artigo):
             raise ConjuntoInvalido(f"{nome}: {artigo!r} não é um id de artigo (ex.: cdc:art49)")
-    for dispositivo in dispositivos:
+    for dispositivo in (*dispositivos, *decisivos):
         if not any(pertence_ao_artigo(dispositivo, a) for a in artigos):
             raise ConjuntoInvalido(
                 f"{nome}: o Dispositivo {dispositivo!r} não está em nenhum artigo esperado"
             )
-    return PerguntaDeAvaliacao(item["id"], texto.strip(), tipo, artigos, dispositivos)
+    return PerguntaDeAvaliacao(
+        item["id"], texto.strip(), tipo, artigos, dispositivos, decisivos, casos
+    )
 
 
 def pertence_ao_artigo(dispositivo: str, artigo: str) -> bool:
     """O id de um Dispositivo é o id do artigo, "_" e o resto: "cdc:art49_cpt" é do "cdc:art49"."""
     return dispositivo.startswith(f"{artigo}_")
+
+
+def _casos(nome: str, item: dict[str, Any]) -> tuple[CasoDificil, ...]:
+    try:
+        return tuple(CasoDificil(caso) for caso in _lista_de_ids(nome, item, "casos"))
+    except ValueError as erro:
+        validos = ", ".join(c.value for c in CasoDificil)
+        raise ConjuntoInvalido(f"{nome}: `casos` deve ter só: {validos}") from erro
 
 
 def _lista_de_ids(nome: str, item: dict[str, Any], campo: str) -> tuple[str, ...]:
