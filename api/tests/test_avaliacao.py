@@ -222,6 +222,14 @@ async def test_id_esperado_fora_do_acervo_impede_a_avaliacao(banco_indexado: str
             await coletar(conexao, [errada], VetorizadorFalso(), None, buscar=BuscaFalsa())
 
 
+async def test_decisivo_fora_do_acervo_impede_a_avaliacao(banco_indexado: str) -> None:
+    # O decisivo não entra em nenhuma métrica, mas a revisão da #44 depende de ele existir.
+    errada = dataclasses.replace(ARREPENDIMENTO, decisivos=("cdc:art49_par9",))
+    async with await conectar(banco_indexado) as conexao:
+        with pytest.raises(AvaliacaoImpossivel, match="cdc:art49_par9"):
+            await coletar(conexao, [errada], VetorizadorFalso(), None, buscar=BuscaFalsa())
+
+
 async def test_indexacao_de_outro_modelo_impede_a_avaliacao(banco_indexado: str) -> None:
     class OutroModelo(VetorizadorFalso):
         identidade = dataclasses.replace(VetorizadorFalso.identidade, hash="1" * 64)

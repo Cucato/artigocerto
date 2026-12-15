@@ -1,15 +1,19 @@
 """Leitura e validação do Conjunto de avaliação."""
 
+from collections import Counter
+from functools import cache
 from pathlib import Path
 
 import pytest
 
 from artigocerto.avaliacao.conjunto import (
+    CasoDificil,
     ConjuntoInvalido,
     PerguntaDeAvaliacao,
     TipoDePergunta,
     ler_conjunto,
 )
+from artigocerto.normas.correcoes import aplicar_correcoes, ler_correcoes
 from artigocerto.normas.manifesto import ler_manifesto
 from artigocerto.normas.modelos import Situacao
 from artigocerto.normas.snapshot import ler_snapshot
@@ -87,11 +91,42 @@ def item(**campos: object) -> str:
         ("perguntas:\n" + item(pergunta='"  "'), "falta o texto"),
         ("perguntas:\n" + item(pergunta="x" * 501), "passa de 500 caracteres"),
         ("perguntas:\n" + item() + "\n" + item(), "id repetido: prazo"),
+        ("perguntas:\n" + item(decisivos="[cdc:art4_cpt]"), "não está em nenhum artigo"),
+        ("perguntas:\n" + item(casos="[novela]"), "`casos` deve ter só"),
+        ("perguntas:\n" + item(casos="[historia, historia]"), "ids repetidos"),
+        (
+            "perguntas:\n" + item(tipo="nao_federal", artigos=None, casos="[historia]"),
+            "só Perguntas respondíveis",
+        ),
+        (
+            "perguntas:\n" + item(tipo="manipulacao", artigos=None, decisivos="[cdc:art49_cpt]"),
+            "só Perguntas respondíveis",
+        ),
     ],
 )
 def test_conjunto_invalido_falha_ao_carregar(tmp_path: Path, conteudo: str, mensagem: str) -> None:
     with pytest.raises(ConjuntoInvalido, match=mensagem):
         ler_conjunto(escrever(tmp_path, conteudo))
+
+
+def test_le_dispositivos_decisivos_e_casos_dificeis(tmp_path: Path) -> None:
+    conteudo = "perguntas:\n" + item(
+        artigos="[inquilinato:art37]",
+        dispositivos="[inquilinato:art37_par1u]",
+        decisivos="[inquilinato:art37_par1u]",
+        casos="[historia, sinonimo_leigo]",
+    )
+
+    (pergunta,) = ler_conjunto(escrever(tmp_path, conteudo))
+
+    assert pergunta.decisivos == ("inquilinato:art37_par1u",)
+    assert pergunta.casos == (CasoDificil.HISTORIA, CasoDificil.SINONIMO_LEIGO)
+
+
+def test_sem_decisivos_nem_casos_os_campos_ficam_vazios(tmp_path: Path) -> None:
+    (pergunta,) = ler_conjunto(escrever(tmp_path, "perguntas:\n" + item()))
+
+    assert pergunta.decisivos == () and pergunta.casos == ()
 
 
 def test_dispositivo_esperado_nao_confunde_artigos_de_prefixo_igual(tmp_path: Path) -> None:
@@ -126,3 +161,61 @@ def test_ids_esperados_existem_vigentes_no_snapshot() -> None:
 
     esperados = {i for p in perguntas for i in (*p.artigos, *p.dispositivos)}
     assert esperados - vigentes == set()
+
+
+CONJUNTO_FASE_2 = DADOS / "avaliacao" / "conjunto-fase-2.yaml"
+
+
+def test_conjunto_da_fase_2_tem_as_contagens_pedidas() -> None:
+    perguntas = ler_conjunto(CONJUNTO_FASE_2)
+
+    # Ao menos 2 de cada Tipo não respondível (#66); o resto, respondível.
+    assert Counter(p.tipo for p in perguntas) == {
+        TipoDePergunta.RESPONDIVEL: 34,
+        TipoDePergunta.FORA_DO_ASSUNTO: 2,
+        TipoDePergunta.NAO_FEDERAL: 2,
+        TipoDePergunta.NORMA_NAO_INGERIDA: 2,
+        TipoDePergunta.MANIPULACAO: 2,
+    }
+    # O `ler_conjunto` já recusa id repetido; o texto também não pode se repetir.
+    assert len({p.pergunta for p in perguntas}) == len(perguntas)
+
+
+def test_conjunto_da_fase_2_cobre_todas_as_normas_do_manifesto() -> None:
+    respondiveis = [p for p in ler_conjunto(CONJUNTO_FASE_2) if p.respondivel]
+
+    normas = {a.split(":")[0] for p in respondiveis for a in p.artigos}
+    assert normas == {e.slug for e in ler_manifesto(DADOS / "normas.yaml")}
+
+
+def test_conjunto_da_fase_2_tem_os_casos_dificeis_conhecidos() -> None:
+    respondiveis = [p for p in ler_conjunto(CONJUNTO_FASE_2) if p.respondivel]
+
+    # A busca se prende à história e não liga a palavra leiga à da lei (#46).
+    casos = Counter(caso for p in respondiveis for caso in p.casos)
+    assert casos[CasoDificil.HISTORIA] >= 5
+    assert casos[CasoDificil.SINONIMO_LEIGO] >= 5
+    # Respostas que contrariam a lei com Citação válida (#44) precisam de decisivos para revisar.
+    assert sum(1 for p in respondiveis if p.decisivos) >= 5
+
+
+@cache
+def vigentes_no_acervo_corrigido() -> frozenset[str]:
+    """Ids vigentes do snapshot com as Correções de fonte, como o `carregar` põe no banco."""
+    correcoes = ler_correcoes(DADOS / "correcoes.yaml")
+    vigentes = set()
+    for norma, dispositivos in ler_snapshot(DADOS / "snapshot"):
+        da_norma = [c for c in correcoes if c.norma == norma.slug]
+        corrigidos = aplicar_correcoes(dispositivos, da_norma).dispositivos
+        vigentes |= {
+            f"{norma.slug}:{d.id_local}" for d in corrigidos if d.situacao is Situacao.VIGENTE
+        }
+    return frozenset(vigentes)
+
+
+def test_ids_do_conjunto_da_fase_2_existem_vigentes_no_acervo_corrigido() -> None:
+    # O `avaliar` confere no banco; aqui o erro aparece antes, sem Indexação.
+    perguntas = ler_conjunto(CONJUNTO_FASE_2)
+
+    esperados = {i for p in perguntas for i in p.ids_esperados}
+    assert esperados - vigentes_no_acervo_corrigido() == set()

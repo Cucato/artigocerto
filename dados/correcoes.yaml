@@ -944,9 +944,6 @@ correcoes:
     nota: Texto conforme a Lei nº 10.099 de 19/12/2000; a fonte trazia "predicatório"
     referencia: https://www.planalto.gov.br/ccivil_03/leis/l10099.htm
     conferida_em: 2026-12-15
-    observacao: >-
-      O "caput." do fim também falta na fonte, mas por outro motivo: o parser de ingestão o leva
-      para a Nota de alteração (#90). A Correção traz o texto inteiro.
 
   - norma: previdencia
     dispositivo: art128_par3
