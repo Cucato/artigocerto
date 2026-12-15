@@ -151,7 +151,7 @@ As Perguntas que devem gerar Recusa também precisam estar lá, uma de cada tipo
 
 A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, os menos distantes, mesmo que nenhum sirva. Duas camadas precisam perceber que nenhum serve: o corte de similaridade frouxo antes do LLM (issue #9), que só pega os casos óbvios, e o próprio LLM (`encontrou: false`). A Recusa correta mede as duas juntas.
 
-**Tamanho da amostra.** A fumaça de hoje tem 11 Perguntas: 4 não respondíveis (uma de cada tipo) e 7 respondíveis. Cada respondível vale uns 14 pontos percentuais no recall@5: uma a mais ou a menos muda o recall de 0,71 para 0,86. Na fase 1, com 10 Perguntas e 6 respondíveis, eram uns 17. Diferenças pequenas entre duas execuções não querem dizer nada. Por isso, o Conjunto da fase 2 tem cerca de 40 Perguntas.
+**Tamanho da amostra.** A fumaça de hoje tem 11 Perguntas: 4 não respondíveis (uma de cada tipo) e 7 respondíveis. Cada respondível vale uns 14 pontos percentuais no recall@5: uma a mais ou a menos muda o recall de 0,71 para 0,86. Na fase 1, com 10 Perguntas e 6 respondíveis, eram uns 17. Diferenças pequenas entre duas execuções não querem dizer nada. Por isso, o Conjunto da fase 2 tem 42 Perguntas, em `dados/avaliacao/conjunto-fase-2.yaml`; como elas foram classificadas está em `conjunto-de-avaliacao.md`.
 
 ## 9. A fumaça entre as fases
 
