@@ -254,6 +254,37 @@ def _rotulo(m: re.Match[str]) -> str:
     return re.sub(r"-\s+(?=[A-Z]\.)", "-", m["rot"].strip())
 
 
+def _inicio_das_notas(pedacos: list[tuple[str, bool]]) -> int:
+    """Onde começa a região das Notas de alteração no fim do parágrafo (`len(pedacos)` se não há).
+
+    A região são os trechos marcados (itálico ou link) do fim, com a pontuação sem marcação entre
+    eles: uma nota pode ocupar vários trechos ("(Parágrafo acrescido pela Medida Provisória nº
+    767, de 6/1/2017," e "convertida na Lei nº 13.457, de 26/6/2017)", dois links), e por isso a
+    região é julgada inteira. Mas o trecho marcado que abre a região precisa ter, ele mesmo,
+    palavra de nota (`_PALAVRAS_DE_NOTA`). O
+    itálico não é exclusivo das notas: em "...referidas no *caput*. *(Parágrafo acrescido...)*",
+    o "caput" é texto do Dispositivo. Sem essa exigência, a região inteira começava com "caput",
+    citava "acrescido" e passava por uma nota só, cortando o Texto vigente (#90).
+    """
+    inicio = len(pedacos)
+    for indice in range(len(pedacos) - 1, -1, -1):
+        texto, marcado = pedacos[indice]
+        if not (marcado or _PONTUACAO.match(texto)):
+            break
+        inicio = indice
+    while inicio < len(pedacos):
+        # A pontuação antes do primeiro trecho marcado fica no texto ("...no caput." e ";").
+        while inicio < len(pedacos) and not pedacos[inicio][1]:
+            inicio += 1
+        fim = inicio
+        while fim < len(pedacos) and pedacos[fim][1]:
+            fim += 1
+        if _PALAVRAS_DE_NOTA.search("".join(t for t, _ in pedacos[inicio:fim])):
+            break
+        inicio = fim
+    return inicio
+
+
 def _ler_bloco(elemento: Tag) -> _Bloco:
     # Juntar sem separador: palavras às vezes vêm divididas entre <span>s ("Medi" + "da").
     pedacos = [
@@ -261,13 +292,7 @@ def _ler_bloco(elemento: Tag) -> _Bloco:
         for t in elemento.find_all(string=True)
         if isinstance(t, NavigableString)
     ]
-    inicio_da_regiao = len(pedacos)
-    for indice in range(len(pedacos) - 1, -1, -1):
-        texto, marcado = pedacos[indice]
-        if marcado or _PONTUACAO.match(texto):
-            inicio_da_regiao = indice
-        else:
-            break
+    inicio_da_regiao = _inicio_das_notas(pedacos)
     regiao = _normalizar("".join(t for t, _ in pedacos[inicio_da_regiao:]))
     notas = _notas_validas(regiao) if regiao.strip(" .;,:") else None
     centralizado = _centralizado(elemento)

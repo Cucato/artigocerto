@@ -630,3 +630,86 @@ def test_ctb_inciso_revogado() -> None:
     assert inciso.notas_alteracao and inciso.notas_alteracao[0].startswith("Revogado")
     assert d["art40_cpt_inc3"].situacao == "vigente"
     assert avisos == []
+
+
+@pytest.mark.parametrize(
+    ("recorte", "id_local", "fim_do_texto", "nota"),
+    [
+        (
+            "prev_caput",
+            "art57_par7",
+            "sujeito às condições especiais referidas no caput.",
+            "Parágrafo acrescido pela Lei nº 9.732, de 11/12/1998",
+        ),
+        (
+            "prev_caput",
+            "art67_par1u",
+            "apenas a certidão de nascimento referida no caput.",
+            "Parágrafo único acrescido pela Lei Complementar nº 150, de 1/6/2015",
+        ),
+        (
+            "prev_caput",
+            "art128_par2",
+            "complementar ou suplementar do valor pago na forma do caput.",
+            "Parágrafo acrescido pela Lei nº 10.099, de 19/12/2000",
+        ),
+        (
+            "ctb_caput",
+            "art253-1_par1",
+            "aos organizadores da conduta prevista no caput.",
+            "Parágrafo acrescido pela Medida Provisória nº 699, de 10/11/2015, com redação dada "
+            "pela Lei nº 13.281, de 4/5/2016",
+        ),
+        (
+            "ctb_caput",
+            "art306_par4",
+            "INMETRO - para se determinar o previsto no caput.",
+            "Parágrafo acrescido pela Lei nº 13.840, de 5/6/2019",
+        ),
+        (
+            "eca_caput",
+            "art260_par5",
+            "a dedução de que trata o inciso I do caput:",
+            "Parágrafo com redação dada pela Lei nº 12.594, de 18/1/2012, publicada no DOU de "
+            "19/1/2012, em vigor 90 dias após a publicação",
+        ),
+    ],
+    ids=["prev-57-p7", "prev-67-pu", "prev-128-p2", "ctb-253A-p1", "ctb-306-p4", "eca-260-p5"],
+)
+def test_caput_em_italico_logo_antes_da_nota_fica_no_texto(
+    recorte: str, id_local: str, fim_do_texto: str, nota: str
+) -> None:
+    # Os 6 Dispositivos da #90: "...referidas no <i>caput</i>. <a><i>(Parágrafo acrescido...)
+    # </i></a>". O itálico de "caput" encosta no da nota, separado só pelo ponto. Antes, os dois
+    # eram julgados juntos ("caput. (Parágrafo acrescido...)" começa com "caput" e cita
+    # "acrescido") e viravam uma nota só, cortando o Texto vigente.
+    d, avisos = ler(recorte)
+
+    assert d[id_local].texto_vigente.endswith(fim_do_texto)
+    assert d[id_local].notas_alteracao == [nota]
+    assert avisos == []
+
+
+def test_expressao_latina_em_italico_logo_antes_da_nota_fica_no_texto() -> None:
+    # CLT, art. 878-A: "...na execução <i>ex officio</i>. <a><i>(Artigo acrescido...)</i></a>". É a
+    # mesma forma do "caput", mas "ex" não abre nota, e o recorte já saía certo antes da #90.
+    d, avisos = ler("clt_ex_officio")
+
+    assert d["art878-1_cpt"].texto_vigente.endswith("encontradas na execução ex officio.")
+    assert d["art878-1"].notas_alteracao == ["Artigo acrescido pela Lei nº 10.035, de 25/10/2000"]
+    assert avisos == []
+
+
+def test_nota_partida_em_dois_links_continua_uma_nota_so() -> None:
+    # Lei de Benefícios, art. 43, § 4º: "(Parágrafo acrescido pela Medida Provisória nº 767, de
+    # 6/1/2017," e "convertida na Lei nº 13.457, de 26/6/2017)" são dois links, com um espaço sem
+    # itálico entre eles. Só o trecho que abre a região das notas precisa ter palavra de nota.
+    d, avisos = ler("prev_nota_partida")
+
+    paragrafo = d["art43_par4"]
+    assert paragrafo.texto_vigente.endswith("observado o disposto no art. 101 desta Lei.")
+    assert paragrafo.notas_alteracao == [
+        "Parágrafo acrescido pela Medida Provisória nº 767, de 6/1/2017, convertida na Lei nº "
+        "13.457, de 26/6/2017"
+    ]
+    assert avisos == []
