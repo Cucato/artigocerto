@@ -192,14 +192,20 @@ def test_conjunto_da_fase_2_cobre_todas_as_normas_do_manifesto() -> None:
 
 def test_pergunta_do_aviso_proporcional_e_a_da_fumaca() -> None:
     # Nenhuma das 42 da #66 tratava da Lei 12.506/2011. Em vez de um texto novo, que não seria do
-    # Luan, entrou o da Pergunta de fumaça, que é dele: o mesmo texto e o mesmo gabarito (#91).
+    # Luan, entrou o da Pergunta de fumaça, que é dele: o mesmo texto e o mesmo gabarito (#91). A
+    # cópia só acrescenta o decisivo, campo que a fumaça não usa.
     fumaca = {p.id: p for p in ler_conjunto(DADOS / "avaliacao" / "fumaca.yaml")}
     conjunto = {p.id: p for p in ler_conjunto(CONJUNTO_FASE_2)}
 
     original = fumaca["aviso-previo-na-demissao"]
     copia = conjunto["aviso-previo-com-tres-anos-de-empresa"]
     assert copia.pergunta == original.pergunta
-    assert (copia.artigos, copia.dispositivos) == (original.artigos, original.dispositivos)
+    assert (copia.tipo, copia.artigos, copia.dispositivos) == (
+        original.tipo,
+        original.artigos,
+        original.dispositivos,
+    )
+    assert copia.decisivos == ("aviso-previo:art1_par1u",) and original.decisivos == ()
 
 
 def test_conjunto_da_fase_2_tem_os_casos_dificeis_conhecidos() -> None:
