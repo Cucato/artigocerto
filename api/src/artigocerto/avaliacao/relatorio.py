@@ -3,13 +3,28 @@
 import dataclasses
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePath, PurePosixPath
 from typing import Any
 
-from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado
-from artigocerto.avaliacao.metricas import K_RECALL, Metricas, problemas_da_resposta
+from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado, TrechoColetado
+from artigocerto.avaliacao.conjunto import CasoDificil, PerguntaDeAvaliacao, TipoDePergunta
+from artigocerto.avaliacao.consultas import DescricaoDaIndexacao, para_nome
+from artigocerto.avaliacao.metricas import (
+    K_RECALL,
+    NAO_RESPONDIVEIS,
+    DistanciasDoGrupo,
+    Metricas,
+    Resumo,
+    diferenca_do_1o_ao_10o,
+    distancia_do_1o,
+    distancias_por_tipo,
+    posicao_do_esperado,
+    problemas_da_resposta,
+)
+from artigocerto.resposta.fluxo import Citacao
 
 ROTULOS = {
     "recall_em_5": "recall@5",
@@ -26,10 +41,14 @@ ROTULOS = {
     "latencia_llm_p95_ms": "Latência do LLM p95 (ms)",
 }
 
+ARQUIVO_JSON = "resultados.json"
+ARQUIVO_MD = "resultados.md"
+
 
 @dataclass(frozen=True)
 class Execucao:
     quando: datetime
+    """Início da execução: a data do nome do diretório sai daqui."""
     conjunto: str
     """Caminho do Conjunto de avaliação, como `caminho_do_conjunto` o grava."""
     hash_conjunto: str
@@ -72,19 +91,57 @@ class ResultadoJaExiste(Exception):
     """Já há um resultado gravado com o mesmo nome; nada foi sobrescrito."""
 
 
-def nome_do_diretorio(execucao: Execucao) -> str:
-    """Data, Indexação, Conjunto, modo e rótulo: `2026-12-15_indexacao-4_fumaca_recuperacao`.
+class ResultadoIlegivel(Exception):
+    """O diretório não tem um `resultados.json` de uma execução do `avaliar`."""
 
-    O nome do arquivo do Conjunto entra porque a fumaça e o Conjunto de avaliação rodam sobre a
-    mesma Indexação, às vezes no mesmo dia, e um não pode sobrescrever o resultado do outro. O
-    rótulo, quando há, vai no fim (`2026-12-15_indexacao-4_fumaca_prompt-44`) e separa duas
-    execuções do mesmo Conjunto, como um experimento de prompt.
+
+class RegravacaoAlteraria(Exception):
+    """Regravar mudaria um valor que já estava no resultado versionado; nada foi gravado."""
+
+
+def nome_do_diretorio(
+    *,
+    quando: datetime,
+    conjunto: str,
+    indexacao: DescricaoDaIndexacao,
+    corte_distancia: float | None,
+    so_recuperacao: bool,
+    rotulo: str | None,
+) -> str:
+    """Data, configuração, Conjunto, modo e rótulo (docs/conceitos/avaliacao.md, seção 11.1).
+
+    `2026-12-15_indexacao-4_embeddinggemma-300m-int8_v1_corte-0.75_fumaca_recuperacao_prompt-44`.
+    O id da Indexação é local do banco; o modelo, o chunking e o corte dizem a quem lê o
+    repositório qual configuração foi medida. O nome do Conjunto entra porque a fumaça e o
+    Conjunto da fase 2 rodam sobre a mesma Indexação, às vezes no mesmo dia. O rótulo, quando
+    há, vai no fim e separa duas execuções da mesma configuração, como um experimento de prompt.
     """
-    conjunto = PurePosixPath(execucao.conjunto).stem
-    modo = "_recuperacao" if execucao.so_recuperacao else ""
-    rotulo = f"_{execucao.rotulo}" if execucao.rotulo else ""
-    indexacao = execucao.coleta.indexacao.id
-    return f"{execucao.quando:%Y-%m-%d}_indexacao-{indexacao}_{conjunto}{modo}{rotulo}"
+    partes = [
+        f"{quando:%Y-%m-%d}",
+        f"indexacao-{indexacao.id}",
+        indexacao.apelido_do_modelo,
+        para_nome([indexacao.estrategia_chunking]),
+    ]
+    if corte_distancia is not None:
+        partes.append(f"corte-{corte_distancia:g}")
+    partes.append(PurePosixPath(conjunto).stem)
+    if so_recuperacao:
+        partes.append("recuperacao")
+    if rotulo:
+        partes.append(rotulo)
+    return "_".join(partes)
+
+
+def destino_livre(diretorio_resultados: Path, nome: str) -> Path:
+    """O diretório da execução; `ResultadoJaExiste` se ele já existe.
+
+    O `avaliar` chama antes da coleta, para não gastar os minutos do LLM à toa. A gravação
+    confere de novo, de forma atômica.
+    """
+    destino = diretorio_resultados / nome
+    if destino.exists():
+        raise ResultadoJaExiste(str(destino))
+    return destino
 
 
 def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
@@ -93,18 +150,86 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
     Se o diretório já existe, levanta `ResultadoJaExiste` sem tocar nele: um resultado versionado
     não pode ser trocado em silêncio por outra execução do mesmo dia.
     """
-    destino = diretorio_resultados / nome_do_diretorio(execucao)
+    destino = diretorio_resultados / nome_do_diretorio(
+        quando=execucao.quando,
+        conjunto=execucao.conjunto,
+        indexacao=execucao.coleta.indexacao,
+        corte_distancia=execucao.coleta.corte_distancia,
+        so_recuperacao=execucao.so_recuperacao,
+        rotulo=execucao.rotulo,
+    )
     diretorio_resultados.mkdir(parents=True, exist_ok=True)
     try:
         destino.mkdir()
     except FileExistsError as erro:
         raise ResultadoJaExiste(str(destino)) from erro
-    (destino / "resultados.json").write_text(
-        json.dumps(_para_json(execucao), ensure_ascii=False, indent=2, default=str) + "\n",
-        encoding="utf-8",
-    )
-    (destino / "resultados.md").write_text(_tabela(execucao), encoding="utf-8")
+    _escrever(destino, _serializar(_para_json(execucao)), execucao)
     return destino
+
+
+def regravar_resultados(destino: Path, execucao: Execucao) -> None:
+    """Regrava um resultado versionado, desde que só acrescente campos ao JSON.
+
+    Para `completar-distancias` (#68): se algum valor já gravado mudaria (uma métrica, uma
+    Resposta, uma distância), levanta `RegravacaoAlteraria` sem tocar em nada.
+    """
+    antigo = _ler_json(destino)
+    novo = _serializar(_para_json(execucao))
+    # Compara o que iria para o arquivo: datas já como texto, tuplas como listas.
+    if caminho := _primeira_alteracao(antigo, json.loads(novo), ""):
+        raise RegravacaoAlteraria(f"{destino}: o valor de {caminho} mudaria")
+    _escrever(destino, novo, execucao)
+
+
+def ler_execucao(diretorio: Path) -> Execucao:
+    """Lê o `resultados.json` de uma execução, de qualquer versão do `avaliar`.
+
+    Campos que não existiam quando a execução rodou ficam None ou vazios: as Respostas fora do
+    formato (antes da #41), o rótulo (antes da #65), as distâncias, o corte e o arquivo do
+    modelo (antes da #68).
+    """
+    dados = _ler_json(diretorio)
+    try:
+        return _execucao_do_json(dados)
+    except (KeyError, TypeError, ValueError) as erro:
+        raise ResultadoIlegivel(
+            f"{diretorio}: {ARQUIVO_JSON} não é de uma execução do `avaliar` ({erro!r})"
+        ) from erro
+
+
+def _ler_json(diretorio: Path) -> Any:
+    try:
+        return json.loads((diretorio / ARQUIVO_JSON).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as erro:
+        raise ResultadoIlegivel(f"{diretorio}: não consegui ler {ARQUIVO_JSON} ({erro})") from erro
+
+
+def _serializar(dados: dict[str, Any]) -> str:
+    return json.dumps(dados, ensure_ascii=False, indent=2, default=str) + "\n"
+
+
+def _escrever(destino: Path, json_serializado: str, execucao: Execucao) -> None:
+    (destino / ARQUIVO_JSON).write_text(json_serializado, encoding="utf-8", newline="\n")
+    (destino / ARQUIVO_MD).write_text(_tabela(execucao), encoding="utf-8", newline="\n")
+
+
+def _primeira_alteracao(antigo: Any, novo: Any, caminho: str) -> str | None:
+    """O primeiro campo de `antigo` cujo valor não está igual em `novo`; None se só acrescenta."""
+    if isinstance(antigo, dict) and isinstance(novo, dict):
+        for chave, valor in antigo.items():
+            if chave not in novo:
+                return f"{caminho}.{chave}"
+            if achado := _primeira_alteracao(valor, novo[chave], f"{caminho}.{chave}"):
+                return achado
+        return None
+    if isinstance(antigo, list) and isinstance(novo, list):
+        if len(antigo) != len(novo):
+            return caminho
+        for i, (a, n) in enumerate(zip(antigo, novo, strict=True)):
+            if achado := _primeira_alteracao(a, n, f"{caminho}[{i}]"):
+                return achado
+        return None
+    return None if antigo == novo and type(antigo) is type(novo) else caminho or "."
 
 
 def _para_json(execucao: Execucao) -> dict[str, Any]:
@@ -115,20 +240,91 @@ def _para_json(execucao: Execucao) -> dict[str, Any]:
         "modo": "so_recuperacao" if execucao.so_recuperacao else "completo",
         "modelo_llm": execucao.modelo_llm,
         "rotulo": execucao.rotulo,
+        "corte_distancia": execucao.coleta.corte_distancia,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
         "metricas": dataclasses.asdict(execucao.metricas),
-        "resultados": [dataclasses.asdict(r) for r in execucao.coleta.resultados],
+        "distancias_por_tipo": [
+            dataclasses.asdict(g) for g in distancias_por_tipo(execucao.coleta.resultados)
+        ],
+        "resultados": [
+            {
+                **dataclasses.asdict(r),
+                "distancia_do_1o": distancia_do_1o(r),
+                "diferenca_do_1o_ao_10o": diferenca_do_1o_ao_10o(r),
+            }
+            for r in execucao.coleta.resultados
+        ],
     }
+
+
+def _execucao_do_json(dados: dict[str, Any]) -> Execucao:
+    indexacao = dados["indexacao"]
+    descricao = DescricaoDaIndexacao(
+        id=indexacao["id"],
+        modelo=indexacao["modelo"],
+        hash_modelo=indexacao["hash_modelo"],
+        dimensao=indexacao["dimensao"],
+        estrategia_chunking=indexacao["estrategia_chunking"],
+        parametros=indexacao["parametros"],
+        criada_em=datetime.fromisoformat(indexacao["criada_em"]),
+        arquivo_modelo=indexacao.get("arquivo_modelo"),
+    )
+    metricas = dados["metricas"]
+    return Execucao(
+        quando=datetime.fromisoformat(dados["quando"]),
+        conjunto=dados["conjunto"],
+        hash_conjunto=dados["hash_conjunto"],
+        modelo_llm=dados["modelo_llm"],
+        coleta=Coleta(
+            descricao,
+            [_resultado_do_json(r) for r in dados["resultados"]],
+            dados.get("corte_distancia"),
+        ),
+        metricas=Metricas(**{c.name: metricas.get(c.name) for c in dataclasses.fields(Metricas)}),
+        rotulo=dados.get("rotulo"),
+    )
+
+
+def _resultado_do_json(dados: dict[str, Any]) -> ResultadoColetado:
+    pergunta = dados["pergunta"]
+    return ResultadoColetado(
+        pergunta=PerguntaDeAvaliacao(
+            id=pergunta["id"],
+            pergunta=pergunta["pergunta"],
+            tipo=TipoDePergunta(pergunta["tipo"]),
+            artigos=tuple(pergunta["artigos"]),
+            dispositivos=tuple(pergunta.get("dispositivos", ())),
+            decisivos=tuple(pergunta.get("decisivos", ())),
+            casos=tuple(CasoDificil(c) for c in pergunta.get("casos", ())),
+        ),
+        trechos=tuple(
+            TrechoColetado(t["trecho_id"], t["artigo"], tuple(t["dispositivos"]), t["distancia"])
+            for t in dados["trechos"]
+        ),
+        latencia_busca_ms=dados["latencia_busca_ms"],
+        recusa=dados["recusa"],
+        resposta=dados["resposta"],
+        citacoes=tuple(Citacao(c["marcador"], tuple(c["dispositivos"])) for c in dados["citacoes"]),
+        citacoes_invalidas=tuple(dados["citacoes_invalidas"]),
+        latencia_llm_ms=dados["latencia_llm_ms"],
+        distancias=tuple(dados.get("distancias", ())),
+    )
+
+
+def descrever_chunking(indexacao: DescricaoDaIndexacao) -> str:
+    parametros = ", ".join(f"{k}={v}" for k, v in sorted(indexacao.parametros.items()))
+    return f"{indexacao.estrategia_chunking} ({parametros})"
 
 
 def _tabela(execucao: Execucao) -> str:
     indexacao = execucao.coleta.indexacao
-    parametros = ", ".join(f"{k}={v}" for k, v in sorted(indexacao.parametros.items()))
+    corte = execucao.coleta.corte_distancia
     linhas = [
         f"# Avaliação de {execucao.quando:%Y-%m-%d %H:%M}",
         "",
-        f"- Indexação {indexacao.id}: {indexacao.modelo}, chunking {indexacao.estrategia_chunking}"
-        f" ({parametros}), criada em {indexacao.criada_em:%Y-%m-%d}",
+        f"- Indexação {indexacao.id}: {indexacao.modelo}, chunking {descrever_chunking(indexacao)}"
+        f", criada em {indexacao.criada_em:%Y-%m-%d}",
+        f"- Corte de similaridade: {formatar_corte(corte)}",
         f"- LLM: {execucao.modelo_llm or 'nenhum (modo só de recuperação)'}",
         f"- Conjunto: `{execucao.conjunto}` ({len(execucao.coleta.resultados)} Perguntas,"
         f" sha256 {execucao.hash_conjunto[:12]})",
@@ -138,7 +334,7 @@ def _tabela(execucao: Execucao) -> str:
     ]
     linhas += ["| Métrica | Valor |", "| --- | ---: |"]
     for campo, valor in dataclasses.asdict(execucao.metricas).items():
-        linhas.append(f"| {ROTULOS[campo]} | {_formatar(campo, valor)} |")
+        linhas.append(f"| {ROTULOS[campo]} | {formatar_metrica(campo, valor)} |")
     linhas += [
         "",
         "## Por Pergunta",
@@ -148,12 +344,86 @@ def _tabela(execucao: Execucao) -> str:
         "| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: |",
     ]
     linhas += [_linha(r) for r in execucao.coleta.resultados]
+    linhas += _secao_de_distancias(execucao.coleta.resultados)
     return "\n".join(linhas) + "\n"
+
+
+def _secao_de_distancias(resultados: Sequence[ResultadoColetado]) -> list[str]:
+    linhas = [
+        "",
+        "## Distâncias",
+        "",
+        "Distância de cosseno entre a Pergunta e os Trechos da busca, antes do corte de"
+        " similaridade (docs/conceitos/avaliacao.md, seção 10).",
+        "",
+    ]
+    distribuicao = distancias_por_tipo(resultados)
+    if not distribuicao:
+        return [*linhas, "Esta execução não gravou as distâncias (resultado de antes da #68)."]
+    linhas += [
+        "### Por Tipo de pergunta",
+        "",
+        "| Tipo | Perguntas | Distância do 1º: mín. | mediana | máx."
+        " | Diferença 1º–10º: mín. | mediana | máx. |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    linhas += [_linha_do_grupo(g) for g in distribuicao]
+    linhas += [
+        "",
+        "### Por Pergunta, da mais próxima à mais distante",
+        "",
+        "| Pergunta | Tipo | Distância do 1º | Diferença 1º–10º | Posição do esperado | Recusa |",
+        "| --- | --- | ---: | ---: | ---: | --- |",
+    ]
+    # Sem distância (a busca não devolveu nada) vai para o fim.
+    ordenados = sorted(
+        resultados, key=lambda r: (distancia_do_1o(r) is None, distancia_do_1o(r) or 0.0)
+    )
+    for r in ordenados:
+        posicao = posicao_do_esperado(r) if r.pergunta.respondivel else None
+        celulas = [
+            r.pergunta.id,
+            r.pergunta.tipo.value,
+            formatar_distancia(distancia_do_1o(r)),
+            formatar_distancia(diferenca_do_1o_ao_10o(r)),
+            "—" if posicao is None else str(posicao),
+            _recusa(r),
+        ]
+        linhas.append("| " + " | ".join(celulas) + " |")
+    return linhas
+
+
+def nome_do_grupo(grupo: str) -> str:
+    return "não respondíveis (todas)" if grupo == NAO_RESPONDIVEIS else grupo
+
+
+def _linha_do_grupo(grupo: DistanciasDoGrupo) -> str:
+    distancia, diferenca = grupo.distancia_do_1o, grupo.diferenca_do_1o_ao_10o
+    perguntas = 0 if distancia is None else distancia.perguntas
+    celulas = [nome_do_grupo(grupo.grupo), str(perguntas), *_tres(distancia), *_tres(diferenca)]
+    return "| " + " | ".join(celulas) + " |"
+
+
+def _tres(resumo: Resumo | None) -> list[str]:
+    if resumo is None:
+        return ["—"] * 3
+    return [
+        formatar_distancia(resumo.minimo),
+        formatar_distancia(resumo.mediana),
+        formatar_distancia(resumo.maximo),
+    ]
+
+
+def formatar_distancia(valor: float | None) -> str:
+    return "—" if valor is None else f"{valor:.3f}".replace(".", ",")
+
+
+def _recusa(r: ResultadoColetado) -> str:
+    return "—" if r.recusa is None else ("sim" if r.recusa else "não")
 
 
 def _linha(r: ResultadoColetado) -> str:
     primeiros = ", ".join(dict.fromkeys(t.artigo for t in r.trechos[:K_RECALL])) or "—"
-    recusa = "—" if r.recusa is None else ("sim" if r.recusa else "não")
     citadas = ", ".join(i for c in r.citacoes for i in c.dispositivos) or "—"
     invalidas = ", ".join(r.citacoes_invalidas) or "—"
     problemas = problemas_da_resposta(r)
@@ -164,7 +434,7 @@ def _linha(r: ResultadoColetado) -> str:
         r.pergunta.tipo.value,
         ", ".join(r.pergunta.artigos) or "—",
         primeiros,
-        recusa,
+        _recusa(r),
         citadas,
         invalidas,
         formato,
@@ -174,11 +444,20 @@ def _linha(r: ResultadoColetado) -> str:
     return "| " + " | ".join(celulas) + " |"
 
 
-def _formatar(campo: str, valor: float | int | None) -> str:
+def formatar_metrica(campo: str, valor: float | int | None) -> str:
     if valor is None:
         return "—"
     if campo.endswith("_ms"):
         return f"{valor:.0f}"
     if isinstance(valor, int):
         return str(valor)
+    return formatar_numero(valor)
+
+
+def formatar_numero(valor: float) -> str:
     return f"{valor:.2f}".replace(".", ",")
+
+
+def formatar_corte(corte: float | None) -> str:
+    """Todas as casas do corte (0,725 não vira 0,72); None nos resultados de antes da #68."""
+    return "não registrado" if corte is None else f"{corte:g}".replace(".", ",")

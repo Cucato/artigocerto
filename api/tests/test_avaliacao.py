@@ -18,7 +18,12 @@ from psycopg import AsyncConnection
 from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
-from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
+from artigocerto.avaliacao.coleta import (
+    AvaliacaoImpossivel,
+    Coleta,
+    coletar,
+    completar_distancias,
+)
 from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.metricas import Metricas, calcular_metricas
 from artigocerto.avaliacao.relatorio import (
@@ -260,6 +265,11 @@ async def coleta_completa(url: str) -> Coleta:
         )
 
 
+def configuracao(coleta: Coleta) -> str:
+    """O pedaço do nome do diretório que identifica a configuração (data e Indexação antes)."""
+    return f"2026-12-09_indexacao-{coleta.indexacao.id}_falso-nenhum_v1_corte-0.75"
+
+
 def execucao(coleta: Coleta, metricas: Metricas, modelo_llm: str | None) -> Execucao:
     return Execucao(
         quando=datetime(2026, 12, 9, 14, 30).astimezone(),
@@ -271,7 +281,7 @@ def execucao(coleta: Coleta, metricas: Metricas, modelo_llm: str | None) -> Exec
     )
 
 
-async def test_grava_json_e_tabela_num_diretorio_com_data_indexacao_e_conjunto(
+async def test_grava_json_e_tabela_num_diretorio_com_a_configuracao_e_o_conjunto(
     banco_indexado: str, tmp_path: Path
 ) -> None:
     coleta = await coleta_completa(banco_indexado)
@@ -280,7 +290,7 @@ async def test_grava_json_e_tabela_num_diretorio_com_data_indexacao_e_conjunto(
         tmp_path, execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
     )
 
-    assert destino == tmp_path / f"2026-12-09_indexacao-{coleta.indexacao.id}_fumaca"
+    assert destino == tmp_path / f"{configuracao(coleta)}_fumaca"
     dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
     assert dados["modo"] == "completo"
     assert dados["metricas"]["acerto_de_artigo"] == 1.0
@@ -315,10 +325,9 @@ async def test_fumaca_e_conjunto_no_mesmo_dia_nao_se_sobrescrevem(
 
     destinos = {gravar_resultados(tmp_path, e).name for e in (fumaca, conjunto)}
 
-    indexacao = coleta.indexacao.id
     assert destinos == {
-        f"2026-12-09_indexacao-{indexacao}_fumaca_recuperacao",
-        f"2026-12-09_indexacao-{indexacao}_conjunto_recuperacao",
+        f"{configuracao(coleta)}_fumaca_recuperacao",
+        f"{configuracao(coleta)}_conjunto_recuperacao",
     }
 
 
@@ -366,7 +375,7 @@ async def test_nome_do_diretorio_tem_conjunto_modo_e_rotulo(
         tmp_path, dataclasses.replace(base, conjunto=conjunto, rotulo=rotulo)
     )
 
-    assert destino.name == f"2026-12-09_indexacao-{coleta.indexacao.id}_{sufixo}"
+    assert destino.name == f"{configuracao(coleta)}_{sufixo}"
 
 
 async def test_tabela_mostra_os_problemas_de_formato_de_cada_resposta(
@@ -408,7 +417,7 @@ async def test_tabela_mostra_metricas_e_modo_so_de_recuperacao(
 
     destino = gravar_resultados(tmp_path, execucao(coleta, metricas, None))
 
-    assert destino.name == f"2026-12-09_indexacao-{coleta.indexacao.id}_fumaca_recuperacao"
+    assert destino.name == f"{configuracao(coleta)}_fumaca_recuperacao"
     tabela = (destino / "resultados.md").read_text(encoding="utf-8")
     assert "LLM: nenhum (modo só de recuperação)" in tabela
     assert "| recall@5 | 0,80 |" in tabela
@@ -572,3 +581,200 @@ def test_avaliar_recusa_rotulo_que_nao_serve_de_nome(
     assert codigo == 2
     assert "minúsculas, números e hífens" in saida
     assert not (tmp_path / "resultados").exists()
+
+
+# Distâncias, conferência antecipada e completar-distancias (#68)
+
+
+async def test_coleta_grava_as_distancias_de_antes_do_corte(banco_indexado: str) -> None:
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao,
+            [ARREPENDIMENTO],
+            VetorizadorFalso(),
+            None,
+            buscar=BuscaFalsa("art6", "art49"),
+            corte_distancia=0.15,
+        )
+        barrada = await coletar(
+            conexao,
+            [BOLO],
+            VetorizadorFalso(),
+            None,
+            buscar=BuscaFalsa("art6"),
+            corte_distancia=0.05,
+        )
+
+    assert coleta.corte_distancia == 0.15
+    (resultado,) = coleta.resultados
+    assert [t.artigo for t in resultado.trechos] == ["cdc:art6"]
+    # O art. 49 não passou do corte, mas a distância dele fica gravada.
+    assert resultado.distancias == pytest.approx((0.1, 0.2))
+    (resultado,) = barrada.resultados
+    assert resultado.trechos == ()
+    assert resultado.distancias == pytest.approx((0.1,))
+
+
+async def test_grava_as_distancias_no_json_e_no_relatorio(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    coleta = await coleta_completa(banco_indexado)
+    arrependimento, bolo = coleta.resultados
+    coleta = dataclasses.replace(
+        coleta,
+        resultados=[
+            dataclasses.replace(
+                arrependimento, distancias=tuple(0.3 + 0.01 * i for i in range(20))
+            ),
+            dataclasses.replace(bolo, distancias=tuple(0.8 + 0.005 * i for i in range(20))),
+        ],
+    )
+
+    destino = gravar_resultados(
+        tmp_path, execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
+    )
+
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["corte_distancia"] == 0.75
+    primeiro, segundo = dados["resultados"]
+    assert len(primeiro["distancias"]) == 20
+    assert primeiro["distancia_do_1o"] == pytest.approx(0.3)
+    assert primeiro["diferenca_do_1o_ao_10o"] == pytest.approx(0.09)
+    assert segundo["distancia_do_1o"] == pytest.approx(0.8)
+    grupos = dados["distancias_por_tipo"]
+    assert [g["grupo"] for g in grupos] == ["respondivel", "fora_do_assunto", "nao_respondiveis"]
+    assert grupos[0]["distancia_do_1o"]["mediana"] == pytest.approx(0.3)
+    assert grupos[2]["diferenca_do_1o_ao_10o"]["perguntas"] == 1
+
+    tabela = (destino / "resultados.md").read_text(encoding="utf-8")
+    assert "- Corte de similaridade: 0,75" in tabela
+    assert "| respondivel | 1 | 0,300 | 0,300 | 0,300 | 0,090 | 0,090 | 0,090 |" in tabela
+    assert "| não respondíveis (todas) | 1 | 0,800 | 0,800 | 0,800 | 0,045 |" in tabela
+    # Da mais próxima à mais distante, com a posição do artigo esperado e a Recusa.
+    mais_proxima = tabela.index("| arrependimento | respondivel | 0,300 | 0,090 | 1 | não |")
+    assert mais_proxima < tabela.index("| bolo | fora_do_assunto | 0,800 | 0,045 | — | sim |")
+
+
+async def test_relatorio_sem_distancias_diz_que_nao_foram_gravadas(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    coleta = await coleta_completa(banco_indexado)
+    coleta = dataclasses.replace(
+        coleta, resultados=[dataclasses.replace(r, distancias=()) for r in coleta.resultados]
+    )
+
+    destino = gravar_resultados(
+        tmp_path, execucao(coleta, calcular_metricas(coleta.resultados), None)
+    )
+
+    tabela = (destino / "resultados.md").read_text(encoding="utf-8")
+    assert "não gravou as distâncias" in tabela
+    assert "### Por Tipo de pergunta" not in tabela
+
+
+def test_avaliar_repetido_para_antes_de_rodar_as_perguntas(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert avaliar_bolo(banco_indexado, tmp_path, monkeypatch)[0] == 0
+
+    async def coleta_proibida(*_: object, **__: object) -> Coleta:
+        raise AssertionError("rodou as Perguntas antes de conferir o diretório")
+
+    monkeypatch.setattr("artigocerto.__main__.coletar", coleta_proibida)
+    codigo, saida = avaliar_bolo(banco_indexado, tmp_path, monkeypatch)
+
+    assert codigo == 1
+    assert "já existe um resultado" in saida
+
+
+async def coleta_sem_distancias(url: str, busca: BuscaFalsa) -> Coleta:
+    """Uma coleta como as de antes da #68: sem distâncias, sem corte e sem arquivo do modelo."""
+    async with await conectar(url) as conexao:
+        coleta = await coletar(
+            conexao, [ARREPENDIMENTO, BOLO], VetorizadorFalso(), None, buscar=busca
+        )
+    return dataclasses.replace(
+        coleta,
+        indexacao=dataclasses.replace(coleta.indexacao, arquivo_modelo=None),
+        resultados=[dataclasses.replace(r, distancias=()) for r in coleta.resultados],
+        corte_distancia=None,
+    )
+
+
+async def test_completar_refaz_so_a_busca_e_grava_as_distancias(banco_indexado: str) -> None:
+    antiga = await coleta_sem_distancias(banco_indexado, BuscaFalsa("art49", "art6"))
+
+    async with await conectar(banco_indexado) as conexao:
+        completa = await completar_distancias(
+            conexao, antiga, VetorizadorFalso(), 0.75, buscar=BuscaFalsa("art49", "art6")
+        )
+
+    assert completa.corte_distancia == 0.75
+    assert completa.indexacao.arquivo_modelo == "nenhum"
+    for velho, novo in zip(antiga.resultados, completa.resultados, strict=True):
+        assert novo.distancias == pytest.approx((0.1, 0.2))
+        assert dataclasses.replace(novo, distancias=()) == velho
+
+
+async def test_completar_recusa_busca_que_nao_devolve_os_trechos_gravados(
+    banco_indexado: str,
+) -> None:
+    antiga = await coleta_sem_distancias(banco_indexado, BuscaFalsa("art49", "art6"))
+
+    async with await conectar(banco_indexado) as conexao:
+        # Outra ordem: outra busca.
+        with pytest.raises(AvaliacaoImpossivel, match="arrependimento: a busca de hoje"):
+            await completar_distancias(
+                conexao, antiga, VetorizadorFalso(), 0.75, buscar=BuscaFalsa("art6", "art49")
+            )
+        # Corte menor que o da execução: o art. 6, gravado em 2º, ficaria de fora.
+        with pytest.raises(AvaliacaoImpossivel, match=r"com corte 0.15"):
+            await completar_distancias(
+                conexao, antiga, VetorizadorFalso(), 0.15, buscar=BuscaFalsa("art49", "art6")
+            )
+
+
+async def test_completar_recusa_indexacao_que_nao_existe_ou_outro_corte(
+    banco_indexado: str,
+) -> None:
+    antiga = await coleta_sem_distancias(banco_indexado, BuscaFalsa("art49"))
+    sumida = dataclasses.replace(
+        antiga, indexacao=dataclasses.replace(antiga.indexacao, id=antiga.indexacao.id + 1000)
+    )
+
+    async with await conectar(banco_indexado) as conexao:
+        with pytest.raises(AvaliacaoImpossivel, match="não existe neste banco"):
+            await completar_distancias(
+                conexao, sumida, VetorizadorFalso(), 0.75, buscar=BuscaFalsa("art49")
+            )
+        com_corte = dataclasses.replace(antiga, corte_distancia=0.5)
+        with pytest.raises(AvaliacaoImpossivel, match=r"usou o corte 0.5"):
+            await completar_distancias(
+                conexao, com_corte, VetorizadorFalso(), 0.75, buscar=BuscaFalsa("art49")
+            )
+
+
+def test_comando_completar_distancias_so_acrescenta(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert avaliar_bolo(banco_indexado, tmp_path, monkeypatch)[0] == 0
+    (destino,) = (tmp_path / "resultados").iterdir()
+    completo = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    # Como um resultado de antes da #68.
+    antigo = json.loads(json.dumps(completo))
+    for campo in ("corte_distancia", "distancias_por_tipo"):
+        del antigo[campo]
+    del antigo["indexacao"]["arquivo_modelo"]
+    for resultado in antigo["resultados"]:
+        for campo in ("distancias", "distancia_do_1o", "diferenca_do_1o_ao_10o"):
+            del resultado[campo]
+    (destino / "resultados.json").write_text(json.dumps(antigo), encoding="utf-8")
+
+    saida = CliRunner().invoke(app, ["completar-distancias", str(destino)])
+
+    assert saida.exit_code == 0, saida.output
+    assert json.loads((destino / "resultados.json").read_text(encoding="utf-8")) == completo
+    assert "### Por Tipo de pergunta" in (destino / "resultados.md").read_text(encoding="utf-8")
+    saida = CliRunner().invoke(app, ["completar-distancias", str(destino)])
+    assert saida.exit_code == 0
+    assert "já tem as distâncias" in saida.output

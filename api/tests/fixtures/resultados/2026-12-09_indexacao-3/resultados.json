@@ -1,0 +1,112 @@
+{
+  "quando": "2026-12-09T16:43:20-03:00",
+  "conjunto": "dados/avaliacao/conjunto.yaml",
+  "hash_conjunto": "3c28bac58fb637555932e037199e413e22efaef71709b3d62434bd0b2b359145",
+  "modo": "completo",
+  "modelo_llm": "qwen3:8b-q4_K_M",
+  "indexacao": {
+    "id": 3,
+    "modelo": "onnx-community/embeddinggemma-300m-ONNX@5090578d9565bb06545b4552f76e6bc2c93e4a66",
+    "hash_modelo": "39e68d57ba73d0855548f2fe6ec6cd83417ad70693b02f7cace590d8deba61dd",
+    "dimensao": 768,
+    "estrategia_chunking": "v1",
+    "parametros": {
+      "limite_artigo": 800,
+      "tamanho_janela": 400
+    },
+    "criada_em": "2026-12-09 19:40:21.308572+00:00"
+  },
+  "metricas": {
+    "recall_em_5": 0.6666666666666666,
+    "mrr": 0.6175595238095238,
+    "acerto_de_artigo": 0.6666666666666666,
+    "acerto_de_dispositivo": 0.6666666666666666,
+    "citacoes_invalidas": 0,
+    "recusa_correta": 1.0,
+    "recusa_indevida": 0.0,
+    "latencia_busca_p50_ms": 236.00570000053267,
+    "latencia_busca_p95_ms": 347.70510000089416,
+    "latencia_llm_p50_ms": 15539.517200002592,
+    "latencia_llm_p95_ms": 31549.83540000103
+  },
+  "resultados": [
+    {
+      "pergunta": {
+        "id": "sair-do-aluguel-antes",
+        "pergunta": "Assinei um aluguel de dois anos e meio, mas comprei um apartamento e quero me mudar no décimo mês. Quanto tenho que pagar ao dono para sair antes?",
+        "tipo": "respondivel",
+        "artigos": [
+          "inquilinato:art4"
+        ],
+        "dispositivos": [
+          "inquilinato:art4_cpt"
+        ]
+      },
+      "trechos": [
+        {
+          "trecho_id": 778,
+          "artigo": "inquilinato:art46",
+          "dispositivos": [
+            "inquilinato:art46_cpt",
+            "inquilinato:art46_par1",
+            "inquilinato:art46_par2"
+          ],
+          "distancia": 0.46167007317125264
+        },
+        {
+          "trecho_id": 782,
+          "artigo": "inquilinato:art50",
+          "dispositivos": [
+            "inquilinato:art50_cpt",
+            "inquilinato:art50_par1u"
+          ],
+          "distancia": 0.46471614066169964
+        },
+        {
+          "trecho_id": 735,
+          "artigo": "inquilinato:art6",
+          "dispositivos": [
+            "inquilinato:art6_cpt",
+            "inquilinato:art6_par1u"
+          ],
+          "distancia": 0.46630150079726795
+        }
+      ],
+      "latencia_busca_ms": 251.82150000182446,
+      "recusa": false,
+      "resposta": "Se você quiser sair antes do prazo do contrato, pode pagar um mês de aluguel como compensação. Isso é previsto na lei, que permite que o locatário avise o locador com antecedência mínima de trinta dias. [inquilinato:art6_cpt] Se não avisar, o locador pode cobrar um mês de aluguel e encargos. [inquilinato:art6_par1u] Para sair antes, é melhor avisar com antecedência e combinar com o locador.",
+      "citacoes": [
+        {
+          "marcador": 1,
+          "dispositivos": [
+            "inquilinato:art6_cpt"
+          ]
+        },
+        {
+          "marcador": 2,
+          "dispositivos": [
+            "inquilinato:art6_par1u"
+          ]
+        }
+      ],
+      "citacoes_invalidas": [],
+      "latencia_llm_ms": 18161.96730000229
+    },
+    {
+      "pergunta": {
+        "id": "pao-de-fermentacao-natural",
+        "pergunta": "Como eu faço um pão de fermentação natural em casa?",
+        "tipo": "fora_do_assunto",
+        "artigos": [],
+        "dispositivos": []
+      },
+      "trechos": [],
+      "latencia_busca_ms": 236.00570000053267,
+      "recusa": true,
+      "resposta": "",
+      "citacoes": [],
+      "citacoes_invalidas": [],
+      "latencia_llm_ms": 0.0
+    }
+  ]
+}

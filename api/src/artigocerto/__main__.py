@@ -1,27 +1,43 @@
 """CLI do ArtigoCerto: `python -m artigocerto --help`."""
 
 import asyncio
+import dataclasses
 import hashlib
 import sys
 from collections.abc import Coroutine
 from datetime import date, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, NoReturn
 
 import httpx2
 import psycopg
 import typer
 from pgvector.psycopg import register_vector_async
 
-from artigocerto.avaliacao.coleta import AvaliacaoImpossivel, Coleta, coletar
+from artigocerto.avaliacao.coleta import (
+    AvaliacaoImpossivel,
+    Coleta,
+    coletar,
+    completar_distancias,
+)
+from artigocerto.avaliacao.comparacao import comparar as comparar_execucoes
 from artigocerto.avaliacao.conjunto import ConjuntoInvalido, PerguntaDeAvaliacao, ler_conjunto
-from artigocerto.avaliacao.metricas import calcular_metricas
+from artigocerto.avaliacao.consultas import DescricaoDaIndexacao, descrever_indexacao_ativa
+from artigocerto.avaliacao.metricas import calcular_metricas, distancia_do_1o
 from artigocerto.avaliacao.relatorio import (
+    ARQUIVO_JSON,
+    ARQUIVO_MD,
     ROTULO,
     Execucao,
+    RegravacaoAlteraria,
+    ResultadoIlegivel,
     ResultadoJaExiste,
     caminho_do_conjunto,
+    destino_livre,
     gravar_resultados,
+    ler_execucao,
+    nome_do_diretorio,
+    regravar_resultados,
 )
 from artigocerto.busca.cache_embeddings import VetorizadorComCache
 from artigocerto.busca.embedding import (
@@ -280,6 +296,25 @@ def avaliar(
     # Antes da coleta, que no modo completo leva minutos: o hash descreve o Conjunto avaliado,
     # mesmo que alguém edite o arquivo enquanto o LLM responde.
     hash_conjunto = hashlib.sha256(caminho.read_bytes()).hexdigest()
+    quando = datetime.now().astimezone()
+    conjunto_gravado = caminho_do_conjunto(caminho.resolve(), RAIZ_REPOSITORIO)
+    diretorio_resultados = resultados or configuracao.diretorio_dados / "avaliacao" / "resultados"
+    # Também antes da coleta: uma execução repetida não pode perder os minutos do LLM para só
+    # então descobrir que o diretório já existe. A gravação confere de novo, de forma atômica.
+    indexacao = _rodar(_descrever_indexacao_ativa(configuracao))
+    if indexacao is not None:
+        nome = nome_do_diretorio(
+            quando=quando,
+            conjunto=conjunto_gravado,
+            indexacao=indexacao,
+            corte_distancia=configuracao.corte_distancia,
+            so_recuperacao=so_recuperacao,
+            rotulo=rotulo,
+        )
+        try:
+            destino_livre(diretorio_resultados, nome)
+        except ResultadoJaExiste as erro:
+            _resultado_ja_existe(erro)
     try:
         embedder = Embedder(configuracao.diretorio_modelo)
         coleta = _rodar(_coletar(configuracao, perguntas, embedder, so_recuperacao))
@@ -296,8 +331,8 @@ def avaliar(
         typer.echo(f"erro: o LLM não respondeu ({erro}); o Ollama está rodando?", err=True)
         raise typer.Exit(1) from erro
     execucao = Execucao(
-        quando=datetime.now().astimezone(),
-        conjunto=caminho_do_conjunto(caminho.resolve(), RAIZ_REPOSITORIO),
+        quando=quando,
+        conjunto=conjunto_gravado,
         hash_conjunto=hash_conjunto,
         modelo_llm=None if so_recuperacao else configuracao.modelo_llm,
         coleta=coleta,
@@ -305,17 +340,96 @@ def avaliar(
         rotulo=rotulo,
     )
     try:
-        destino = gravar_resultados(
-            resultados or configuracao.diretorio_dados / "avaliacao" / "resultados", execucao
-        )
+        destino = gravar_resultados(diretorio_resultados, execucao)
     except ResultadoJaExiste as erro:
-        typer.echo(
-            f"erro: já existe um resultado em {erro}; nada foi gravado. Rode de novo com"
-            " --rotulo (ex.: --rotulo prompt-44) para gravar ao lado.",
-            err=True,
-        )
-        raise typer.Exit(1) from erro
+        _resultado_ja_existe(erro)
     typer.echo(f"{len(coleta.resultados)} Perguntas avaliadas; resultados em {destino}")
+
+
+def _resultado_ja_existe(erro: ResultadoJaExiste) -> NoReturn:
+    typer.echo(
+        f"erro: já existe um resultado em {erro}; nada foi gravado. Rode de novo com"
+        " --rotulo (ex.: --rotulo prompt-44) para gravar ao lado.",
+        err=True,
+    )
+    raise typer.Exit(1) from erro
+
+
+@app.command("comparar")
+def comparar_resultados(
+    diretorios: Annotated[
+        list[Path], typer.Argument(help="Diretórios de resultados do `avaliar`, um por coluna")
+    ],
+    saida: Annotated[
+        Path | None, typer.Option(help="Grava a tabela neste arquivo, em vez de mostrá-la")
+    ] = None,
+) -> None:
+    """Junta várias execuções do `avaliar` numa tabela Markdown, uma coluna por execução.
+
+    Lê os resultados antigos também: o que uma execução não mediu aparece como "—".
+    """
+    try:
+        execucoes = [(d.resolve().name, ler_execucao(d)) for d in diretorios]
+    except ResultadoIlegivel as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    tabela = comparar_execucoes(execucoes)
+    if saida is None:
+        typer.echo(tabela, nl=False)
+        return
+    saida.write_text(tabela, encoding="utf-8", newline="\n")
+    typer.echo(f"Tabela de {len(execucoes)} execuções em {saida}")
+
+
+@app.command("completar-distancias")
+def completar_distancias_de_resultado(
+    diretorio: Annotated[Path, typer.Argument(help="Diretório de um resultado do `avaliar`")],
+) -> None:
+    """Grava as distâncias num resultado antigo, refazendo só a busca (sem o LLM).
+
+    Confere que a busca de hoje devolve os mesmos Trechos gravados, com o corte configurado
+    (CORTE_DISTANCIA), e só acrescenta campos: nenhum valor já gravado muda.
+    """
+    configuracao = Configuracao()
+    try:
+        execucao = ler_execucao(diretorio)
+    except ResultadoIlegivel as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    if all(r.distancias for r in execucao.coleta.resultados):
+        typer.echo(f"{diretorio} já tem as distâncias; nada foi alterado")
+        return
+    try:
+        embedder = Embedder(configuracao.diretorio_modelo)
+        coleta = _rodar(_completar(configuracao, execucao.coleta, embedder))
+        regravar_resultados(diretorio, dataclasses.replace(execucao, coleta=coleta))
+    except (ModeloAusente, ModeloCorrompido, AvaliacaoImpossivel, RegravacaoAlteraria) as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    typer.echo(
+        f"{len(coleta.resultados)} Perguntas com distâncias em {diretorio}: {ARQUIVO_JSON}"
+        f" ganhou campos, sem mudar nenhum valor, e {ARQUIVO_MD} foi gerado de novo"
+    )
+    for r in coleta.resultados:
+        if not r.trechos and (distancia := distancia_do_1o(r)) is not None:
+            typer.echo(f"  {r.pergunta.id}: barrada pelo corte, 1º Trecho a {distancia:.3f}")
+
+
+async def _descrever_indexacao_ativa(configuracao: Configuracao) -> DescricaoDaIndexacao | None:
+    async with await psycopg.AsyncConnection.connect(
+        configuracao.database_url, autocommit=True
+    ) as conexao:
+        return await descrever_indexacao_ativa(conexao)
+
+
+async def _completar(configuracao: Configuracao, coleta: Coleta, embedder: Embedder) -> Coleta:
+    async with await psycopg.AsyncConnection.connect(
+        configuracao.database_url, autocommit=True
+    ) as conexao:
+        await register_vector_async(conexao)
+        return await completar_distancias(
+            conexao, coleta, embedder, corte_distancia=configuracao.corte_distancia
+        )
 
 
 async def _coletar(

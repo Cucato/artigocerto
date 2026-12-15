@@ -4,15 +4,20 @@ Núcleo do RAG (CLAUDE.md, "Regra de aprendizado"); o conceito está em docs/con
 """
 
 import re
+import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
 from artigocerto.avaliacao.coleta import ResultadoColetado
-from artigocerto.avaliacao.conjunto import pertence_ao_artigo
+from artigocerto.avaliacao.conjunto import TipoDePergunta, pertence_ao_artigo
 from artigocerto.resposta.fluxo import Citacao
 
 K_RECALL = 5
+POSICAO_DO_FUNDO = 10
+"""A diferença de distância é entre o 1º Trecho e este: longe do topo, dentro dos 20 da busca."""
+NAO_RESPONDIVEIS = "nao_respondiveis"
+"""O grupo das Perguntas de todos os Tipos não respondíveis, na distribuição de distâncias."""
 
 _ID_CITAVEL = re.compile(r"\b[a-z0-9]+(?:-[a-z0-9]+)*:art\d[0-9a-z_-]*")
 """Qualquer id no formato `norma:artN...` ("cdc:art49", "cdc:art6_cpt_inc1"), exista ou não."""
@@ -80,7 +85,7 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     """
     if not resultados:
         raise ValueError("nenhum resultado para medir")
-    posicoes = [_posicao_do_esperado(r) for r in resultados if r.pergunta.respondivel]
+    posicoes = [posicao_do_esperado(r) for r in resultados if r.pergunta.respondivel]
     com_llm = [r for r in resultados if r.recusa is not None]
     respondiveis_com_llm = [r for r in com_llm if r.pergunta.respondivel]
     nao_respondiveis_com_llm = [r for r in com_llm if not r.pergunta.respondivel]
@@ -114,6 +119,70 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     )
 
 
+def distancia_do_1o(resultado: ResultadoColetado) -> float | None:
+    """Distância do Trecho mais próximo, antes do corte; None se a busca não devolveu nenhum."""
+    return resultado.distancias[0] if resultado.distancias else None
+
+
+def diferenca_do_1o_ao_10o(resultado: ResultadoColetado) -> float | None:
+    """Distância do 10º Trecho menos a do 1º: grande se o 1º se destaca, pequena num platô.
+
+    None com menos de 10 Trechos (só num Acervo minúsculo). Ver docs/conceitos/avaliacao.md,
+    seção 10.2.
+    """
+    if len(resultado.distancias) < POSICAO_DO_FUNDO:
+        return None
+    return resultado.distancias[POSICAO_DO_FUNDO - 1] - resultado.distancias[0]
+
+
+@dataclass(frozen=True)
+class Resumo:
+    perguntas: int
+    """Quantas Perguntas do grupo têm a medida (todas, quando a busca devolveu 10 Trechos)."""
+    minimo: float
+    mediana: float
+    maximo: float
+
+
+@dataclass(frozen=True)
+class DistanciasDoGrupo:
+    grupo: str
+    """Um Tipo de pergunta (`respondivel`, ...) ou `NAO_RESPONDIVEIS`, os quatro juntos."""
+    distancia_do_1o: Resumo | None
+    diferenca_do_1o_ao_10o: Resumo | None
+
+
+def distancias_por_tipo(resultados: Sequence[ResultadoColetado]) -> list[DistanciasDoGrupo]:
+    """Mínimo, mediana e máximo das duas distâncias, por Tipo de pergunta (#45, #68).
+
+    Função pura. Os Tipos vêm na ordem de `TipoDePergunta`, e depois as não respondíveis
+    juntas, se houver alguma. Um Tipo sem nenhuma Pergunta com distância (resultado antigo)
+    fica de fora, em vez de aparecer com zeros. A mediana é a de `statistics.median`: com
+    número par de Perguntas, a média das duas do meio.
+    """
+    grupos: list[tuple[str, list[ResultadoColetado]]] = [
+        (tipo.value, [r for r in resultados if r.pergunta.tipo is tipo]) for tipo in TipoDePergunta
+    ]
+    nao_respondiveis = [r for r in resultados if not r.pergunta.respondivel]
+    if nao_respondiveis:
+        grupos.append((NAO_RESPONDIVEIS, nao_respondiveis))
+    distribuicao = []
+    for grupo, membros in grupos:
+        distancia = resumir([distancia_do_1o(r) for r in membros])
+        if distancia is not None:
+            diferenca = resumir([diferenca_do_1o_ao_10o(r) for r in membros])
+            distribuicao.append(DistanciasDoGrupo(grupo, distancia, diferenca))
+    return distribuicao
+
+
+def resumir(valores: Sequence[float | None]) -> Resumo | None:
+    """Mínimo, mediana e máximo dos valores medidos (os None ficam de fora); None se nenhum."""
+    medidos = [v for v in valores if v is not None]
+    if not medidos:
+        return None
+    return Resumo(len(medidos), min(medidos), statistics.median(medidos), max(medidos))
+
+
 def problemas_da_resposta(resultado: ResultadoColetado) -> list[ProblemaDeFormato] | None:
     """None se não houve Resposta: o LLM não rodou, ou houve Recusa e a pessoa não vê o texto."""
     if resultado.recusa is None or resultado.recusa:
@@ -140,7 +209,7 @@ def problemas_de_formato(resposta: str, citacoes: Sequence[Citacao]) -> list[Pro
     return problemas
 
 
-def _posicao_do_esperado(resultado: ResultadoColetado) -> int | None:
+def posicao_do_esperado(resultado: ResultadoColetado) -> int | None:
     """Posição (a partir de 1) do primeiro Trecho de um artigo esperado; None se nenhum veio."""
     for posicao, trecho in enumerate(resultado.trechos, start=1):
         if trecho.artigo in resultado.pergunta.artigos:
