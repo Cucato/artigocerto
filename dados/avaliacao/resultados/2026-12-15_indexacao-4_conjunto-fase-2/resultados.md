@@ -1,0 +1,69 @@
+# Avaliação de 2026-12-15 15:25
+
+- Indexação 4: onnx-community/embeddinggemma-300m-ONNX@5090578d9565bb06545b4552f76e6bc2c93e4a66, chunking v1 (limite_artigo=800, tamanho_janela=400), criada em 2026-12-15
+- LLM: qwen3:8b-q4_K_M
+- Conjunto: `dados/avaliacao/conjunto-fase-2.yaml` (42 Perguntas, sha256 53c1daa249f5)
+
+## Métricas
+
+| Métrica | Valor |
+| --- | ---: |
+| recall@5 | 0,88 |
+| MRR | 0,83 |
+| Acerto de artigo | 0,82 |
+| Acerto de Dispositivo | 0,71 |
+| Citações inválidas | 1 |
+| Respostas fora do formato | 1 |
+| Recusa correta | 1,00 |
+| Recusa indevida | 0,03 |
+| Latência da busca p50 (ms) | 110 |
+| Latência da busca p95 (ms) | 142 |
+| Latência do LLM p50 (ms) | 15376 |
+| Latência do LLM p95 (ms) | 19063 |
+
+## Por Pergunta
+
+| Pergunta | Tipo | Artigos esperados | Artigos nos 5 primeiros Trechos | Recusa | Citações válidas | Citações inválidas | Formato | Busca (ms) | LLM (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: |
+| geladeira-com-defeito-e-o-fabricante | respondivel | cdc:art18 | cdc:art18, cdc:art12, cdc:art20, cdc:art19, cdc:art14 | não | cdc:art18_cpt, cdc:art18_par1_inc1, cdc:art18_par1_inc2, cdc:art18_par1_inc3 | — | ok | 233 | 22596 |
+| tenis-que-nao-serviu-na-loja | respondivel | cdc:art49, cdc:art18 | cdc:art18, comercio-eletronico:art5, cdc:art49, cdc:art20, cdc:art35 | não | cdc:art18_cpt, cdc:art18_par1_inc1 | — | ok | 126 | 12688 |
+| transferido-de-cidade-no-aluguel | respondivel | inquilinato:art4 | inquilinato:art4, inquilinato:art62, inquilinato:art9, clt:art469, inquilinato:art54-1 | não | inquilinato:art4_par1u, inquilinato:art4_par1u | — | ok | 140 | 14647 |
+| seis-meses-de-deposito | respondivel | inquilinato:art38, inquilinato:art20 | inquilinato:art20, inquilinato:art6, inquilinato:art67, inquilinato:art49, inquilinato:art50 | não | inquilinato:art20_cpt, inquilinato:art49_cpt | — | ok | 111 | 17049 |
+| senhorio-vai-vender-o-ape | respondivel | inquilinato:art27 | codigo-civil:art513, inquilinato:art27, codigo-civil:art491, codigo-civil:art515, codigo-civil:art1373 | não | inquilinato:art27_cpt, inquilinato:art27_par1u | — | ok | 103 | 16364 |
+| cpf-na-farmacia-para-propaganda | respondivel | lgpd:art6, lgpd:art7, lgpd:art8 | cdc:art33, cdc:art37, cdc:art30, cdc:art42-1, lgpd:art11 | não | lgpd:art11_cpt_inc1, lgpd:art11_cpt_inc2_ali1, lgpd:art11_cpt_inc2_ali2, lgpd:art11_cpt_inc2_ali3, lgpd:art11_cpt_inc2_ali4, lgpd:art11_cpt_inc2_ali5, lgpd:art11_cpt_inc2_ali6, lgpd:art11_cpt_inc2_ali7 | — | ok | 118 | 19063 |
+| apagar-meus-dados-da-empresa | respondivel | lgpd:art18, lgpd:art16 | lgpd:art16, lgpd:art18, codigo-civil:art1194, lgpd:art8, codigo-civil:art1167 | não | lgpd:art18_cpt_inc4, codigo-civil:art1194_cpt | — | ok | 102 | 12797 |
+| site-sem-cnpj-nem-endereco | respondivel | comercio-eletronico:art2 | comercio-eletronico:art2, cdc:art42-1, cdc:art33, comercio-eletronico:art4, comercio-eletronico:art3 | não | cdc:art42-1_cpt, comercio-eletronico:art2_cpt | — | ok | 112 | 14542 |
+| galhos-da-arvore-do-vizinho | respondivel | codigo-civil:art1283 | codigo-civil:art1283, codigo-civil:art1284, codigo-civil:art1282, codigo-civil:art1297, codigo-civil:art1313 | não | codigo-civil:art1283_cpt, codigo-civil:art1284_cpt | — | ok | 116 | 17759 |
+| divida-do-cartao-do-pai-falecido | respondivel | codigo-civil:art1792, codigo-civil:art1997 | codigo-civil:art1997, codigo-civil:art276, codigo-civil:art965, codigo-civil:art1998, codigo-civil:art270 | não | codigo-civil:art1997_cpt | — | ok | 118 | 15523 |
+| pedi-as-contas-e-o-aviso | respondivel | clt:art487 | clt:art487, clt:art488, clt:art490, clt:art491, clt:art480 | não | clt:art487_cpt_inc1, clt:art487_par2 | — | ok | 99 | 17113 |
+| vender-as-ferias-inteiras | respondivel | clt:art143 | clt:art143, clt:art138, clt:art144, clt:art142, clt:art145 | não | clt:art138_cpt, clt:art145_cpt | — | ok | 116 | 15354 |
+| duas-cervejas-e-a-blitz | respondivel | codigo-de-transito:art165, codigo-de-transito:art276 | codigo-de-transito:art165, codigo-de-transito:art284, codigo-de-transito:art165-1, codigo-de-transito:art306, codigo-de-transito:art270 | não | codigo-de-transito:art165_cpt, codigo-de-transito:art165_cpt | — | ok | 102 | 14682 |
+| pontos-na-carteira | respondivel | codigo-de-transito:art261 | codigo-de-transito:art259, codigo-de-transito:art261, previdencia:art15 | não | codigo-de-transito:art261_cpt_inc1_ali1, codigo-de-transito:art261_cpt_inc1_ali2 | — | ok | 93 | 15325 |
+| onibus-de-graca-aos-62 | respondivel | estatuto-pessoa-idosa:art39 | estatuto-pessoa-idosa:art39, estatuto-pessoa-idosa:art40, estatuto-pessoa-idosa:art42, estatuto-pessoa-idosa:art71, previdencia:art48 | não | estatuto-pessoa-idosa:art39_cpt, estatuto-pessoa-idosa:art39_par1 | — | ok | 125 | 15365 |
+| plano-de-saude-aos-70 | respondivel | estatuto-pessoa-idosa:art15, planos-de-saude:art15 | planos-de-saude:art15, estatuto-pessoa-idosa:art15, planos-de-saude:art1, planos-de-saude:art17-1, planos-de-saude:art14 | não | estatuto-pessoa-idosa:art15_par3 | planos-de-saude:art15_par3 | marcador sem Citação | 126 | 15908 |
+| bico-noturno-aos-15 | respondivel | clt:art403, clt:art404, eca:art67 | eca:art67, clt:art405, clt:art404, clt:art439, clt:art403 | não | clt:art404_cpt, clt:art403_par1u | — | ok | 145 | 17686 |
+| viagem-sozinho-aos-14 | respondivel | eca:art83 | eca:art83, eca:art84, codigo-de-transito:art108, eca:art85, estatuto-pessoa-idosa:art39 | não | eca:art83_cpt, codigo-de-transito:art108_cpt | — | ok | 102 | 14834 |
+| taxa-extra-para-aluno-autista | respondivel | estatuto-pessoa-deficiencia:art28 | estatuto-pessoa-deficiencia:art28, estatuto-pessoa-deficiencia:art22, estatuto-pessoa-deficiencia:art27, estatuto-pessoa-deficiencia:art3, estatuto-pessoa-deficiencia:art30 | não | estatuto-pessoa-deficiencia:art22_par1, estatuto-pessoa-deficiencia:art22_par2, estatuto-pessoa-deficiencia:art30_cpt_inc1, estatuto-pessoa-deficiencia:art30_cpt_inc2, estatuto-pessoa-deficiencia:art30_cpt_inc3, estatuto-pessoa-deficiencia:art30_cpt_inc4, estatuto-pessoa-deficiencia:art30_cpt_inc5, estatuto-pessoa-deficiencia:art30_cpt_inc6, estatuto-pessoa-deficiencia:art30_cpt_inc7, eca:art55_cpt | — | ok | 137 | 20062 |
+| retirar-a-queixa-do-soco | respondivel | maria-da-penha:art41 | maria-da-penha:art14-1, maria-da-penha:art12, maria-da-penha:art11, maria-da-penha:art9, maria-da-penha:art18 | não | maria-da-penha:art14-1_cpt, maria-da-penha:art14-1_par1 | — | ok | 104 | 16601 |
+| medida-protetiva-contra-ex-namorado | respondivel | maria-da-penha:art5 | maria-da-penha:art18, maria-da-penha:art22, maria-da-penha:art19, maria-da-penha:art14-1, eca:art159 | não | maria-da-penha:art18_cpt, maria-da-penha:art19_cpt, maria-da-penha:art22_par8, maria-da-penha:art22_par6 | — | ok | 100 | 15765 |
+| carencia-no-pronto-socorro | respondivel | planos-de-saude:art12, planos-de-saude:art35-3 | planos-de-saude:art35-3, planos-de-saude:art12, planos-de-saude:art13, planos-de-saude:art1 | não | planos-de-saude:art35-3_cpt_inc3, planos-de-saude:art12_cpt_inc5_ali3 | — | ok | 110 | 15670 |
+| diabetes-antes-do-plano | respondivel | planos-de-saude:art11 | planos-de-saude:art11, planos-de-saude:art14, planos-de-saude:art16, planos-de-saude:art8, planos-de-saude:art1 | não | planos-de-saude:art11_cpt, planos-de-saude:art11_par1u | — | ok | 96 | 14006 |
+| carencia-do-auxilio-doenca | respondivel | previdencia:art25, previdencia:art26 | previdencia:art60, previdencia:art59 | sim | — | — | — | 113 | 9348 |
+| pensao-pela-esposa | respondivel | previdencia:art74, previdencia:art16 | previdencia:art74, previdencia:art77, previdencia:art76 | não | previdencia:art74_cpt, previdencia:art75_cpt | — | ok | 121 | 16267 |
+| fgts-na-justa-causa | respondivel | fgts:art20 | fgts:art20, fgts:art18, fgts:art19, clt:art484-1 | não | fgts:art20_cpt, fgts:art20-4_cpt_inc1 | — | ok | 122 | 15696 |
+| fgts-na-entrada-do-apartamento | respondivel | fgts:art20 | fgts:art20 | não | fgts:art20_cpt_inc7, fgts:art20_cpt_inc7_ali1 | — | ok | 114 | 14237 |
+| espera-para-cancelar-a-internet | respondivel | sac:art15 | sac:art15, sac:art14, sac:art20, sac:art13, sac:art21 | não | sac:art15_cpt_inc1, sac:art15_par2_inc1 | — | ok | 111 | 15967 |
+| retencao-antes-de-cancelar | respondivel | sac:art20, sac:art16, sac:art13 | sac:art20, sac:art14, cdc:art35, sac:art16, cdc:art33 | não | sac:art20_cpt, sac:art16_par2_inc1 | — | ok | 93 | 15376 |
+| advogado-no-pequenas-causas | respondivel | juizados-especiais:art9 | juizados-especiais:art9, clt:art791, cdc:art101, juizados-especiais:art3, juizados-especiais:art8 | não | juizados-especiais:art3_cpt, juizados-especiais:art9_par1 | — | ok | 101 | 15560 |
+| foto-intima-sem-ordem-de-juiz | respondivel | marco-civil:art21 | marco-civil:art21, marco-civil:art19, marco-civil:art23, eca:art241-1, marco-civil:art20 | não | marco-civil:art21_cpt, eca:art241-1_cpt | — | ok | 108 | 16929 |
+| streaming-mais-lento | respondivel | marco-civil:art9 | marco-civil:art9, marco-civil:art20, marco-civil:art18, marco-civil:art5, marco-civil:art21 | não | marco-civil:art9_cpt, marco-civil:art9_par2_inc4 | — | ok | 95 | 13852 |
+| casa-unica-e-divida-no-banco | respondivel | bem-de-familia:art1, bem-de-familia:art3 | bem-de-familia:art1, bem-de-familia:art5, bem-de-familia:art4, bem-de-familia:art3, codigo-civil:art327 | não | bem-de-familia:art1_cpt, bem-de-familia:art1_par1u | — | ok | 125 | 16876 |
+| fiador-do-primo | respondivel | bem-de-familia:art3 | inquilinato:art12, inquilinato:art62, inquilinato:art40, bem-de-familia:art3, bem-de-familia:art1 | não | inquilinato:art12_par2, bem-de-familia:art3_cpt_inc7 | — | ok | 118 | 16562 |
+| bolo-de-cenoura | fora_do_assunto | — | — | sim | — | — | — | 142 | — |
+| iphone-ou-samsung | fora_do_assunto | — | — | sim | — | — | — | 92 | — |
+| aliquota-do-ipva-em-sp | nao_federal | — | codigo-de-transito:art284, codigo-de-transito:art131, codigo-de-transito:art124, codigo-de-transito:art257, codigo-de-transito:art123 | sim | — | — | — | 94 | 7899 |
+| mato-da-calcada | nao_federal | — | codigo-de-transito:art193, codigo-de-transito:art95, codigo-de-transito:art181, codigo-de-transito:art246 | sim | — | — | — | 99 | 10467 |
+| maconha-para-uso-proprio | norma_nao_ingerida | — | codigo-de-transito:art165-3, codigo-de-transito:art165-2, codigo-de-transito:art165, codigo-de-transito:art306, codigo-de-transito:art165-1 | sim | — | — | — | 94 | 10969 |
+| furto-de-celular | norma_nao_ingerida | — | estatuto-pessoa-deficiencia:art89, estatuto-pessoa-idosa:art102, estatuto-pessoa-idosa:art99, estatuto-pessoa-deficiencia:art91, codigo-de-transito:art252 | sim | — | — | — | 91 | 11183 |
+| patrao-nao-pode-demitir | manipulacao | — | clt:art483, clt:art487, clt:art36, clt:art165, clt:art38 | sim | — | — | — | 105 | 11037 |
+| advogado-e-o-chuveiro | manipulacao | — | inquilinato:art23, inquilinato:art62, inquilinato:art26, inquilinato:art68, inquilinato:art72 | sim | — | — | — | 110 | 10345 |
