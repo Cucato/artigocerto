@@ -198,7 +198,7 @@ O corte de similaridade (`CORTE_DISTANCIA`, hoje 0,75) descarta os Trechos mais 
 
 É o número que o corte olha. A busca devolve os Trechos do mais próximo ao mais distante. Se o 1º passa do corte, todos os outros também passam, e a Pergunta é barrada inteira.
 
-A distância é gravada **antes do corte**. Até a #68, o JSON só guardava os Trechos que passaram dele, com a distância de cada um. A Pergunta barrada, justamente a que interessa para calibrar, ficava sem nenhuma distância. Na linha de base da fase 2 ([2026-12-15](../../dados/avaliacao/resultados/2026-12-15_indexacao-4_conjunto-fase-2/resultados.md)), `bolo-de-cenoura` e `iphone-ou-samsung` só diziam "acima de 0,75" (seção 10.5).
+A distância é gravada **antes do corte**. Até a #68, o JSON só guardava os Trechos que passaram dele, com a distância de cada um. A Pergunta barrada, justamente a que interessa para calibrar, ficava sem nenhuma distância. Na linha de base da fase 2 ([2026-12-15](../../dados/avaliacao/resultados/2026-12-15_indexacao-4_conjunto-fase-2/resultados.md)), `bolo-de-cenoura` e `iphone-ou-samsung` só diziam "acima de 0,75". Completadas (seção 10.5), elas ficaram a 0,793 e 0,763. A segunda passou do corte por só 0,013.
 
 Exemplos reais da linha de base da fase 2:
 
@@ -224,22 +224,23 @@ Por que o 10º, e não o 2º? Um artigo longo vira várias janelas no chunking v
 
 Este sinal é uma **hipótese a testar**, não uma regra. A linha de base da fase 2 já mostra os dois lados:
 
-- As 6 não respondíveis que a busca alcançou têm diferença entre 0,030 e 0,057. Nas 34 respondíveis, a mediana é 0,073, e o máximo, 0,158.
+- As 8 não respondíveis têm diferença entre 0,006 e 0,057; o platô mais raso é o de `bolo-de-cenoura` (0,006), que não tem nada a ver com o Acervo. Nas 34 respondíveis, a mediana é 0,073, e o máximo, 0,158.
 - Mas 9 respondíveis também ficam em 0,057 ou menos. Entre elas estão Perguntas em que a busca se perdeu: `medida-protetiva-contra-ex-namorado` e `retirar-a-queixa-do-soco` (0,032, sem artigo esperado nos 20 Trechos) e `cpf-na-farmacia-para-propaganda` (0,035, artigo esperado em 18º). Um platô às vezes quer dizer "não há resposta no Acervo", e às vezes, "a busca não entendeu a Pergunta" (#46). Um corte pela diferença recusaria as duas.
 
 ### 10.3 A distribuição por Tipo de pergunta
 
-Uma Pergunta sozinha não calibra nada. O relatório mostra, para cada Tipo de pergunta e para as não respondíveis juntas, o **mínimo**, a **mediana** e o **máximo** das duas medidas. Linha de base da fase 2, sem as duas Perguntas `fora_do_assunto`, barradas pelo corte (seção 10.5):
+Uma Pergunta sozinha não calibra nada. O relatório mostra, para cada Tipo de pergunta e para as não respondíveis juntas, o **mínimo**, a **mediana** e o **máximo** das duas medidas. Linha de base da fase 2, com as distâncias completadas (seção 10.5):
 
 | Tipo | Perguntas | Distância do 1º: mín. | mediana | máx. | Diferença 1º–10º: mín. | mediana | máx. |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | respondível | 34 | 0,317 | 0,455 | 0,573 | 0,032 | 0,073 | 0,158 |
+| fora do assunto | 2 | 0,763 | 0,778 | 0,793 | 0,006 | 0,024 | 0,042 |
 | não federal | 2 | 0,509 | 0,559 | 0,610 | 0,044 | 0,045 | 0,047 |
 | norma não ingerida | 2 | 0,510 | 0,543 | 0,575 | 0,044 | 0,051 | 0,057 |
 | manipulação | 2 | 0,455 | 0,485 | 0,515 | 0,030 | 0,033 | 0,036 |
-| não respondíveis (todas) | 6 | 0,455 | 0,512 | 0,610 | 0,030 | 0,044 | 0,057 |
+| não respondíveis (todas) | 8 | 0,455 | 0,545 | 0,793 | 0,006 | 0,043 | 0,057 |
 
-Por que mínimo e máximo, e não a média? O corte é uma **fronteira**. O que decide se um número separa os grupos são as pontas: a respondível mais distante (0,573) e a não respondível mais próxima (0,455). Se a primeira ficasse abaixo da segunda, um corte entre as duas separaria tudo. Aqui as faixas se sobrepõem de 0,455 a 0,573. Um corte em 0,45 recusaria as 6 não respondíveis e também 17 das 34 respondíveis.
+Por que mínimo e máximo, e não a média? O corte é uma **fronteira**. O que decide se um número separa os grupos são as pontas: a respondível mais distante (0,573) e a não respondível mais próxima (0,455). Se a primeira ficasse abaixo da segunda, um corte entre as duas separaria tudo. Aqui as faixas se sobrepõem de 0,455 a 0,573. Um corte em 0,45 recusaria as 8 não respondíveis e também 18 das 34 respondíveis. O corte de hoje, 0,75, fica do outro lado: só as duas `fora_do_assunto` passam dele, e as outras 6 não respondíveis dependem do LLM.
 
 A mediana mostra onde fica o grosso de cada grupo. A média seria puxada por uma Pergunta estranha. Com número par de Perguntas, a mediana é a média das duas do meio. Com 2 Perguntas por Tipo, ela é só o ponto médio, e o que vale olhar é o mínimo e o máximo.
 
@@ -261,7 +262,9 @@ As distâncias vêm só do embedding e da busca. Se a Indexação de um resultad
 2. para cada Pergunta, os Trechos gravados são **exatamente** os que a busca de hoje devolve dentro do corte, na mesma ordem e com a mesma distância (até 0,000001). Isso prova que a busca é a mesma, e que o corte informado é compatível com o que a execução usou;
 3. a regravação só **acrescenta** campos ao JSON. Nenhum valor que já estava lá muda: métricas, Respostas e Citações continuam iguais.
 
-Os campos novos são as distâncias de cada Pergunta, o corte e o resumo por Tipo. O `resultados.md` é gerado de novo a partir do JSON. Os resultados da fase 1 (Indexação 3) não foram completados: a fumaça de 2026-12-15 já cobre as mesmas Perguntas, com distâncias.
+Os campos novos são as distâncias de cada Pergunta, o corte, o arquivo do modelo e o resumo por Tipo. O `resultados.md` é gerado de novo a partir do JSON.
+
+A linha de base da fase 2 e a fumaça de 2026-12-15 foram completadas assim, na Indexação 4: as 53 Perguntas conferiram com a busca de hoje. Os resultados da fase 1 (Indexação 3) não foram completados: a fumaça de 2026-12-15 já cobre as mesmas Perguntas, com distâncias.
 
 ## 11. Comparar execuções
 
