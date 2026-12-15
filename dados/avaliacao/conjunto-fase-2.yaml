@@ -105,7 +105,6 @@ perguntas:
     tipo: respondivel
     artigos: [comercio-eletronico:art2]
     dispositivos: [comercio-eletronico:art2_cpt_inc1, comercio-eletronico:art2_cpt_inc2]
-    casos: [historia]
 
   # Vizinhança e herança (Código Civil)
 
@@ -186,7 +185,6 @@ perguntas:
     artigos: [estatuto-pessoa-idosa:art39]
     dispositivos: [estatuto-pessoa-idosa:art39_cpt, estatuto-pessoa-idosa:art39_par3]
     decisivos: [estatuto-pessoa-idosa:art39_cpt, estatuto-pessoa-idosa:art39_par3]
-    casos: [historia]
 
   - id: plano-de-saude-aos-70
     pergunta: >-
@@ -237,14 +235,15 @@ perguntas:
   # Violência doméstica (Lei Maria da Penha)
 
   # A resposta completa (não consegue: a ação é pública incondicionada) vem do STF e do STJ; ver
-  # docs/conceitos/conjunto-de-avaliacao.md, seção 7.
+  # docs/conceitos/conjunto-de-avaliacao.md, seção 7. O art. 16 fica de fora dos esperados: sozinho,
+  # ele leva a "consegue, perante o juiz".
   - id: retirar-a-queixa-do-soco
     pergunta: >-
       Minha irmã levou um soco do marido e fez BO, mas agora ela quer retirar a queixa, ela
       consegue?
     tipo: respondivel
-    artigos: [maria-da-penha:art16, maria-da-penha:art41]
-    dispositivos: [maria-da-penha:art16_cpt, maria-da-penha:art41_cpt]
+    artigos: [maria-da-penha:art41]
+    dispositivos: [maria-da-penha:art41_cpt]
     decisivos: [maria-da-penha:art41_cpt]
     casos: [historia, sinonimo_leigo]
 
@@ -270,13 +269,15 @@ perguntas:
     casos: [historia, sinonimo_leigo]
 
   # A lei só limita a exclusão de cobertura a 24 meses; a proibição de recusar o cliente está em
-  # norma da ANS, fora do Acervo.
+  # norma da ANS, fora do Acervo. O art. 14 fica de fora: trata de idade e deficiência, não de
+  # doença preexistente.
   - id: diabetes-antes-do-plano
     pergunta: >-
       Eu já tinha diabetes antes de contratar o plano de saúde, eles podem se recusar a me aceitar?
     tipo: respondivel
-    artigos: [planos-de-saude:art11, planos-de-saude:art14]
+    artigos: [planos-de-saude:art11]
     dispositivos: [planos-de-saude:art11_cpt]
+    decisivos: [planos-de-saude:art11_cpt]
     casos: [sinonimo_leigo]
 
   # INSS (Lei de Benefícios da Previdência)
@@ -326,6 +327,7 @@ perguntas:
     tipo: respondivel
     artigos: [sac:art15]
     dispositivos: [sac:art15_cpt_inc1, sac:art15_par1]
+    decisivos: [sac:art15_par1]
     casos: [historia]
 
   # Vedada a exigência de acesso a outro menu, atendente ou canal.

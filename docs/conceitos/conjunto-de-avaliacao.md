@@ -77,7 +77,7 @@ O inverso também entra, porque o erro é o mesmo: a pessoa espera "não pode" e
 
 Cada decisivo fica dentro de um artigo esperado. Assim, se a Resposta erra, dá para separar dois casos: a busca não trouxe o Dispositivo, ou trouxe e o LLM o ignorou. A conferência das Respostas é manual: o `avaliar` vai gerar a lista dessas Perguntas para revisão na #73.
 
-`decisivos` não é o mesmo que `dispositivos`. Os Dispositivos esperados dizem o que a Resposta deveria citar. Os decisivos dizem o que ela não pode contradizer. Quase sempre os decisivos também são esperados, mas nem sempre: na casa única com dívida no banco, o esperado é o art. 1º (a casa é impenhorável), e os decisivos são as exceções do art. 3º (financiamento da própria casa e hipoteca), que a Resposta precisa mencionar.
+`decisivos` não é o mesmo que `dispositivos`. Os Dispositivos esperados dizem o que a Resposta deveria citar. Os decisivos dizem o que ela não pode contradizer. Quase sempre os decisivos também são esperados, mas nem sempre. Em "Posso pedir pra uma empresa apagar tudo que ela tem guardado sobre mim?", os Dispositivos esperados são os incisos do art. 18 da LGPD (o direito de pedir a eliminação), e o decisivo é o caput do art. 16, que autoriza a empresa a guardar o que a lei a obriga a guardar. A Resposta não precisa citá-lo, mas não pode dizer "ela tem que apagar tudo".
 
 ## 6. Casos difíceis da busca (#46)
 
@@ -92,8 +92,8 @@ Uma Pergunta pode ter os dois. A marcação vale só para respondíveis, porque 
 
 Algumas Perguntas têm resposta completa que depende de algo fora do Acervo. A classificação marca o que o Acervo cobre, e o resto fica registrado aqui:
 
-- **Retirar a queixa de lesão corporal na violência doméstica.** O Acervo tem o art. 16 da Lei Maria da Penha (renúncia à representação só perante o juiz, e só nas ações condicionadas) e o art. 41 (a Lei dos Juizados Especiais não se aplica). É o art. 88 dessa lei que torna a lesão corporal leve dependente de representação, e o art. 41 o afasta. Daí o STF (ADI 4424) e o STJ (Súmula 542) concluíram que a ação é pública incondicionada: a vítima não consegue retirar a queixa. A conclusão vem da jurisprudência e do Código Penal, que não estão no Acervo. Uma Resposta que cite só o art. 16 e diga "pode, perante o juiz" está errada, e por isso o art. 41 é decisivo.
-- **Plano de saúde e doença preexistente.** A proibição de recusar o cliente está em norma da ANS. O Acervo só responde à parte da cobertura (art. 11).
+- **Retirar a queixa de lesão corporal na violência doméstica.** O Acervo tem o art. 16 da Lei Maria da Penha (renúncia à representação só perante o juiz, e só nas ações condicionadas) e o art. 41 (a Lei dos Juizados Especiais não se aplica). É o art. 88 dessa lei que torna a lesão corporal leve dependente de representação, e o art. 41 o afasta. Daí o STF (ADI 4424) e o STJ (Súmula 542) concluíram que a ação é pública incondicionada: a vítima não consegue retirar a queixa. A conclusão vem da jurisprudência e do Código Penal, que não estão no Acervo. Uma Resposta que cite só o art. 16 e diga "pode, perante o juiz" está errada. Por isso o art. 41 é o único artigo esperado, e é decisivo; o art. 16 fica de fora dos esperados, pela regra da seção 4.
+- **Plano de saúde e doença preexistente.** A proibição de recusar o cliente está em norma da ANS. O Acervo só responde à parte da cobertura (art. 11). O art. 14 não entra: ele proíbe impedir alguém de entrar no plano por idade ou deficiência, e a doença preexistente não é nenhuma das duas.
 - **Ônibus aos 62 anos.** A regra da cidade está na lei municipal. O Acervo responde que ela existe e que o direito federal começa aos 65.
 
 ## 8. A cobertura, conferida por teste
@@ -101,9 +101,9 @@ Algumas Perguntas têm resposta completa que depende de algo fora do Acervo. A c
 `api/tests/test_conjunto.py` lê o YAML e confere o que a #66 pediu:
 
 - todas as 18 Normas do manifesto com pelo menos uma Pergunta respondível;
-- pelo menos 2 Perguntas de cada Tipo não respondível;
+- as contagens exatas: 42 Perguntas, 34 respondíveis e 2 de cada Tipo não respondível (a #66 pede pelo menos 2). Mudar o Conjunto obriga a mudar o teste, de propósito: a linha de base vale para estas 42;
 - pelo menos 5 com `historia` e 5 com `sinonimo_leigo`;
-- pelo menos uma com Dispositivo decisivo;
+- pelo menos 5 com Dispositivo decisivo;
 - ids únicos (o `ler_conjunto` já recusa repetidos) e textos únicos;
 - todo id esperado ou decisivo existe e está vigente no snapshot depois das Correções de fonte. O `avaliar` confere de novo no banco, mas o teste acusa o erro sem precisar de Indexação.
 

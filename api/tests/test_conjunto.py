@@ -216,5 +216,5 @@ def test_ids_do_conjunto_da_fase_2_existem_vigentes_no_acervo_corrigido() -> Non
     # O `avaliar` confere no banco; aqui o erro aparece antes, sem Indexação.
     perguntas = ler_conjunto(CONJUNTO_FASE_2)
 
-    esperados = {i for p in perguntas for i in (*p.artigos, *p.dispositivos, *p.decisivos)}
+    esperados = {i for p in perguntas for i in p.ids_esperados}
     assert esperados - vigentes_no_acervo_corrigido() == set()

@@ -105,3 +105,7 @@ _Evitar_: categoria, label
 **Dispositivo decisivo**:
 Dispositivo marcado numa Pergunta respondível do Conjunto de avaliação porque, se a Resposta o ignora, ela diz o contrário da lei: em geral, a proibição, o limite ou a exceção que contraria o que a pessoa espera (#44).
 _Evitar_: dispositivo crítico, pegadinha
+
+**Caso difícil**:
+Marca de uma Pergunta respondível do Conjunto de avaliação que exercita um defeito conhecido da busca: a história que desvia do assunto ou a palavra leiga no lugar da palavra da lei (#46).
+_Evitar_: pergunta difícil, edge case

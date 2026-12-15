@@ -58,6 +58,11 @@ class PerguntaDeAvaliacao:
     """Opcional: os casos difíceis da busca que a Pergunta exercita. Só nas respondíveis."""
 
     @property
+    def ids_esperados(self) -> tuple[str, ...]:
+        """Todos os ids que a Pergunta espera achar no Acervo: artigos, Dispositivos e decisivos."""
+        return (*self.artigos, *self.dispositivos, *self.decisivos)
+
+    @property
     def respondivel(self) -> bool:
         """Só as respondíveis devem gerar Resposta; as demais devem gerar Recusa."""
         return self.tipo is TipoDePergunta.RESPONDIVEL
@@ -125,7 +130,13 @@ def _ler_pergunta(posicao: int, item: Any) -> PerguntaDeAvaliacao:
                 f"{nome}: o Dispositivo {dispositivo!r} não está em nenhum artigo esperado"
             )
     return PerguntaDeAvaliacao(
-        item["id"], texto.strip(), tipo, artigos, dispositivos, decisivos, casos
+        id=item["id"],
+        pergunta=texto.strip(),
+        tipo=tipo,
+        artigos=artigos,
+        dispositivos=dispositivos,
+        decisivos=decisivos,
+        casos=casos,
     )
 
 
