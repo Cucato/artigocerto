@@ -680,9 +680,9 @@ def test_caput_em_italico_logo_antes_da_nota_fica_no_texto(
     recorte: str, id_local: str, fim_do_texto: str, nota: str
 ) -> None:
     # Os 6 Dispositivos da #90: "...referidas no <i>caput</i>. <a><i>(Parágrafo acrescido...)
-    # </i></a>". O itálico de "caput" encosta no da nota, separado só pelo ponto. Antes, os dois
-    # eram julgados juntos ("caput. (Parágrafo acrescido...)" começa com "caput" e cita
-    # "acrescido") e viravam uma nota só, cortando o Texto vigente.
+    # </i></a>". O itálico de "caput" encosta no da nota, separado só pelo ponto. A região marcada
+    # "caput. (Parágrafo acrescido...)" começa com "caput" e cita "acrescido", e passava por uma
+    # nota só sem parênteses, cortando o Texto vigente.
     d, avisos = ler(recorte)
 
     assert d[id_local].texto_vigente.endswith(fim_do_texto)
@@ -703,7 +703,7 @@ def test_expressao_latina_em_italico_logo_antes_da_nota_fica_no_texto() -> None:
 def test_nota_partida_em_dois_links_continua_uma_nota_so() -> None:
     # Lei de Benefícios, art. 43, § 4º: "(Parágrafo acrescido pela Medida Provisória nº 767, de
     # 6/1/2017," e "convertida na Lei nº 13.457, de 26/6/2017)" são dois links, com um espaço sem
-    # itálico entre eles. Só o trecho que abre a região das notas precisa ter palavra de nota.
+    # itálico entre eles. A região marcada é julgada inteira, e a nota não se parte em duas.
     d, avisos = ler("prev_nota_partida")
 
     paragrafo = d["art43_par4"]
@@ -713,3 +713,43 @@ def test_nota_partida_em_dois_links_continua_uma_nota_so() -> None:
         "13.457, de 26/6/2017"
     ]
     assert avisos == []
+
+
+def _italico(texto: str) -> str:
+    return f'<span style="font-style:italic">{texto}</span>'
+
+
+def test_caput_e_ponto_no_mesmo_italico_da_nota_ficam_no_texto() -> None:
+    # Variante sem recorte real: o ponto também em itálico, colado no link da nota. Não há
+    # pedaço sem marcação entre "caput" e a nota, e a região marcada ainda é "caput. (...)".
+    resultado = ler_html(
+        "<html><body><p>Art. 57. A aposentadoria especial será devida.</p>"
+        "<p>§ 7º O acréscimo incide sobre a remuneração do segurado referida no "
+        + _italico("caput. ")
+        + "<a href='#'>"
+        + _italico("(Parágrafo acrescido pela Lei nº 9.732, de 11/12/1998)")
+        + "</a></p></body></html>"
+    )
+    [paragrafo] = [d for d in resultado.dispositivos if d.id_local == "art57_par7"]
+
+    assert paragrafo.texto_vigente.endswith("referida no caput.")
+    assert paragrafo.notas_alteracao == ["Parágrafo acrescido pela Lei nº 9.732, de 11/12/1998"]
+
+
+def test_nota_partida_com_o_primeiro_link_sem_palavra_de_nota_continua_uma_nota_so() -> None:
+    # Variante sem recorte real: "(“Caput” do artigo com" não cita "redação" nem "acrescido";
+    # quem cita é o segundo link. A região é julgada inteira e vira uma nota só.
+    resultado = ler_html(
+        "<html><body><p>Art. 58. A relação dos agentes nocivos será definida pelo Poder Executivo. "
+        + "<a href='#'>"
+        + _italico("(“Caput” do artigo com")
+        + "</a><span> </span><a href='#'>"
+        + _italico("redação dada pela Lei nº 9.528, de 10/12/1997)")
+        + "</a></p></body></html>"
+    )
+    [caput] = [d for d in resultado.dispositivos if d.id_local == "art58_cpt"]
+
+    assert caput.texto_vigente.endswith("definida pelo Poder Executivo.")
+    assert caput.notas_alteracao == [
+        "“Caput” do artigo com redação dada pela Lei nº 9.528, de 10/12/1997"
+    ]

@@ -184,16 +184,25 @@ def _grupos_entre_parenteses(texto: str) -> list[str] | None:
 
 
 def _parece_nota(texto: str) -> bool:
-    # As duas condições: "caput" em itálico no fim de uma frase começa como nota, mas não é.
+    # As duas condições: "caput" em itálico no fim de uma frase, sozinho, começa como nota, mas
+    # não é. Seguido de uma nota, quem o segura é o "(" em `_notas_validas`.
     return bool(_INICIO_DE_NOTA.match(texto) and _PALAVRAS_DE_NOTA.search(texto))
 
 
 def _notas_validas(regiao: str) -> list[str] | None:
+    """Notas da região marcada (itálico ou link) no fim do parágrafo; None se não é só nota."""
     regiao = regiao.rstrip(" .;,:")
     grupos = _grupos_entre_parenteses(regiao)
     if grupos is not None:
         return grupos if all(_parece_nota(g) for g in grupos) else None
-    return [regiao] if _parece_nota(regiao) else None
+    # Nota sem parênteses: a fonte às vezes a escreve assim (CDC, art. 39, XI), ou o "(" ficou
+    # num trecho sem marcação ("(Parágrafo acrescido..., e" + "revogado pela Lei...)"). Com um
+    # "(" e o que vem antes dele fora dos parênteses, a região não é uma nota só: o itálico do
+    # texto encostou no da nota. Em "...referidas no *caput*. *(Parágrafo acrescido...)*", a
+    # região "caput. (Parágrafo acrescido...)" começa com "caput" e cita "acrescido", e passava
+    # por uma nota só, cortando o Texto vigente (#90). Recusada, o parágrafo inteiro vai para
+    # `separar_notas`, que tira só o que está entre parênteses.
+    return [regiao] if "(" not in regiao and _parece_nota(regiao) else None
 
 
 def separar_notas(texto: str) -> tuple[str, list[str]]:
@@ -254,37 +263,6 @@ def _rotulo(m: re.Match[str]) -> str:
     return re.sub(r"-\s+(?=[A-Z]\.)", "-", m["rot"].strip())
 
 
-def _inicio_das_notas(pedacos: list[tuple[str, bool]]) -> int:
-    """Onde começa a região das Notas de alteração no fim do parágrafo (`len(pedacos)` se não há).
-
-    A região são os trechos marcados (itálico ou link) do fim, com a pontuação sem marcação entre
-    eles: uma nota pode ocupar vários trechos ("(Parágrafo acrescido pela Medida Provisória nº
-    767, de 6/1/2017," e "convertida na Lei nº 13.457, de 26/6/2017)", dois links), e por isso a
-    região é julgada inteira. Mas o trecho marcado que abre a região precisa ter, ele mesmo,
-    palavra de nota (`_PALAVRAS_DE_NOTA`). O
-    itálico não é exclusivo das notas: em "...referidas no *caput*. *(Parágrafo acrescido...)*",
-    o "caput" é texto do Dispositivo. Sem essa exigência, a região inteira começava com "caput",
-    citava "acrescido" e passava por uma nota só, cortando o Texto vigente (#90).
-    """
-    inicio = len(pedacos)
-    for indice in range(len(pedacos) - 1, -1, -1):
-        texto, marcado = pedacos[indice]
-        if not (marcado or _PONTUACAO.match(texto)):
-            break
-        inicio = indice
-    while inicio < len(pedacos):
-        # A pontuação antes do primeiro trecho marcado fica no texto ("...no caput." e ";").
-        while inicio < len(pedacos) and not pedacos[inicio][1]:
-            inicio += 1
-        fim = inicio
-        while fim < len(pedacos) and pedacos[fim][1]:
-            fim += 1
-        if _PALAVRAS_DE_NOTA.search("".join(t for t, _ in pedacos[inicio:fim])):
-            break
-        inicio = fim
-    return inicio
-
-
 def _ler_bloco(elemento: Tag) -> _Bloco:
     # Juntar sem separador: palavras às vezes vêm divididas entre <span>s ("Medi" + "da").
     pedacos = [
@@ -292,7 +270,13 @@ def _ler_bloco(elemento: Tag) -> _Bloco:
         for t in elemento.find_all(string=True)
         if isinstance(t, NavigableString)
     ]
-    inicio_da_regiao = _inicio_das_notas(pedacos)
+    inicio_da_regiao = len(pedacos)
+    for indice in range(len(pedacos) - 1, -1, -1):
+        texto, marcado = pedacos[indice]
+        if marcado or _PONTUACAO.match(texto):
+            inicio_da_regiao = indice
+        else:
+            break
     regiao = _normalizar("".join(t for t, _ in pedacos[inicio_da_regiao:]))
     notas = _notas_validas(regiao) if regiao.strip(" .;,:") else None
     centralizado = _centralizado(elemento)
