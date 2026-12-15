@@ -5,3 +5,6 @@
 *.gif binary
 *.ico binary
 *.onnx binary
+
+# Recortes do Planalto: os bytes como vieram (Windows-1252 ou UTF-16, fins de linha CRLF).
+api/tests/fixtures/planalto/*.html -text
