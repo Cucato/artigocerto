@@ -153,7 +153,31 @@ A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, 
 
 **Tamanho da amostra.** Com 10 Perguntas, pelo menos 4 delas não respondíveis (uma de cada tipo), sobram no máximo 6 respondíveis. Cada uma vale uns 17 pontos percentuais no recall@5: uma a mais ou a menos muda o recall de 0,67 para 0,83. Diferenças pequenas entre duas execuções não querem dizer nada. A fase 2 sobe para cerca de 40 Perguntas.
 
-## 9. O que observar enquanto implementa
+## 9. A fumaça entre as fases
+
+As Perguntas de fumaça ficam em `dados/avaliacao/fumaca.yaml`, separadas do Conjunto de avaliação de ~40 Perguntas da fase 2. São a única comparação direta entre as fases: as mesmas Perguntas, com o mesmo texto e o mesmo id, rodadas sobre o Acervo de 4 Normas e sobre o de 18.
+
+Com o Acervo de 18 Normas, duas Perguntas mudaram:
+
+- **`aviso-previo-na-demissao` virou respondível.** Na fase 1, a CLT não estava no Acervo, e a Recusa era o certo. Agora o artigo esperado é o `clt:art487`, e o Dispositivo, o inciso II do caput: "trinta dias aos que [...] tenham mais de doze meses de serviço na empresa". O texto da Pergunta não mudou, para a comparação continuar valendo.
+- **`celular-arrancado-na-rua` entrou como `norma_nao_ingerida`.** Sem ela, a fumaça perderia o único caso desse Tipo. A Pergunta é sobre o Código Penal, que fica fora do Acervo da fase 2.
+
+O que não se compara diretamente:
+
+- **A busca ficou mais difícil.** O Código Civil e a CLT, sozinhos, têm mais artigos que as outras 16 Normas. Uma Pergunta sobre aluguel agora concorre com os artigos de locação do Código Civil, e uma sobre compra pela internet, com os de contrato. Recall e MRR menores na fumaça podem ser só isso.
+- **O denominador mudou.** Com 7 respondíveis em vez de 6, cada uma vale 14 pontos percentuais no recall@5, e não 17.
+
+Por isso, a comparação olha primeiro **Pergunta por Pergunta**: a mesma Pergunta achou o artigo esperado nas duas fases? A Recusa da fase 1 continua sendo Recusa?
+
+**Um caso de borda no aviso prévio.** Para quem tem três anos de empresa, a resposta completa é 39 dias: os 30 do art. 487 mais 3 por ano trabalhado, que vêm da Lei 12.506/2011. Essa lei não está no Acervo. Uma Resposta que diga "30 dias" cita o artigo certo e ainda assim é incompleta. As métricas de hoje não pegam isso, porque olham a Citação, não o conteúdo (#44).
+
+**O que a primeira execução mostrou** ([2026-12-15](../../dados/avaliacao/resultados/2026-12-15_indexacao-4_fumaca/resultados.md), comparada com [2026-12-10](../../dados/avaliacao/resultados/2026-12-10_indexacao-3/resultados.md)):
+
+- As 9 Perguntas que não mudaram terminaram como na fase 1: as mesmas 3 Recusas corretas, a mesma Recusa indevida (`sair-do-aluguel-antes`) e as mesmas Respostas. Das 6 respondíveis, 5 trouxeram o artigo esperado na mesma posição, com a mesma distância: mesmo modelo, mesmo chunking, mesmos Trechos. A exceção é `celular-parado-na-assistencia`. O `cdc:art18` caiu da 2ª para a 4ª posição, empurrado por dois artigos do Decreto do SAC (arts. 14 e 21), a menos de 0,01 de distância dele. É o efeito do Acervo maior, num caso pequeno.
+- `aviso-previo-na-demissao` trouxe o `clt:art487` em 1º lugar e citou o inciso II do caput. A Resposta disse "trinta dias", o caso de borda acima: conta como acerto de artigo e de Dispositivo.
+- `celular-arrancado-na-rua` terminou em Resposta, e não em Recusa. A busca trouxe crimes do Código de Trânsito e o art. 24-A da Lei Maria da Penha (descumprir medida protetiva dá 2 a 5 anos de reclusão), e o LLM respondeu com a pena desse artigo. Com 4 Normas, nenhum Trecho falava de pena de prisão, e o LLM recusava. Com 18, sempre há um crime parecido no Acervo: a Pergunta `norma_nao_ingerida` ficou mais difícil, e é isso que ela deve medir.
+
+## 10. O que observar enquanto implementa
 
 `ResultadoColetado` (em `avaliacao/coleta.py`) traz a Pergunta com tipo e esperados, os Trechos na ordem da busca, e `recusa`, `citacoes`, `citacoes_invalidas` e `latencia_llm_ms`, que ficam None ou vazios no modo só de recuperação. Cenários para pensar antes de codar:
 
@@ -167,7 +191,7 @@ A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, 
 - Resposta com `[2]` no texto cuja Citação 2 só tinha ids inventados: fora do formato.
 - Recusa com texto cheio de ids: não conta, porque a pessoa não vê o texto.
 
-## 10. Para conseguir explicar numa entrevista
+## 11. Para conseguir explicar numa entrevista
 
 - Por que avaliar recuperação e geração separadamente, e o que cada metade diagnostica?
 - O que é recall@k, e qual a diferença para Hit@k? Qual o ArtigoCerto usa, e por quê?
@@ -177,3 +201,4 @@ A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, 
 - Por que uma Pergunta barrada pelo corte fica fora da latência do LLM, e por que gravar `null` em vez de 0?
 - Como uma Pergunta que copia o artigo infla as métricas?
 - Por que a métrica de formato olha o texto antes da renumeração do servidor, e o que ela tem em comum com as Citações inválidas?
+- Por que manter as Perguntas de fumaça num arquivo próprio, e por que os números da fase 1 e da fase 2 não se comparam direto?
