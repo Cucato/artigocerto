@@ -409,8 +409,8 @@ def test_correcoes_reais_cobrem_as_candidatas_conferidas_do_verificar() -> None:
 
 
 def test_falsos_positivos_conferidos_nao_viram_correcao() -> None:
-    # Candidatas em que o texto oficial deu razão à fonte, e não ao Planalto (#89 e #95).
-    # Corrigir pelo Planalto trocaria o texto oficial por um errado.
+    # Candidatas em que o texto oficial deu razão à fonte, e não ao Planalto (#89 e #95; seção
+    # 10.2 do conceito). Corrigir pelo Planalto trocaria o texto oficial por um errado.
     falsos_positivos = {
         "previdencia:art126_cpt_inc1",
         "fgts:art7_cpt_inc9",

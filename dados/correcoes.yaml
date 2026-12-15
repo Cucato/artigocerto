@@ -772,9 +772,10 @@ correcoes:
     referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=27&data=24/09/1997
     conferida_em: 2026-12-15
 
-  # Pontuação que muda a leitura (#95). O verificador as dá como "só forma", mas a vírgula que
-  # falta ou sobra muda a frase. Na imagem do DOU, a vírgula e o ponto quase não se distinguem, e
-  # o OCR da fonte leu vírgulas como pontos; vale a leitura em que a frase segue em minúscula.
+  # Pontuação que muda a leitura (#95). O verificador dá estes casos como "só forma", mas a vírgula,
+  # o ponto ou o traço errado muda a frase. Na imagem do DOU, vírgula e ponto quase não se
+  # distinguem, e o OCR da fonte leu vírgulas como pontos em "ilhas. refúgios" e "agentes. na
+  # esfera": vale a leitura em que a frase continua, porque a palavra seguinte vem em minúscula.
 
   - norma: codigo-de-transito
     dispositivo: art20_cpt_inc2
@@ -828,12 +829,16 @@ correcoes:
       Penalidade - multa;
       Medida administrativa - remoção do veículo;
     causa: Lei nº 9.503, de 23 de setembro de 1997
-    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "nas ilhas. refúgios"
+    nota: >-
+      Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "nas ilhas. refúgios" e terminava
+      em ponto
     referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=15&data=24/09/1997
     conferida_em: 2026-12-15
     observacao: >-
       O ponto depois de "ilhas" cortava a lista de lugares no meio, e "refúgios" seguia em
-      minúscula. O ";" no fim é o mesmo dos outros incisos corrigidos do art. 181 (X e XVII).
+      minúscula. No fim, o DOU traz dois sinais empilhados, e não um ponto: é o ";" com a cauda
+      apagada pelo scan, como em "grave;" e "multa;" logo acima. O Planalto traz ";", como nos
+      incisos X e XVII, já corrigidos.
 
   - norma: codigo-de-transito
     dispositivo: art269_cpt
@@ -1017,7 +1022,7 @@ correcoes:
     conferida_em: 2026-12-15
     observacao: >-
       Conferido na republicação da lei no DOU de 14/8/1998, a mais recente, e na publicação original
-      (DOU de 25/7/1991, p. 13 desta edição na pesquisa.in.gov.br): as duas dizem "o efetivo
+      (p. 13 da edição de 25/7/1991 do DOU na pesquisa.in.gov.br): as duas dizem "o efetivo
       recolhimento".
 
   - norma: previdencia
@@ -1104,7 +1109,7 @@ correcoes:
     conferida_em: 2026-12-15
     observacao: >-
       Conferido na republicação da lei no DOU de 14/8/1998 e na publicação original (DOU de
-      25/7/1991, p. 18 desta edição na pesquisa.in.gov.br): as duas dizem "de 25 de maio" e
+      25/7/1991, p. 18 da edição na pesquisa.in.gov.br): as duas dizem "de 25 de maio" e
       "salário mínimo", sem hífen.
 
   # Lei do FGTS (Lei 8.036/1990)
