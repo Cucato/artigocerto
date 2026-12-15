@@ -385,6 +385,28 @@ def test_correcoes_reais_cobrem_os_casos_conhecidos() -> None:
     assert (faixa.ate, faixa.situacao) == ("art802", REVOGADO)
 
 
+def test_correcoes_reais_cobrem_as_candidatas_conferidas_do_verificar() -> None:
+    # As candidatas da #62 que a conferência da #89 confirmou: lei nova, Situação, ADI e rótulo.
+    # Os erros de texto são muitos para listar aqui; o caso por Correção acima cobre cada um.
+    por_id = {c.id: c for c in CORRECOES_REAIS}
+    assert {
+        "planos-de-saude:art10-1_cpt",
+        "planos-de-saude:art10-1_par1",
+        "estatuto-pessoa-deficiencia:art18_par4_inc5",
+        "codigo-de-transito:art40_par1",
+        "codigo-de-transito:art144_par1u",
+        "eca:art247_par2",
+        "eca:art254_cpt",
+    } <= por_id.keys()
+    vetados = [
+        "lgpd:art23_cpt_inc2",
+        *(f"codigo-de-transito:art13_par4_inc{i}" for i in range(1, 5)),
+    ]
+    assert all(por_id[i].situacao is Situacao.VETADO for i in vetados)
+    assert por_id["codigo-civil:art228_par1u"].rotulo == "§ 1º"
+    assert por_id["codigo-civil:art1550_par1u"].rotulo == "§ 1º"
+
+
 # Carga no banco, com o recorte do Código Civil e as Correções do art. 44 (tests/apoio.py).
 
 

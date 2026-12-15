@@ -34,7 +34,7 @@ normas:
     observacao: >-
       Compilação conferida com o Planalto em 03/12/2026: inclui a Lei 12.744/2012, a última
       alteração. Erro de digitação conhecido na fonte: art. 5º, parágrafo único, "missão" onde o
-      Planalto diz "imissão".
+      Planalto diz "imissão" (Correção de fonte em dados/correcoes.yaml, #89).
 
   - slug: lgpd
     urn: urn:lex:br:federal:lei:2018-08-14;13709
@@ -62,9 +62,9 @@ normas:
       incisos III e IV do art. 59, que a Lei 11.127/2005 tirou. Erros conhecidos na fonte: art.
       1.783-A, §§ 10 e 11, com acentos corrompidos ("aÌ"); art. 1.510-D, "essa ordem" onde a lei
       diz "nessa ordem"; arts. 228 e 1.550, o parágrafo único que virou § 1º pela Lei 13.146/2015
-      continua com o rótulo antigo. Viraram Correção de fonte (dados/correcoes.yaml, #61) os
-      arts. 44, 59, 206, 757 a 802, 1.510-D e 1.783-A; os arts. 1.768 a 1.772, 228 e 1.550 ficam
-      para revisão (#62).
+      continua com o rótulo antigo. Viraram Correção de fonte (dados/correcoes.yaml) os arts. 44,
+      59, 206, 757 a 802, 1.510-D e 1.783-A (#61) e os rótulos dos arts. 228 e 1.550 (#89); os
+      arts. 1.768 a 1.772 ficam para decisão do Luan.
 
   - slug: estatuto-pessoa-idosa
     urn: urn:lex:br:federal:lei:2003-10-01;10741
@@ -109,7 +109,7 @@ normas:
     planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm
     observacao: >-
       Comparada com o Planalto em 10/12/2026: o Planalto cita a Lei 15.280/2025, que a compilação
-      não cita. Candidata a Divergência para o verificador da #62.
+      não cita. A mudança dela no art. 18, § 4º, V, virou Correção de fonte (#89).
 
   - slug: maria-da-penha
     urn: urn:lex:br:federal:lei:2006-08-07;11340
@@ -215,4 +215,6 @@ normas:
       o Planalto também cita a MP 1.360/2026, que a compilação não cita (candidata a Divergência,
       #62). O art. 159, § 11, vem vigente e sem texto, só com a nota da Lei 14.071/2020, que deu
       a ele a redação "(Revogado)." (Correção de fonte em dados/correcoes.yaml). O art. 282-A,
-      § 5º, só traz "Vide Lei nº 14.440/2022", nas duas, e fica de fora.
+      § 5º, só traz "Vide Lei nº 14.440/2022", nas duas, e fica de fora. O texto da fonte parece
+      um OCR do DOU de 24/9/1997, com erros como "televisão" por "legislação" no art. 20, I: os
+      que mudam palavras viraram Correção de fonte (#89); os só de acento ("veiculo") ficaram.
