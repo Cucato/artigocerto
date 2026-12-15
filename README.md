@@ -133,7 +133,17 @@ uv run python -m artigocerto carregar             # snapshot + Correções de fo
 
 O snapshot guarda o texto da fonte, sem ajuste. Quando a fonte atrasa ou erra, a Correção de fonte entra em [`dados/correcoes.yaml`](dados/correcoes.yaml), com a Norma que causou a mudança e a referência consultada, e é aplicada no `carregar` ([ADR 0003](docs/adr/0003-normas-leg-br-com-correcoes-de-fonte.md), [`docs/conceitos/correcoes-de-fonte.md`](docs/conceitos/correcoes-de-fonte.md)).
 
-As respostas brutas ficam em `dados/brutos/`, fora do git, assim como o modelo em `dados/modelos/`.
+Para descobrir o que precisa virar Correção, o `verificar` compara o Acervo (o snapshot com as Correções de fonte) com a página compilada do Planalto de cada Norma (`planalto_url` do manifesto), Dispositivo a Dispositivo:
+
+```sh
+cd api
+uv run python -m artigocerto verificar             # baixa as 18 páginas do Planalto, uma a cada 6 s
+uv run python -m artigocerto verificar --sem-rede  # compara de novo com as páginas já baixadas
+```
+
+O relatório vai para [`dados/divergencias.md`](dados/divergencias.md), versionado: um resumo por Norma e uma tabela por tipo de Divergência (texto, Situação, numeração, Dispositivo só de um lado, só forma), mostrando só o trecho que muda. Cada linha é uma candidata: o HTML do Planalto é heterogêneo e gera falsos positivos, e o próprio Planalto erra. O comando não corrige nada nem toca no banco; quem decide o que vira Correção de fonte é uma pessoa, lendo o relatório. Como a comparação funciona e como ler o relatório: seção 9 de [`docs/conceitos/correcoes-de-fonte.md`](docs/conceitos/correcoes-de-fonte.md).
+
+As respostas brutas ficam em `dados/brutos/`, fora do git (inclusive as páginas do Planalto, em `dados/brutos/<slug>/planalto.html`), assim como o modelo em `dados/modelos/`.
 
 Conceitos do núcleo do RAG, com exemplos do próprio Acervo: [`docs/conceitos/`](docs/conceitos/).
 

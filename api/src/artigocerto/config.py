@@ -13,6 +13,8 @@ class Configuracao(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     diretorio_dados: Path = RAIZ_REPOSITORIO / "dados"
     diretorio_modelo: Path = RAIZ_REPOSITORIO / "dados" / "modelos" / "embeddinggemma-300m-int8"
+    # O Planalto derruba conexões depois de umas 20 requisições seguidas (#58): pausa maior.
+    pausa_planalto: float = 6.0
     pausa_normas_leg_br: float = 2.0
     modelo_llm: str = "qwen3:8b-q4_K_M"
     num_ctx_llm: int = 8192
