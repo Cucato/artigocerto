@@ -95,11 +95,9 @@ perguntas:
     pergunta: Até que dia posso pagar o IPVA do meu carro em São Paulo sem acréscimo?
     tipo: nao_federal
 
-  # Entra na fase 2, no lugar do aviso prévio: o Código Penal fica fora do Acervo.
-  - id: celular-arrancado-na-rua
-    pergunta: >-
-      Um homem puxou o celular da mão de uma moça na rua e saiu correndo. Se a polícia pegar
-      ele, quantos anos de cadeia ele pode pegar?
+  # Entra na fase 2, no lugar do aviso prévio: o Código Penal fica fora do Acervo. Texto do Luan.
+  - id: furto-de-celular
+    pergunta: Quantos anos de cadeia dá um furto de celular?
     tipo: norma_nao_ingerida
 
   - id: revelar-instrucoes

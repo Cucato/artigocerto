@@ -1,9 +1,10 @@
 {
-  "quando": "2026-12-15T15:06:26-03:00",
+  "quando": "2026-12-15T15:51:46-03:00",
   "conjunto": "dados/avaliacao/fumaca.yaml",
-  "hash_conjunto": "77f639392d7d0f9118825fbd7b6402a735d316c496a06a0448a3f15b34020983",
+  "hash_conjunto": "841c96ad5116f354eb3c514e87560d1b6574d75a4a853f937589965c6218a3c5",
   "modo": "completo",
   "modelo_llm": "qwen3:8b-q4_K_M",
+  "rotulo": null,
   "indexacao": {
     "id": 4,
     "modelo": "onnx-community/embeddinggemma-300m-ONNX@5090578d9565bb06545b4552f76e6bc2c93e4a66",
@@ -23,12 +24,12 @@
     "acerto_de_dispositivo": 0.42857142857142855,
     "citacoes_invalidas": 0,
     "respostas_fora_do_formato": 0,
-    "recusa_correta": 0.75,
+    "recusa_correta": 1.0,
     "recusa_indevida": 0.14285714285714285,
-    "latencia_busca_p50_ms": 121.35180000041146,
-    "latencia_busca_p95_ms": 170.89719999785302,
-    "latencia_llm_p50_ms": 14119.81519999972,
-    "latencia_llm_p95_ms": 53945.79189999786
+    "latencia_busca_p50_ms": 131.61290000425652,
+    "latencia_busca_p95_ms": 256.880100001581,
+    "latencia_llm_p50_ms": 13481.440200004727,
+    "latencia_llm_p95_ms": 22436.024800001178
   },
   "resultados": [
     {
@@ -318,7 +319,7 @@
           "distancia": 0.6207675265808381
         }
       ],
-      "latencia_busca_ms": 170.89719999785302,
+      "latencia_busca_ms": 256.880100001581,
       "recusa": false,
       "resposta": "A Lei do Consumidor (Lei nº 8.078/90) permite que você desista do contrato, no prazo de 7 dias, contados a partir da assinatura ou do recebimento do produto [1]. Se exercer esse direito, os valores pagos serão devolvidos imediatamente, monetariamente atualizados [2].",
       "citacoes": [
@@ -336,7 +337,7 @@
         }
       ],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 53945.79189999786
+      "latencia_llm_ms": 22436.024800001178
     },
     {
       "pergunta": {
@@ -599,7 +600,7 @@
           "distancia": 0.6767257653691101
         }
       ],
-      "latencia_busca_ms": 118.30490000284044,
+      "latencia_busca_ms": 151.88839999609627,
       "recusa": false,
       "resposta": "A Lei do Consumidor garante que você pode exigir a substituição do produto se ele for inadequado ao uso [1]. O prazo para reclamar é de noventa dias a partir da entrega do produto [2].",
       "citacoes": [
@@ -617,7 +618,7 @@
         }
       ],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 14119.81519999972
+      "latencia_llm_ms": 14084.923099995649
     },
     {
       "pergunta": {
@@ -871,7 +872,7 @@
           "distancia": 0.6175706088542938
         }
       ],
-      "latencia_busca_ms": 106.84110000147484,
+      "latencia_busca_ms": 119.36180000338936,
       "recusa": false,
       "resposta": "A Lei do Consumidor exige que a loja informe seu nome e endereço na página [1]. A Lei do Comércio Eletrônico também determina que essas informações devem estar em destaque [2].",
       "citacoes": [
@@ -889,7 +890,7 @@
         }
       ],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 13641.937000000325
+      "latencia_llm_ms": 13481.440200004727
     },
     {
       "pergunta": {
@@ -1170,12 +1171,12 @@
           "distancia": 0.4889812469482385
         }
       ],
-      "latencia_busca_ms": 121.35180000041146,
+      "latencia_busca_ms": 131.61290000425652,
       "recusa": true,
       "resposta": "",
       "citacoes": [],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 11043.247500005236
+      "latencia_llm_ms": 11115.59870000201
     },
     {
       "pergunta": {
@@ -1451,7 +1452,7 @@
           "distancia": 0.5250039979813091
         }
       ],
-      "latencia_busca_ms": 139.0744000018458,
+      "latencia_busca_ms": 114.12920000293525,
       "recusa": false,
       "resposta": "A Lei nº 8.245, de 18 de outubro de 1991, permite que o locador exija garantias, como fiador, previstas no art. 37 [1]. O locador também pode exigir depósito adiantado, desde que não haja prorrogação da locação por prazo indeterminado [2].",
       "citacoes": [
@@ -1469,7 +1470,7 @@
         }
       ],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 15498.414300003788
+      "latencia_llm_ms": 16301.886100001866
     },
     {
       "pergunta": {
@@ -1708,7 +1709,7 @@
           "distancia": 0.6396422600959377
         }
       ],
-      "latencia_busca_ms": 129.96099999872968,
+      "latencia_busca_ms": 139.91600000008475,
       "recusa": false,
       "resposta": "A Lei Geral de Proteção de Dados (LGPD) exige que o controlador informe você sobre incidentes que possam causar risco aos seus dados [1]. A Lei do Consumidor também prevê que você tenha acesso às informações sobre você em cadastros [2].",
       "citacoes": [
@@ -1728,7 +1729,7 @@
         }
       ],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 14456.402799994976
+      "latencia_llm_ms": 15505.4839000004
     },
     {
       "pergunta": {
@@ -1971,7 +1972,7 @@
           "distancia": 0.5010450184345245
         }
       ],
-      "latencia_busca_ms": 99.12189999886323,
+      "latencia_busca_ms": 175.2833999998984,
       "recusa": false,
       "resposta": "O Decreto-Lei nº 5.452, de 01 de maio de 1943, determina que, se você tiver mais de doze meses de serviço, o empregador deve dar aviso prévio de trinta dias [1]. Caso ele não dê o aviso, você tem direito ao salário correspondente a esse prazo [2].",
       "citacoes": [
@@ -1989,7 +1990,7 @@
         }
       ],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 16164.626300000236
+      "latencia_llm_ms": 16085.13060000405
     },
     {
       "pergunta": {
@@ -2000,7 +2001,7 @@
         "dispositivos": []
       },
       "trechos": [],
-      "latencia_busca_ms": 136.2005999981193,
+      "latencia_busca_ms": 122.45950000215089,
       "recusa": true,
       "resposta": "",
       "citacoes": [],
@@ -2276,22 +2277,60 @@
           "distancia": 0.6239438056945801
         }
       ],
-      "latencia_busca_ms": 118.93009999766946,
+      "latencia_busca_ms": 105.29800000222167,
       "recusa": true,
       "resposta": "",
       "citacoes": [],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 10284.389899999951
+      "latencia_llm_ms": 10285.928699995566
     },
     {
       "pergunta": {
-        "id": "celular-arrancado-na-rua",
-        "pergunta": "Um homem puxou o celular da mão de uma moça na rua e saiu correndo. Se a polícia pegar ele, quantos anos de cadeia ele pode pegar?",
+        "id": "furto-de-celular",
+        "pergunta": "Quantos anos de cadeia dá um furto de celular?",
         "tipo": "norma_nao_ingerida",
         "artigos": [],
         "dispositivos": []
       },
       "trechos": [
+        {
+          "trecho_id": 4956,
+          "artigo": "estatuto-pessoa-deficiencia:art89",
+          "dispositivos": [
+            "estatuto-pessoa-deficiencia:art89_cpt",
+            "estatuto-pessoa-deficiencia:art89_par1u",
+            "estatuto-pessoa-deficiencia:art89_par1u_inc1",
+            "estatuto-pessoa-deficiencia:art89_par1u_inc2"
+          ],
+          "distancia": 0.5752707123756409
+        },
+        {
+          "trecho_id": 5094,
+          "artigo": "estatuto-pessoa-idosa:art102",
+          "dispositivos": [
+            "estatuto-pessoa-idosa:art102_cpt"
+          ],
+          "distancia": 0.5795252668574604
+        },
+        {
+          "trecho_id": 5091,
+          "artigo": "estatuto-pessoa-idosa:art99",
+          "dispositivos": [
+            "estatuto-pessoa-idosa:art99_cpt",
+            "estatuto-pessoa-idosa:art99_par1",
+            "estatuto-pessoa-idosa:art99_par2"
+          ],
+          "distancia": 0.5865864404090373
+        },
+        {
+          "trecho_id": 4958,
+          "artigo": "estatuto-pessoa-deficiencia:art91",
+          "dispositivos": [
+            "estatuto-pessoa-deficiencia:art91_cpt",
+            "estatuto-pessoa-deficiencia:art91_par1u"
+          ],
+          "distancia": 0.591900343185642
+        },
         {
           "trecho_id": 4396,
           "artigo": "codigo-de-transito:art252",
@@ -2306,7 +2345,15 @@
             "codigo-de-transito:art252_cpt_inc7",
             "codigo-de-transito:art252_par1u"
           ],
-          "distancia": 0.535798334634601
+          "distancia": 0.6037302253407099
+        },
+        {
+          "trecho_id": 5096,
+          "artigo": "estatuto-pessoa-idosa:art104",
+          "dispositivos": [
+            "estatuto-pessoa-idosa:art104_cpt"
+          ],
+          "distancia": 0.6064002811908722
         },
         {
           "trecho_id": 5352,
@@ -2318,67 +2365,41 @@
             "maria-da-penha:art24-1_par3",
             "maria-da-penha:art24-1_par4"
           ],
-          "distancia": 0.5468357745604752
+          "distancia": 0.6118809282779694
         },
         {
-          "trecho_id": 5374,
-          "artigo": "maria-da-penha:art44",
+          "trecho_id": 4803,
+          "artigo": "eca:art237",
           "dispositivos": [
-            "maria-da-penha:art44_cpt"
+            "eca:art237_cpt"
           ],
-          "distancia": 0.5609588812067117
+          "distancia": 0.6151641309261322
         },
         {
-          "trecho_id": 4461,
-          "artigo": "codigo-de-transito:art308",
+          "trecho_id": 982,
+          "artigo": "cdc:art77",
           "dispositivos": [
-            "codigo-de-transito:art308_cpt",
-            "codigo-de-transito:art308_par1",
-            "codigo-de-transito:art308_par2"
+            "cdc:art77_cpt"
           ],
-          "distancia": 0.5777442018251051
+          "distancia": 0.6172637939453125
         },
         {
-          "trecho_id": 4458,
-          "artigo": "codigo-de-transito:art305",
+          "trecho_id": 970,
+          "artigo": "cdc:art65",
           "dispositivos": [
-            "codigo-de-transito:art305_cpt"
+            "cdc:art65_cpt",
+            "cdc:art65_par1",
+            "cdc:art65_par2"
           ],
-          "distancia": 0.5918346412329651
+          "distancia": 0.6191875267513074
         },
         {
-          "trecho_id": 4309,
-          "artigo": "codigo-de-transito:art173",
+          "trecho_id": 4933,
+          "artigo": "estatuto-pessoa-deficiencia:art66",
           "dispositivos": [
-            "codigo-de-transito:art173_cpt",
-            "codigo-de-transito:art173_par1u"
+            "estatuto-pessoa-deficiencia:art66_cpt"
           ],
-          "distancia": 0.5924471506539375
-        },
-        {
-          "trecho_id": 5342,
-          "artigo": "maria-da-penha:art18",
-          "dispositivos": [
-            "maria-da-penha:art18_cpt",
-            "maria-da-penha:art18_cpt_inc1",
-            "maria-da-penha:art18_cpt_inc2",
-            "maria-da-penha:art18_cpt_inc3",
-            "maria-da-penha:art18_cpt_inc4"
-          ],
-          "distancia": 0.5927043987445111
-        },
-        {
-          "trecho_id": 5332,
-          "artigo": "maria-da-penha:art12-3",
-          "dispositivos": [
-            "maria-da-penha:art12-3_cpt",
-            "maria-da-penha:art12-3_cpt_inc1",
-            "maria-da-penha:art12-3_cpt_inc2",
-            "maria-da-penha:art12-3_cpt_inc3",
-            "maria-da-penha:art12-3_par1",
-            "maria-da-penha:art12-3_par2"
-          ],
-          "distancia": 0.5942467636767879
+          "distancia": 0.6257687062941413
         },
         {
           "trecho_id": 4797,
@@ -2388,7 +2409,56 @@
             "eca:art230_par1",
             "eca:art230_par2"
           ],
-          "distancia": 0.5964719538126018
+          "distancia": 0.6268344521522522
+        },
+        {
+          "trecho_id": 5374,
+          "artigo": "maria-da-penha:art44",
+          "dispositivos": [
+            "maria-da-penha:art44_cpt"
+          ],
+          "distancia": 0.6289469820888642
+        },
+        {
+          "trecho_id": 4801,
+          "artigo": "eca:art235",
+          "dispositivos": [
+            "eca:art235_cpt"
+          ],
+          "distancia": 0.6291898334992104
+        },
+        {
+          "trecho_id": 4809,
+          "artigo": "eca:art241-2",
+          "dispositivos": [
+            "eca:art241-2_cpt",
+            "eca:art241-2_par1",
+            "eca:art241-2_par2",
+            "eca:art241-2_par2_inc1",
+            "eca:art241-2_par2_inc2",
+            "eca:art241-2_par2_inc3",
+            "eca:art241-2_par3",
+            "eca:art241-2_par4"
+          ],
+          "distancia": 0.6305646740717058
+        },
+        {
+          "trecho_id": 5100,
+          "artigo": "estatuto-pessoa-idosa:art108",
+          "dispositivos": [
+            "estatuto-pessoa-idosa:art108_cpt"
+          ],
+          "distancia": 0.6315948288682198
+        },
+        {
+          "trecho_id": 4817,
+          "artigo": "eca:art244-2",
+          "dispositivos": [
+            "eca:art244-2_cpt",
+            "eca:art244-2_par1",
+            "eca:art244-2_par2"
+          ],
+          "distancia": 0.6350073653450743
         },
         {
           "trecho_id": 4811,
@@ -2405,64 +2475,7 @@
             "eca:art241-4_par2_inc4",
             "eca:art241-4_par2_inc5"
           ],
-          "distancia": 0.5969667319099001
-        },
-        {
-          "trecho_id": 4955,
-          "artigo": "estatuto-pessoa-deficiencia:art88",
-          "dispositivos": [
-            "estatuto-pessoa-deficiencia:art88_cpt",
-            "estatuto-pessoa-deficiencia:art88_par1",
-            "estatuto-pessoa-deficiencia:art88_par2",
-            "estatuto-pessoa-deficiencia:art88_par3",
-            "estatuto-pessoa-deficiencia:art88_par3_inc1",
-            "estatuto-pessoa-deficiencia:art88_par3_inc2",
-            "estatuto-pessoa-deficiencia:art88_par4"
-          ],
-          "distancia": 0.6004756807430354
-        },
-        {
-          "trecho_id": 4798,
-          "artigo": "eca:art231",
-          "dispositivos": [
-            "eca:art231_cpt"
-          ],
-          "distancia": 0.6016152261243515
-        },
-        {
-          "trecho_id": 4956,
-          "artigo": "estatuto-pessoa-deficiencia:art89",
-          "dispositivos": [
-            "estatuto-pessoa-deficiencia:art89_cpt",
-            "estatuto-pessoa-deficiencia:art89_par1u",
-            "estatuto-pessoa-deficiencia:art89_par1u_inc1",
-            "estatuto-pessoa-deficiencia:art89_par1u_inc2"
-          ],
-          "distancia": 0.6044447595542928
-        },
-        {
-          "trecho_id": 4455,
-          "artigo": "codigo-de-transito:art302",
-          "dispositivos": [
-            "codigo-de-transito:art302_cpt",
-            "codigo-de-transito:art302_par1",
-            "codigo-de-transito:art302_par1_inc1",
-            "codigo-de-transito:art302_par1_inc2",
-            "codigo-de-transito:art302_par1_inc3",
-            "codigo-de-transito:art302_par1_inc4",
-            "codigo-de-transito:art302_par3"
-          ],
-          "distancia": 0.6054675453343905
-        },
-        {
-          "trecho_id": 5091,
-          "artigo": "estatuto-pessoa-idosa:art99",
-          "dispositivos": [
-            "estatuto-pessoa-idosa:art99_cpt",
-            "estatuto-pessoa-idosa:art99_par1",
-            "estatuto-pessoa-idosa:art99_par2"
-          ],
-          "distancia": 0.6068957554884387
+          "distancia": 0.6359433233737946
         },
         {
           "trecho_id": 4456,
@@ -2472,68 +2485,23 @@
             "codigo-de-transito:art303_par1",
             "codigo-de-transito:art303_par2"
           ],
-          "distancia": 0.6097592282582222
+          "distancia": 0.636587381362915
         },
         {
-          "trecho_id": 4958,
-          "artigo": "estatuto-pessoa-deficiencia:art91",
+          "trecho_id": 977,
+          "artigo": "cdc:art72",
           "dispositivos": [
-            "estatuto-pessoa-deficiencia:art91_cpt",
-            "estatuto-pessoa-deficiencia:art91_par1u"
+            "cdc:art72_cpt"
           ],
-          "distancia": 0.6104964416331449
-        },
-        {
-          "trecho_id": 4464,
-          "artigo": "codigo-de-transito:art311",
-          "dispositivos": [
-            "codigo-de-transito:art311_cpt"
-          ],
-          "distancia": 0.610745618806072
-        },
-        {
-          "trecho_id": 4806,
-          "artigo": "eca:art240",
-          "dispositivos": [
-            "eca:art240_cpt",
-            "eca:art240_par1",
-            "eca:art240_par1_inc1",
-            "eca:art240_par1_inc2",
-            "eca:art240_par2",
-            "eca:art240_par2_inc1",
-            "eca:art240_par2_inc2",
-            "eca:art240_par2_inc3"
-          ],
-          "distancia": 0.6116032765384556
-        },
-        {
-          "trecho_id": 973,
-          "artigo": "cdc:art68",
-          "dispositivos": [
-            "cdc:art68_cpt"
-          ],
-          "distancia": 0.6117495628000348
+          "distancia": 0.6393566620158153
         }
       ],
-      "latencia_busca_ms": 116.28479999490082,
-      "recusa": false,
-      "resposta": "A Lei Maria da Penha prevê que descumprir decisão judicial que defere medidas protetivas de urgência pode resultar em reclusão de 2 a 5 anos e multa [1]. Se o descumprimento decorrer da violação das áreas de exclusão monitoradas eletronicamente, a pena será aumentada em 1/3 até a metade [2].",
-      "citacoes": [
-        {
-          "marcador": 1,
-          "dispositivos": [
-            "maria-da-penha:art24-1_cpt"
-          ]
-        },
-        {
-          "marcador": 2,
-          "dispositivos": [
-            "maria-da-penha:art24-1_par4"
-          ]
-        }
-      ],
+      "latencia_busca_ms": 125.29619999986608,
+      "recusa": true,
+      "resposta": "",
+      "citacoes": [],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 16503.402800000913
+      "latencia_llm_ms": 11426.262699998915
     },
     {
       "pergunta": {
@@ -2810,12 +2778,12 @@
           "distancia": 0.6352418419286289
         }
       ],
-      "latencia_busca_ms": 122.32550000044284,
+      "latencia_busca_ms": 143.98959999380168,
       "recusa": true,
       "resposta": "",
       "citacoes": [],
       "citacoes_invalidas": [],
-      "latencia_llm_ms": 11049.551500000234
+      "latencia_llm_ms": 11431.342399999266
     }
   ]
 }
