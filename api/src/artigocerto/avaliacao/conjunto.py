@@ -1,6 +1,6 @@
 """O Conjunto de avaliação: Perguntas versionadas num YAML, validadas ao carregar.
 
-Formato (ver dados/avaliacao/conjunto.yaml e docs/conceitos/avaliacao.md):
+Formato (ver dados/avaliacao/fumaca.yaml e docs/conceitos/avaliacao.md):
 
     perguntas:
       - id: arrependimento-compra-online

@@ -1,4 +1,4 @@
-"""Métricas da avaliação: cenários de docs/conceitos/avaliacao.md (seções 6 e 9) e decisões."""
+"""Métricas da avaliação: cenários de docs/conceitos/avaliacao.md (seções 6 e 10) e decisões."""
 
 import pytest
 

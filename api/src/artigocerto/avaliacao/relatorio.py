@@ -1,10 +1,11 @@
-"""Resultados versionados: um diretório por data e Indexação, com JSON e tabela Markdown."""
+"""Resultados versionados: um diretório por execução, com JSON e tabela Markdown."""
 
 import dataclasses
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path, PurePath
+from pathlib import Path, PurePath, PurePosixPath
 from typing import Any
 
 from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado
@@ -36,6 +37,8 @@ class Execucao:
     """None no modo só de recuperação."""
     coleta: Coleta
     metricas: Metricas
+    rotulo: str | None = None
+    """Sufixo opcional do diretório, para gravar ao lado de outra execução do mesmo dia."""
 
     @property
     def so_recuperacao(self) -> bool:
@@ -61,15 +64,41 @@ def caminho_do_conjunto(caminho: PurePath, raiz: PurePath) -> str:
         return caminho.name
 
 
+ROTULO = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+"""Minúsculo, com hífens, como o id de uma Pergunta: vira parte do nome de um diretório."""
+
+
+class ResultadoJaExiste(Exception):
+    """Já há um resultado gravado com o mesmo nome; nada foi sobrescrito."""
+
+
 def nome_do_diretorio(execucao: Execucao) -> str:
+    """Data, Indexação, Conjunto, modo e rótulo: `2026-12-15_indexacao-4_fumaca_recuperacao`.
+
+    O nome do arquivo do Conjunto entra porque a fumaça e o Conjunto de avaliação rodam sobre a
+    mesma Indexação, às vezes no mesmo dia, e um não pode sobrescrever o resultado do outro. O
+    rótulo, quando há, vai no fim (`2026-12-15_indexacao-4_fumaca_prompt-44`) e separa duas
+    execuções do mesmo Conjunto, como um experimento de prompt.
+    """
+    conjunto = PurePosixPath(execucao.conjunto).stem
     modo = "_recuperacao" if execucao.so_recuperacao else ""
-    return f"{execucao.quando:%Y-%m-%d}_indexacao-{execucao.coleta.indexacao.id}{modo}"
+    rotulo = f"_{execucao.rotulo}" if execucao.rotulo else ""
+    indexacao = execucao.coleta.indexacao.id
+    return f"{execucao.quando:%Y-%m-%d}_indexacao-{indexacao}_{conjunto}{modo}{rotulo}"
 
 
 def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
-    """Grava `resultados.json` e `resultados.md`; outra execução no mesmo dia sobrescreve."""
+    """Grava `resultados.json` e `resultados.md` num diretório novo.
+
+    Se o diretório já existe, levanta `ResultadoJaExiste` sem tocar nele: um resultado versionado
+    não pode ser trocado em silêncio por outra execução do mesmo dia.
+    """
     destino = diretorio_resultados / nome_do_diretorio(execucao)
-    destino.mkdir(parents=True, exist_ok=True)
+    diretorio_resultados.mkdir(parents=True, exist_ok=True)
+    try:
+        destino.mkdir()
+    except FileExistsError as erro:
+        raise ResultadoJaExiste(str(destino)) from erro
     (destino / "resultados.json").write_text(
         json.dumps(_para_json(execucao), ensure_ascii=False, indent=2, default=str) + "\n",
         encoding="utf-8",
@@ -85,6 +114,7 @@ def _para_json(execucao: Execucao) -> dict[str, Any]:
         "hash_conjunto": execucao.hash_conjunto,
         "modo": "so_recuperacao" if execucao.so_recuperacao else "completo",
         "modelo_llm": execucao.modelo_llm,
+        "rotulo": execucao.rotulo,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
         "metricas": dataclasses.asdict(execucao.metricas),
         "resultados": [dataclasses.asdict(r) for r in execucao.coleta.resultados],
