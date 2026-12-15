@@ -101,3 +101,7 @@ _Evitar_: benchmark, dataset de teste, gabarito
 **Tipo de pergunta**:
 Classificação de uma Pergunta do Conjunto de avaliação: respondível, fora do assunto, não federal, norma não ingerida ou manipulação. Só as respondíveis devem gerar Resposta; as demais devem gerar Recusa.
 _Evitar_: categoria, label
+
+**Perguntas de fumaça**:
+Conjunto de avaliação pequeno e fixo, num arquivo próprio (`dados/avaliacao/fumaca.yaml`): as 10 Perguntas da fase 1, com o mesmo texto e o mesmo id, mais uma da fase 2. É a única comparação direta entre as fases, porque o Conjunto de cada fase muda junto com o Acervo.
+_Evitar_: smoke test, conjunto da fase 1
