@@ -1,4 +1,4 @@
-"""Indexação: Acervo → Trechos (chunking) → embeddings → nova Indexação ativa (ADR 0004)."""
+"""Indexação: Acervo → Trechos (chunking) → embeddings → nova Indexação (ADR 0004)."""
 
 import json
 from collections.abc import Callable
@@ -109,8 +109,12 @@ def indexar(
     dividir: Divisor = dividir_em_trechos,
     limite_artigo: int = LIMITE_ARTIGO_TOKENS,
     tamanho_janela: int = TAMANHO_JANELA_TOKENS,
+    ativar: bool = True,
 ) -> RelatorioIndexacao:
-    """Gera e ativa uma nova Indexação.
+    """Gera uma nova Indexação e, com `ativar`, a põe no lugar da ativa.
+
+    Sem `ativar`, a nova fica ao lado (ADR 0004): a API continua com a ativa, e a avaliação mede
+    a nova pelo id, como na comparação de modelos (#69).
 
     A conexão precisa estar em autocommit: a escrita acontece numa única transação no fim, e o
     cálculo dos embeddings (lento) não pode segurar uma transação aberta antes dela.
@@ -147,8 +151,9 @@ def indexar(
         indexacao_id = cursor.fetchone()[0]  # type: ignore[index]
         if validados:
             _inserir_trechos(cursor, indexacao_id, validados, vetores, vetorizador)
-        cursor.execute("UPDATE indexacao SET ativa = false WHERE ativa")
-        cursor.execute("UPDATE indexacao SET ativa = true WHERE id = %s", (indexacao_id,))
+        if ativar:
+            cursor.execute("UPDATE indexacao SET ativa = false WHERE ativa")
+            cursor.execute("UPDATE indexacao SET ativa = true WHERE id = %s", (indexacao_id,))
     return RelatorioIndexacao(indexacao_id, len(artigos), len(validados))
 
 

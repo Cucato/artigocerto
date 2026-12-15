@@ -81,14 +81,24 @@ async def coletar(
     buscar: Buscador = buscar_similares,
     montar: Montador = montar_prompt,
     corte_distancia: float = CORTE_DISTANCIA,
+    indexacao_id: int | None = None,
 ) -> Coleta:
-    """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno)."""
-    indexacao = await descrever_indexacao_ativa(conexao)
-    if indexacao is None:
-        raise AvaliacaoImpossivel("não há Indexação ativa; rode `indexar`")
+    """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno).
+
+    Mede a Indexação ativa ou, com `indexacao_id`, qualquer outra, ativa ou não: a comparação de
+    modelos (#69) mede Indexações lado a lado sem trocar a que responde na API.
+    """
+    if indexacao_id is None:
+        indexacao = await descrever_indexacao_ativa(conexao)
+        if indexacao is None:
+            raise AvaliacaoImpossivel("não há Indexação ativa; rode `indexar`")
+    else:
+        indexacao = await descrever_indexacao(conexao, indexacao_id)
+        if indexacao is None:
+            raise AvaliacaoImpossivel(f"a Indexação {indexacao_id} não existe neste banco")
     if indexacao.hash_modelo != vetorizador.identidade.hash:
         raise AvaliacaoImpossivel(
-            f"a Indexação ativa ({indexacao.id}) foi feita com outro modelo de embedding"
+            f"a Indexação {indexacao.id} foi feita com outro modelo de embedding"
         )
     esperados = {i for p in conjunto for i in p.ids_esperados}
     if inexistentes := await ids_fora_do_acervo(conexao, esperados):

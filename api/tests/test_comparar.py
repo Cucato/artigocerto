@@ -17,7 +17,7 @@ from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado, TrechoColeta
 from artigocerto.avaliacao.comparacao import comparar
 from artigocerto.avaliacao.conjunto import CasoDificil, PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.consultas import DescricaoDaIndexacao
-from artigocerto.avaliacao.metricas import calcular_metricas
+from artigocerto.avaliacao.metricas import calcular_metricas, chance_de_acaso
 from artigocerto.avaliacao.relatorio import (
     Execucao,
     RegravacaoAlteraria,
@@ -248,6 +248,66 @@ def test_comparar_le_o_antigo_e_mostra_o_que_ele_nao_mediu_como_traco() -> None:
     assert linha(tabela, "Distância do 1º Trecho, não respondíveis") == (
         "| Distância do 1º Trecho, não respondíveis | — | 0,455 (0,455–0,455) |"
     )
+
+
+def sem_o_artigo_esperado(execucao: Execucao) -> Execucao:
+    """A mesma execução, com a busca da `pensao-pela-esposa` trazendo outro artigo."""
+    pensao, *resto = execucao.coleta.resultados
+    errada = dataclasses.replace(
+        pensao, trechos=(TrechoColetado(8, "previdencia:art16", ("previdencia:art16_cpt",), 0.3),)
+    )
+    resultados = [errada, *resto]
+    return dataclasses.replace(
+        execucao,
+        coleta=dataclasses.replace(execucao.coleta, resultados=resultados),
+        metricas=calcular_metricas(resultados),
+    )
+
+
+def test_comparar_mostra_os_casos_dificeis_a_parte() -> None:
+    tabela = comparar([("acerta", uma_execucao()), ("erra", sem_o_artigo_esperado(uma_execucao()))])
+
+    # A pensao-pela-esposa é a única respondível, com história e sem sinônimo leigo.
+    assert linha(tabela, "recall@5, com história") == (
+        "| recall@5, com história | 1,00 (1) | 0,00 (1) |"
+    )
+    assert linha(tabela, "MRR, com história") == "| MRR, com história | 1,00 (1) | 0,00 (1) |"
+    assert linha(tabela, "recall@5, com sinônimo leigo") == (
+        "| recall@5, com sinônimo leigo | — | — |"
+    )
+
+
+def test_comparar_cada_coluna_com_a_primeira_pergunta_por_pergunta() -> None:
+    tabela = comparar([("acerta", uma_execucao()), ("erra", sem_o_artigo_esperado(uma_execucao()))])
+
+    assert linha(tabela, "recall@5 contra a 1ª coluna") == (
+        "| recall@5 contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,00) |"
+    )
+    assert linha(tabela, "MRR contra a 1ª coluna") == (
+        "| MRR contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,00) |"
+    )
+    assert linha(tabela, "`pensao-pela-esposa`") == "| `pensao-pela-esposa` | história | 1 | fora |"
+    # Só as respondíveis: a manipulação não tem artigo esperado.
+    assert "advogado-e-o-chuveiro" not in tabela
+
+
+def test_sem_o_mesmo_conjunto_nao_ha_comparacao_pergunta_por_pergunta() -> None:
+    outro = dataclasses.replace(uma_execucao(), hash_conjunto="cd" * 32)
+
+    tabela = comparar([("a", uma_execucao()), ("b", outro)])
+
+    assert linha(tabela, "recall@5 contra a 1ª coluna") == "| recall@5 contra a 1ª coluna | — | — |"
+
+
+@pytest.mark.parametrize(
+    ("ganhos", "perdas", "p"),
+    [(0, 0, 1.0), (1, 1, 1.0), (2, 0, 0.5), (4, 0, 0.125), (6, 0, 0.03125), (8, 1, 0.0390625)],
+)
+def test_chance_de_acaso_pelo_chance_de_acaso(ganhos: int, perdas: int, p: float) -> None:
+    # docs/conceitos/modelos-de-embedding.md, seção 7: com as 4 Perguntas que a linha de base
+    # erra, nenhum modelo ganha de forma significativa (4 a 0 dá 0,125).
+    assert chance_de_acaso(ganhos, perdas) == pytest.approx(p)
+    assert chance_de_acaso(perdas, ganhos) == pytest.approx(p)
 
 
 def test_comparar_sem_execucoes() -> None:

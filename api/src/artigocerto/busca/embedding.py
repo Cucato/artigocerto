@@ -1,16 +1,23 @@
 """Embedding dentro do processo com ONNX Runtime (ADR 0005).
 
-Pergunta e Trechos passam pelo mesmo modelo, no mesmo formato e no mesmo runtime: o
-EmbeddingGemma-300m exportado em ONNX int8, numa revisão fixa do Hugging Face, com o hash de
-cada arquivo verificado.
+Pergunta e Trechos passam pelo mesmo modelo, no mesmo formato e no mesmo runtime: um modelo de
+embedding exportado em ONNX, numa revisão fixa do Hugging Face, com o hash de cada arquivo
+verificado. O de produção é o EmbeddingGemma-300m int8; os outros do `CATALOGO` existem para a
+comparação de modelos (#69, docs/conceitos/modelos-de-embedding.md).
 
-O onnxruntime roda um grafo derivado do original (`derivar_grafo`), com os mesmos pesos e os
-mesmos vetores, que não converte a tabela de embeddings inteira para float32 a cada inferência
-(#50).
+O catálogo fica neste arquivo de propósito: o cache de embeddings (`cache_embeddings.py`) põe o
+código-fonte do vetorizador na chave, e o contexto e o pooling de cada modelo também decidem os
+vetores.
+
+No EmbeddingGemma int8, o onnxruntime roda um grafo derivado do original (`derivar_grafo`), com
+os mesmos pesos e os mesmos vetores, que não converte a tabela de embeddings inteira para
+float32 a cada inferência (#50).
 """
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
@@ -20,40 +27,208 @@ import numpy.typing as npt
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
-REPOSITORIO = "onnx-community/embeddinggemma-300m-ONNX"
-REVISAO = "5090578d9565bb06545b4552f76e6bc2c93e4a66"
-ARQUIVOS = {
-    "onnx/model_quantized.onnx": "172efde319fe1542dc41f31be6154910b05b78f7a861c265c4600eec906bd6d8",
-    "onnx/model_quantized.onnx_data": (
-        "705626e28e4c23c82ade34566b4197d97f534c12275fa406dfb71e9937d388c0"
-    ),
-    "tokenizer.json": "4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47",
-}
-# Grafo derivado do original por `derivar_grafo`: aponta para o mesmo `model_quantized.onnx_data`.
-ARQUIVO_SESSAO = "onnx/model_quantized_gather.onnx"
-HASH_SESSAO = "dbc127ba0052199910051dab170c3632d922fd08ba4118b8b979f2da664d7971"
-NOME_MODELO = "embeddinggemma-300m"
-DIMENSAO = 768
-MAXIMO_TOKENS = 2048
 # Um lote ocupa `Trechos * tokens do mais longo` posições (com enchimento), e a memória da
 # inferência cresce com elas e, na atenção, com o quadrado do comprimento. Com 8.192 posições o
 # pico do embedding fica abaixo de 900 MB (docs/conceitos/embeddings-e-cosseno.md, seção 7).
 ORCAMENTO_LOTE = 8192
 MAXIMO_LOTE = 16
 
-# Prompts de tarefa do EmbeddingGemma: o modelo é assimétrico, Pergunta e documento entram
-# com prefixos diferentes. Mudar um deles exige uma nova Indexação.
-PROMPT_PERGUNTA = "task: search result | query: "
-PROMPT_TRECHO = "title: none | text: "
-
 Vetores = npt.NDArray[np.float32]
 
 
+class Pooling(StrEnum):
+    """Como o vetor do texto sai dos vetores dos tokens (modelos-de-embedding.md, seção 2.6)."""
+
+    NO_GRAFO = "no_grafo"
+    """O grafo já devolve o vetor do texto, na saída `sentence_embedding`."""
+    MEDIA = "media"
+    """O grafo devolve um vetor por token (`last_hidden_state`); a média sai daqui, sem o
+    enchimento."""
+
+
+@dataclass(frozen=True)
+class GrafoDerivado:
+    """Um grafo que o `baixar-modelo` deriva do original, com os mesmos vetores e hash próprio."""
+
+    arquivo: str
+    hash: str
+
+
+@dataclass(frozen=True)
+class ModeloDeEmbedding:
+    """Tudo o que decide os vetores de um modelo, além do texto.
+
+    Mudar qualquer campo muda os vetores e exige uma nova Indexação.
+    """
+
+    apelido: str
+    """Nome do diretório em `dados/modelos/` e do modelo no nome dos resultados do `avaliar`."""
+    repositorio: str
+    revisao: str
+    arquivos: Mapping[str, str]
+    """Os arquivos baixados do repositório, com o sha256 de cada um."""
+    grafo: str
+    """O grafo ONNX original, um dos `arquivos`."""
+    tokenizer: str
+    prompt_pergunta: str
+    """Os modelos são assimétricos: Pergunta e Trecho entram com prefixos diferentes."""
+    prompt_trecho: str
+    dimensao: int
+    maximo_tokens: int
+    """O contexto do modelo: o tokenizer corta o que passa disso."""
+    pooling: Pooling
+    derivado: GrafoDerivado | None = None
+
+    @property
+    def arquivo_sessao(self) -> str:
+        """O grafo que o onnxruntime de fato roda."""
+        return self.derivado.arquivo if self.derivado else self.grafo
+
+    @property
+    def hash(self) -> str:
+        """O hash da identidade: grafo, pesos e tokenizer originais definem juntos os vetores.
+
+        O grafo derivado dá os mesmos vetores, então não entra, e as Indexações feitas com o
+        grafo original continuam valendo.
+        """
+        return hashlib.sha256(
+            "".join(self.arquivos[n] for n in sorted(self.arquivos)).encode()
+        ).hexdigest()
+
+
+# Prompts de tarefa do EmbeddingGemma, os mesmos no int8 e no float32.
+_GEMMA_PERGUNTA = "task: search result | query: "
+_GEMMA_TRECHO = "title: none | text: "
+_GEMMA = "onnx-community/embeddinggemma-300m-ONNX"
+_GEMMA_REVISAO = "5090578d9565bb06545b4552f76e6bc2c93e4a66"
+_GEMMA_TOKENIZER = "4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47"
+
+EMBEDDINGGEMMA_INT8 = ModeloDeEmbedding(
+    apelido="embeddinggemma-300m-int8",
+    repositorio=_GEMMA,
+    revisao=_GEMMA_REVISAO,
+    arquivos={
+        "onnx/model_quantized.onnx": (
+            "172efde319fe1542dc41f31be6154910b05b78f7a861c265c4600eec906bd6d8"
+        ),
+        "onnx/model_quantized.onnx_data": (
+            "705626e28e4c23c82ade34566b4197d97f534c12275fa406dfb71e9937d388c0"
+        ),
+        "tokenizer.json": _GEMMA_TOKENIZER,
+    },
+    grafo="onnx/model_quantized.onnx",
+    tokenizer="tokenizer.json",
+    prompt_pergunta=_GEMMA_PERGUNTA,
+    prompt_trecho=_GEMMA_TRECHO,
+    dimensao=768,
+    maximo_tokens=2048,
+    pooling=Pooling.NO_GRAFO,
+    # Aponta para o mesmo `model_quantized.onnx_data`.
+    derivado=GrafoDerivado(
+        "onnx/model_quantized_gather.onnx",
+        "dbc127ba0052199910051dab170c3632d922fd08ba4118b8b979f2da664d7971",
+    ),
+)
+
+EMBEDDINGGEMMA = ModeloDeEmbedding(
+    apelido="embeddinggemma-300m",
+    repositorio=_GEMMA,
+    revisao=_GEMMA_REVISAO,
+    arquivos={
+        "onnx/model.onnx": "ea91fd315a7c152d427d231746f0f811a1ac93beaba656abfdf2b24e091265e4",
+        "onnx/model.onnx_data": (
+            "ef835ae565d8695236652475903078e8ed794c7c35faf1164d78ec3238e8a88d"
+        ),
+        "tokenizer.json": _GEMMA_TOKENIZER,
+    },
+    grafo="onnx/model.onnx",
+    tokenizer="tokenizer.json",
+    prompt_pergunta=_GEMMA_PERGUNTA,
+    prompt_trecho=_GEMMA_TRECHO,
+    dimensao=768,
+    maximo_tokens=2048,
+    pooling=Pooling.NO_GRAFO,
+)
+
+MULTILINGUAL_E5_BASE = ModeloDeEmbedding(
+    apelido="multilingual-e5-base",
+    repositorio="intfloat/multilingual-e5-base",
+    revisao="d128750597153bb5987e10b1c3493a34e5a4502a",
+    arquivos={
+        "onnx/model.onnx": "84a4d426f7e87a6bf5bf195f0bae2c4a7d15f675b23ca96f42fab8326d7a77aa",
+        "onnx/tokenizer.json": ("62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626"),
+    },
+    grafo="onnx/model.onnx",
+    tokenizer="onnx/tokenizer.json",
+    prompt_pergunta="query: ",
+    prompt_trecho="passage: ",
+    dimensao=768,
+    maximo_tokens=512,
+    pooling=Pooling.MEDIA,
+)
+
+MULTILINGUAL_E5_SMALL = ModeloDeEmbedding(
+    apelido="multilingual-e5-small",
+    repositorio="intfloat/multilingual-e5-small",
+    revisao="614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    arquivos={
+        "onnx/model.onnx": "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665",
+        "onnx/tokenizer.json": ("0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"),
+    },
+    grafo="onnx/model.onnx",
+    tokenizer="onnx/tokenizer.json",
+    prompt_pergunta="query: ",
+    prompt_trecho="passage: ",
+    dimensao=384,
+    maximo_tokens=512,
+    pooling=Pooling.MEDIA,
+)
+
+ARCTIC_EMBED_M_V2_INT8 = ModeloDeEmbedding(
+    apelido="snowflake-arctic-embed-m-v2-0-int8",
+    repositorio="Snowflake/snowflake-arctic-embed-m-v2.0",
+    revisao="95c2741480856aa9666782eb4afe11959938017f",
+    arquivos={
+        "onnx/model_quantized.onnx": (
+            "03d923bb1850ebdccb068e2f3abd8aa43fe81c50d07d037ef103fe3d0fb78e3b"
+        ),
+        "tokenizer.json": "f1cc44ad7faaeec47241864835473fd5403f2da94673f3f764a77ebcb0a803ec",
+    },
+    grafo="onnx/model_quantized.onnx",
+    tokenizer="tokenizer.json",
+    # Só a Pergunta tem prefixo. O pooling (o vetor do primeiro token) está dentro do grafo.
+    prompt_pergunta="query: ",
+    prompt_trecho="",
+    dimensao=768,
+    maximo_tokens=8192,
+    pooling=Pooling.NO_GRAFO,
+)
+
+CATALOGO = {
+    m.apelido: m
+    for m in (
+        EMBEDDINGGEMMA_INT8,
+        EMBEDDINGGEMMA,
+        MULTILINGUAL_E5_BASE,
+        MULTILINGUAL_E5_SMALL,
+        ARCTIC_EMBED_M_V2_INT8,
+    )
+}
+MODELO_PADRAO = EMBEDDINGGEMMA_INT8
+"""O modelo de produção: o da API e o padrão da CLI."""
+
+
+def modelo_por_hash(hash_modelo: str) -> ModeloDeEmbedding | None:
+    """O modelo do catálogo com este hash de identidade, o que uma Indexação registra."""
+    return next((m for m in CATALOGO.values() if m.hash == hash_modelo), None)
+
+
 class ModeloAusente(Exception):
-    def __init__(self, diretorio: Path) -> None:
+    def __init__(self, diretorio: Path, modelo: ModeloDeEmbedding = MODELO_PADRAO) -> None:
+        opcao = "" if modelo is MODELO_PADRAO else f" --modelo {modelo.apelido}"
         super().__init__(
             f"modelo de embedding não encontrado em {diretorio}; "
-            "rode `python -m artigocerto baixar-modelo`"
+            f"rode `python -m artigocerto baixar-modelo{opcao}`"
         )
 
 
@@ -99,17 +274,25 @@ def _sha256(caminho: Path) -> str:
     return resumo.hexdigest()
 
 
-def baixar_modelo(destino: Path) -> list[str]:
-    """Baixa os arquivos que faltam ou estão corrompidos; devolve os que foram baixados."""
+def baixar_modelo(
+    destino: Path,
+    modelo: ModeloDeEmbedding = MODELO_PADRAO,
+    transporte: httpx2.BaseTransport | None = None,
+) -> list[str]:
+    """Baixa os arquivos que faltam ou estão corrompidos; devolve os que foram baixados.
+
+    Cada arquivo vem da revisão fixada e só fica no disco se o hash conferir. Se o modelo tem um
+    grafo derivado, ele é derivado depois e conferido do mesmo jeito.
+    """
     baixados = []
-    with httpx2.Client(timeout=600.0, follow_redirects=True) as http:
-        for nome, esperado in ARQUIVOS.items():
+    with httpx2.Client(timeout=600.0, follow_redirects=True, transport=transporte) as http:
+        for nome, esperado in modelo.arquivos.items():
             caminho = destino / nome
             if caminho.exists() and _sha256(caminho) == esperado:
                 continue
             caminho.parent.mkdir(parents=True, exist_ok=True)
             parcial = caminho.with_name(caminho.name + ".parcial")
-            url = f"https://huggingface.co/{REPOSITORIO}/resolve/{REVISAO}/{nome}"
+            url = f"https://huggingface.co/{modelo.repositorio}/resolve/{modelo.revisao}/{nome}"
             with http.stream("GET", url) as resposta_http, parcial.open("wb") as saida:
                 resposta_http.raise_for_status()
                 for pedaco in resposta_http.iter_bytes(1 << 20):
@@ -119,18 +302,21 @@ def baixar_modelo(destino: Path) -> list[str]:
                 raise ModeloCorrompido(nome)
             parcial.replace(caminho)
             baixados.append(nome)
-    sessao = destino / ARQUIVO_SESSAO
-    if not (sessao.exists() and _sha256(sessao) == HASH_SESSAO):
+    derivado = modelo.derivado
+    if derivado is None:
+        return baixados
+    sessao = destino / derivado.arquivo
+    if not (sessao.exists() and _sha256(sessao) == derivado.hash):
         conteudo = derivar_grafo(destino)
-        if hashlib.sha256(conteudo).hexdigest() != HASH_SESSAO:
+        if hashlib.sha256(conteudo).hexdigest() != derivado.hash:
             raise GrafoInesperado(
                 "a derivação deu outros bytes; o onnx ou o protobuf mudaram de versão? "
-                "Confira se os vetores continuam iguais antes de atualizar HASH_SESSAO"
+                "Confira se os vetores continuam iguais antes de atualizar o hash do derivado"
             )
         parcial = sessao.with_name(sessao.name + ".parcial")
         parcial.write_bytes(conteudo)
         parcial.replace(sessao)
-        baixados.append(ARQUIVO_SESSAO)
+        baixados.append(derivado.arquivo)
     return baixados
 
 
@@ -205,41 +391,52 @@ def derivar_grafo(diretorio: Path) -> bytes:
 
 
 class Embedder:
-    def __init__(self, diretorio: Path) -> None:
-        for nome, esperado in ARQUIVOS.items():
+    def __init__(self, diretorio: Path, modelo: ModeloDeEmbedding = MODELO_PADRAO) -> None:
+        for nome, esperado in modelo.arquivos.items():
             caminho = diretorio / nome
             if not caminho.exists():
-                raise ModeloAusente(diretorio)
+                raise ModeloAusente(diretorio, modelo)
             if _sha256(caminho) != esperado:
                 raise ModeloCorrompido(nome)
-        sessao = diretorio / ARQUIVO_SESSAO
-        if not sessao.exists():
-            raise ModeloAusente(diretorio)
-        if _sha256(sessao) != HASH_SESSAO:
-            raise ModeloCorrompido(ARQUIVO_SESSAO)
-        arquivo_tokenizer = str(diretorio / "tokenizer.json")
+        if modelo.derivado is not None:
+            derivado = diretorio / modelo.derivado.arquivo
+            if not derivado.exists():
+                raise ModeloAusente(diretorio, modelo)
+            if _sha256(derivado) != modelo.derivado.hash:
+                raise ModeloCorrompido(modelo.derivado.arquivo)
+        self._modelo = modelo
+        arquivo_tokenizer = str(diretorio / modelo.tokenizer)
+        # O `tokenizer.json` pode trazer enchimento e truncamento ligados (o do Arctic traz os
+        # dois, com 512 tokens): o enchimento é feito à mão, nos lotes, e o truncamento é o do
+        # contexto do modelo.
         self._tokenizer = Tokenizer.from_file(arquivo_tokenizer)
-        self._tokenizer.enable_truncation(MAXIMO_TOKENS)
-        self._enchimento = self._tokenizer.token_to_id("<pad>")
+        self._tokenizer.no_padding()
+        self._tokenizer.enable_truncation(modelo.maximo_tokens)
+        enchimento = self._tokenizer.token_to_id("<pad>")
+        if enchimento is None:
+            raise ModeloCorrompido(f"{modelo.tokenizer} (sem o token <pad>)")
+        self._enchimento = enchimento
         # Para contar, sem truncamento: um artigo de 3.000 tokens precisa aparecer como 3.000.
         self._contador = Tokenizer.from_file(arquivo_tokenizer)
+        self._contador.no_padding()
+        self._contador.no_truncation()
         self._sessao = ort.InferenceSession(
-            str(sessao),
+            str(diretorio / modelo.arquivo_sessao),
             providers=["CPUExecutionProvider"],
         )
+        # O e5-small pede `token_type_ids`; num modelo com um tipo de token só, ela é toda zero.
+        self._com_tipos = any(e.name == "token_type_ids" for e in self._sessao.get_inputs())
+        self._saida = (
+            "sentence_embedding" if modelo.pooling is Pooling.NO_GRAFO else "last_hidden_state"
+        )
         self.identidade = IdentidadeDoModelo(
-            modelo=f"{REPOSITORIO}@{REVISAO}",
+            modelo=f"{modelo.repositorio}@{modelo.revisao}",
             runtime=f"onnxruntime {ort.__version__}",
-            arquivo=ARQUIVO_SESSAO,
-            # Grafo, pesos e tokenizer originais definem juntos os vetores: o hash cobre os três.
-            # O grafo derivado dá os mesmos vetores, então não entra no hash, e as Indexações
-            # feitas com o grafo original continuam valendo.
-            hash=hashlib.sha256(
-                "".join(ARQUIVOS[n] for n in sorted(ARQUIVOS)).encode()
-            ).hexdigest(),
-            prompt_pergunta=PROMPT_PERGUNTA,
-            prompt_trecho=PROMPT_TRECHO,
-            dimensao=DIMENSAO,
+            arquivo=modelo.arquivo_sessao,
+            hash=modelo.hash,
+            prompt_pergunta=modelo.prompt_pergunta,
+            prompt_trecho=modelo.prompt_trecho,
+            dimensao=modelo.dimensao,
         )
 
     def contar_tokens(self, texto: str) -> int:
@@ -247,14 +444,15 @@ class Embedder:
         return len(self._contador.encode(texto, add_special_tokens=False).ids)
 
     def vetorizar_perguntas(self, perguntas: list[str]) -> Vetores:
-        return self._vetorizar([PROMPT_PERGUNTA + p for p in perguntas])
+        return self._vetorizar([self._modelo.prompt_pergunta + p for p in perguntas])
 
     def vetorizar_trechos(self, trechos: list[str]) -> Vetores:
-        return self._vetorizar([PROMPT_TRECHO + t for t in trechos])
+        return self._vetorizar([self._modelo.prompt_trecho + t for t in trechos])
 
     def _vetorizar(self, textos: list[str]) -> Vetores:
+        dimensao = self._modelo.dimensao
         if not textos:
-            return np.zeros((0, DIMENSAO), dtype=np.float32)
+            return np.zeros((0, dimensao), dtype=np.float32)
         # Só os ids, tokenizados em blocos: os objetos que o `encode_batch` devolve para os
         # milhares de Trechos do Acervo de uma vez ocupariam uns 200 MB.
         tokens_por_texto = [
@@ -262,7 +460,7 @@ class Embedder:
             for inicio in range(0, len(textos), 256)
             for codificado in self._tokenizer.encode_batch(textos[inicio : inicio + 256])
         ]
-        vetores = np.zeros((len(textos), DIMENSAO), dtype=np.float32)
+        vetores = np.zeros((len(textos), dimensao), dtype=np.float32)
         for indices in dividir_em_lotes([len(t) for t in tokens_por_texto]):
             comprimento = max(len(tokens_por_texto[i]) for i in indices)
             # Enchimento à direita, até o mais longo do lote; a máscara manda o modelo ignorá-lo.
@@ -272,10 +470,15 @@ class Embedder:
                 tokens = tokens_por_texto[i]
                 ids[linha, : len(tokens)] = tokens
                 mascara[linha, : len(tokens)] = 1
-            (embeddings,) = self._sessao.run(
-                ["sentence_embedding"], {"input_ids": ids, "attention_mask": mascara}
-            )
-            vetores[indices] = embeddings
+            entradas = {"input_ids": ids, "attention_mask": mascara}
+            if self._com_tipos:
+                entradas["token_type_ids"] = np.zeros_like(ids)
+            (saida,) = self._sessao.run([self._saida], entradas)
+            if self._modelo.pooling is Pooling.MEDIA:
+                # A média só dos tokens do texto: o enchimento tem máscara 0 e fica de fora.
+                pesos = mascara[:, :, np.newaxis].astype(np.float32)
+                saida = (saida * pesos).sum(axis=1) / pesos.sum(axis=1)
+            vetores[indices] = saida
         comprimentos = np.linalg.norm(vetores, axis=1, keepdims=True)
         return (vetores / comprimentos).astype(np.float32)
 

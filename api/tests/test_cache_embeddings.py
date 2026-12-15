@@ -245,7 +245,7 @@ def test_comando_indexar_com_cache_reaproveita_na_segunda_vez(
     banco_com_acervo: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", banco_com_acervo)
-    monkeypatch.setattr("artigocerto.__main__.Embedder", lambda _: VetorizadorFalso())
+    monkeypatch.setattr("artigocerto.__main__.Embedder", lambda *_: VetorizadorFalso())
     comando = ["indexar", "--cache-embeddings", str(tmp_path / "cache")]
 
     primeira = CliRunner().invoke(app, comando, catch_exceptions=False)

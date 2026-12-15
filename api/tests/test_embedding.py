@@ -13,10 +13,8 @@ import onnx
 import pytest
 
 from artigocerto.busca.embedding import (
-    DIMENSAO,
-    HASH_SESSAO,
+    EMBEDDINGGEMMA_INT8,
     ORCAMENTO_LOTE,
-    REVISAO,
     Embedder,
     derivar_grafo,
     dividir_em_lotes,
@@ -35,7 +33,7 @@ def vetorizar(embedder: Embedder, tipo: str, texto: str) -> np.ndarray:
 
 
 def test_referencia_e_da_revisao_fixada() -> None:
-    assert REFERENCIA["revisao"] == REVISAO
+    assert REFERENCIA["revisao"] == EMBEDDINGGEMMA_INT8.revisao
 
 
 @pytest.mark.parametrize("frase", REFERENCIA["frases"], ids=lambda f: f"{f['tipo']}")
@@ -43,7 +41,7 @@ def test_embedding_bate_com_o_vetor_de_referencia(embedder: Embedder, frase: dic
     obtido = vetorizar(embedder, frase["tipo"], frase["texto"])
     esperado = np.array(frase["vetor"], dtype=np.float32)
 
-    assert obtido.shape == (DIMENSAO,)
+    assert obtido.shape == (EMBEDDINGGEMMA_INT8.dimensao,)
     assert float(np.linalg.norm(obtido)) == pytest.approx(1.0, abs=1e-5)
     assert float(obtido @ esperado) > 0.999
     assert float(np.max(np.abs(obtido - esperado))) < 5e-3
@@ -106,7 +104,8 @@ def grafo_derivado(embedder: Embedder) -> bytes:
 def test_grafo_derivado_e_sempre_o_mesmo(grafo_derivado: bytes) -> None:
     # O `baixar-modelo` confere o grafo derivado pelo hash, como os arquivos baixados: a
     # derivação precisa dar os mesmos bytes em qualquer máquina.
-    assert hashlib.sha256(grafo_derivado).hexdigest() == HASH_SESSAO
+    assert EMBEDDINGGEMMA_INT8.derivado is not None
+    assert hashlib.sha256(grafo_derivado).hexdigest() == EMBEDDINGGEMMA_INT8.derivado.hash
 
 
 def test_tabela_de_embeddings_e_escolhida_antes_de_virar_float32(grafo_derivado: bytes) -> None:

@@ -12,6 +12,8 @@ class Configuracao(BaseSettings):
     database_url: str = "postgresql://artigocerto:artigocerto@127.0.0.1:5433/artigocerto"
     ollama_url: str = "http://127.0.0.1:11434"
     diretorio_dados: Path = RAIZ_REPOSITORIO / "dados"
+    # O modelo de embedding de produção. Os outros do catálogo (#69) ficam ao lado dele, num
+    # diretório com o apelido (`baixar-modelo --modelo ...`).
     diretorio_modelo: Path = RAIZ_REPOSITORIO / "dados" / "modelos" / "embeddinggemma-300m-int8"
     # O Planalto derruba conexões depois de umas 20 requisições seguidas (#58): pausa maior.
     pausa_planalto: float = 6.0

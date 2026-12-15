@@ -3,6 +3,7 @@
 Núcleo do RAG (CLAUDE.md, "Regra de aprendizado"); o conceito está em docs/conceitos/avaliacao.md.
 """
 
+import math
 import re
 import statistics
 from collections.abc import Sequence
@@ -217,6 +218,22 @@ def posicao_do_esperado(resultado: ResultadoColetado) -> int | None:
         if trecho.artigo in resultado.pergunta.artigos:
             return posicao
     return None
+
+
+def chance_de_acaso(ganhos: int, perdas: int) -> float:
+    """Chance de acaso de um desequilíbrio tão grande quanto `ganhos` contra `perdas` (#69).
+
+    Teste exato bicaudal (o de McNemar, quando o que se compara é acerto e erro): se duas
+    execuções fossem igualmente boas, cada Pergunta em que elas discordam iria para um lado ou
+    para o outro com 50% de chance, como uma moeda. As Perguntas em que concordam não contam. Ver
+    docs/conceitos/modelos-de-embedding.md, seção 7.
+    """
+    lances = ganhos + perdas
+    if lances == 0:
+        return 1.0
+    casos = sum(math.comb(lances, k) for k in range(min(ganhos, perdas) + 1))
+    cauda = casos / (1 << lances)
+    return min(1.0, 2 * cauda)
 
 
 def _ids_citados(resultado: ResultadoColetado) -> set[str]:

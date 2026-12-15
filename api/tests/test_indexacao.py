@@ -85,6 +85,20 @@ def test_nova_indexacao_desativa_a_anterior(banco_com_acervo: str) -> None:
     assert trechos_da_primeira == (primeira.trechos,)
 
 
+def test_indexacao_sem_ativar_fica_ao_lado_da_ativa(banco_com_acervo: str) -> None:
+    # A comparação de modelos (#69) cria Indexações sem trocar a que responde na API.
+    with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
+        ativa = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo)
+        experimento = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo, ativar=False)
+        ativas = conexao.execute("SELECT id FROM indexacao WHERE ativa").fetchall()
+        trechos = conexao.execute(
+            "SELECT count(*) FROM trecho WHERE indexacao_id = %s", (experimento.indexacao_id,)
+        ).fetchone()
+
+    assert ativas == [(ativa.indexacao_id,)]
+    assert trechos == (experimento.trechos,)
+
+
 def test_trecho_com_dispositivo_de_outro_artigo_e_rejeitado(banco_com_acervo: str) -> None:
     def invasor(artigo: ArtigoParaChunking, *_: object) -> list[TrechoNovo]:
         return [TrechoNovo("texto", ("art999_cpt",))]

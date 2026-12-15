@@ -23,7 +23,11 @@ from artigocerto.avaliacao.coleta import (
 )
 from artigocerto.avaliacao.comparacao import comparar as comparar_execucoes
 from artigocerto.avaliacao.conjunto import ConjuntoInvalido, PerguntaDeAvaliacao, ler_conjunto
-from artigocerto.avaliacao.consultas import DescricaoDaIndexacao, descrever_indexacao_ativa
+from artigocerto.avaliacao.consultas import (
+    DescricaoDaIndexacao,
+    descrever_indexacao,
+    descrever_indexacao_ativa,
+)
 from artigocerto.avaliacao.metricas import calcular_metricas, distancia_do_1o
 from artigocerto.avaliacao.relatorio import (
     ARQUIVO_JSON,
@@ -42,12 +46,16 @@ from artigocerto.avaliacao.relatorio import (
 )
 from artigocerto.busca.cache_embeddings import VetorizadorComCache
 from artigocerto.busca.embedding import (
+    CATALOGO,
+    MODELO_PADRAO,
     Embedder,
     GrafoInesperado,
     ModeloAusente,
     ModeloCorrompido,
+    ModeloDeEmbedding,
     Vetorizador,
     baixar_modelo,
+    modelo_por_hash,
 )
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
 from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
@@ -73,6 +81,31 @@ app = typer.Typer(no_args_is_help=True, add_completion=False)
 OpcaoDados = Annotated[
     Path | None, typer.Option("--dados", help="Diretório de dados (padrão: dados/ na raiz)")
 ]
+OpcaoModelo = Annotated[
+    str | None,
+    typer.Option(
+        "--modelo",
+        help=f"Modelo de embedding do catálogo, pelo apelido (padrão: {MODELO_PADRAO.apelido},"
+        " o de produção): " + ", ".join(CATALOGO),
+    ),
+]
+
+
+def _modelo(apelido: str | None) -> ModeloDeEmbedding:
+    if apelido is None:
+        return MODELO_PADRAO
+    if apelido not in CATALOGO:
+        raise typer.BadParameter(
+            f"{apelido!r} não está no catálogo: {', '.join(CATALOGO)}", param_hint="--modelo"
+        )
+    return CATALOGO[apelido]
+
+
+def _diretorio_do_modelo(configuracao: Configuracao, modelo: ModeloDeEmbedding) -> Path:
+    """O de produção fica em DIRETORIO_MODELO; os outros, ao lado dele, com o apelido."""
+    if modelo is MODELO_PADRAO:
+        return configuracao.diretorio_modelo
+    return configuracao.diretorio_modelo.parent / modelo.apelido
 
 
 @app.command()
@@ -207,11 +240,12 @@ def verificar(
 
 
 @app.command("baixar-modelo")
-def baixar_modelo_de_embedding() -> None:
-    """Baixa o EmbeddingGemma ONNX int8 na revisão fixada e confere os hashes."""
-    destino = Configuracao().diretorio_modelo
+def baixar_modelo_de_embedding(modelo: OpcaoModelo = None) -> None:
+    """Baixa um modelo de embedding ONNX na revisão fixada e confere os hashes."""
+    escolhido = _modelo(modelo)
+    destino = _diretorio_do_modelo(Configuracao(), escolhido)
     try:
-        baixados = baixar_modelo(destino)
+        baixados = baixar_modelo(destino, escolhido)
     except (ModeloCorrompido, GrafoInesperado) as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro
@@ -227,12 +261,23 @@ def indexar_acervo(
             help="Diretório do cache de embeddings: só Trechos novos passam pelo modelo",
         ),
     ] = None,
+    modelo: OpcaoModelo = None,
+    sem_ativar: Annotated[
+        bool,
+        typer.Option(
+            "--sem-ativar",
+            help="Grava a Indexação ao lado da ativa, sem trocá-la (para experimentos)",
+        ),
+    ] = False,
 ) -> None:
     """Gera os Trechos do Acervo, calcula os embeddings e ativa a nova Indexação."""
     configuracao = Configuracao()
+    escolhido = _modelo(modelo)
     cache = None
     try:
-        vetorizador: Vetorizador = Embedder(configuracao.diretorio_modelo)
+        vetorizador: Vetorizador = Embedder(
+            _diretorio_do_modelo(configuracao, escolhido), escolhido
+        )
         if cache_embeddings is not None:
             vetorizador = cache = VetorizadorComCache(vetorizador, cache_embeddings)
         with psycopg.connect(configuracao.database_url, autocommit=True) as conexao:
@@ -241,6 +286,7 @@ def indexar_acervo(
                 vetorizador,
                 limite_artigo=configuracao.limite_artigo_tokens,
                 tamanho_janela=configuracao.tamanho_janela_tokens,
+                ativar=not sem_ativar,
             )
     except (ModeloAusente, ModeloCorrompido, NotImplementedError) as erro:
         typer.echo(f"erro: {erro}", err=True)
@@ -248,9 +294,10 @@ def indexar_acervo(
     except TrechoInvalido as erro:
         typer.echo(f"erro: o chunking devolveu um Trecho inválido: {erro}", err=True)
         raise typer.Exit(1) from erro
+    situacao = "criada, sem ativar" if sem_ativar else "ativa"
     typer.echo(
-        f"Indexação {relatorio.indexacao_id} ativa: "
-        f"{relatorio.trechos} Trechos de {relatorio.artigos} artigos"
+        f"Indexação {relatorio.indexacao_id} {situacao}: {relatorio.trechos} Trechos de"
+        f" {relatorio.artigos} artigos, com {escolhido.apelido}"
     )
     if cache is not None:
         for aviso in cache.avisos:
@@ -281,8 +328,20 @@ def avaliar(
             " outra execução do mesmo dia"
         ),
     ] = None,
+    indexacao_id: Annotated[
+        int | None,
+        typer.Option(
+            "--indexacao",
+            help="Mede esta Indexação, ativa ou não (padrão: a ativa). O modelo de embedding"
+            " sai dela",
+        ),
+    ] = None,
 ) -> None:
-    """Roda o Conjunto de avaliação pela Indexação ativa e grava JSON e tabela Markdown."""
+    """Roda o Conjunto de avaliação por uma Indexação e grava JSON e tabela Markdown.
+
+    A Pergunta é vetorizada com o modelo que a Indexação registrou, procurado pelo hash no
+    catálogo de modelos de embedding.
+    """
     if rotulo is not None and not ROTULO.fullmatch(rotulo):
         raise typer.BadParameter(
             "use minúsculas, números e hífens (ex.: prompt-44)", param_hint="--rotulo"
@@ -303,9 +362,12 @@ def avaliar(
     # Também antes da coleta: uma execução repetida não pode perder os minutos do LLM para só
     # então descobrir que o diretório já existe. A gravação confere de novo, de forma atômica.
     try:
-        indexacao = _rodar(_descrever_indexacao_ativa(configuracao))
+        indexacao = _rodar(_descrever_indexacao(configuracao, indexacao_id))
     except psycopg.OperationalError as erro:
         _banco_fora(erro)
+    if indexacao is None and indexacao_id is not None:
+        typer.echo(f"erro: a Indexação {indexacao_id} não existe neste banco", err=True)
+        raise typer.Exit(1)
     # Sem Indexação ativa, a coleta explica o erro. O nome da gravação sai da coleta, que pode
     # ter visto outra Indexação se alguém rodou `indexar` no meio: a gravação confere de novo.
     if indexacao is not None:
@@ -322,8 +384,8 @@ def avaliar(
         except ResultadoJaExiste as erro:
             _resultado_ja_existe(erro)
     try:
-        embedder = Embedder(configuracao.diretorio_modelo)
-        coleta = _rodar(_coletar(configuracao, perguntas, embedder, so_recuperacao))
+        embedder = _embedder_da_indexacao(configuracao, indexacao)
+        coleta = _rodar(_coletar(configuracao, perguntas, embedder, so_recuperacao, indexacao_id))
     except (
         ModeloAusente,
         ModeloCorrompido,
@@ -350,6 +412,27 @@ def avaliar(
     except ResultadoJaExiste as erro:
         _resultado_ja_existe(erro)
     typer.echo(f"{len(coleta.resultados)} Perguntas avaliadas; resultados em {destino}")
+
+
+def _embedder_da_indexacao(
+    configuracao: Configuracao, indexacao: DescricaoDaIndexacao | None
+) -> Embedder:
+    """O Embedder do modelo que a Indexação registrou; sem Indexação, o de produção.
+
+    Vetorizar a Pergunta com outro modelo pioraria a busca em silêncio (ADR 0005): um hash fora
+    do catálogo é erro.
+    """
+    if indexacao is None:
+        modelo = MODELO_PADRAO
+    else:
+        encontrado = modelo_por_hash(indexacao.hash_modelo)
+        if encontrado is None:
+            raise AvaliacaoImpossivel(
+                f"a Indexação {indexacao.id} foi feita com um modelo de embedding fora do"
+                f" catálogo ({indexacao.modelo}, sha256 {indexacao.hash_modelo[:8]})"
+            )
+        modelo = encontrado
+    return Embedder(_diretorio_do_modelo(configuracao, modelo), modelo)
 
 
 def _banco_fora(erro: psycopg.OperationalError) -> NoReturn:
@@ -423,7 +506,7 @@ def completar_distancias_de_resultado(
         typer.echo(f"{diretorio} já tem as distâncias; nada foi alterado")
         return
     try:
-        embedder = Embedder(configuracao.diretorio_modelo)
+        embedder = _embedder_da_indexacao(configuracao, execucao.coleta.indexacao)
         coleta = _rodar(_completar(configuracao, execucao.coleta, embedder, corte))
         regravar_resultados(diretorio, dataclasses.replace(execucao, coleta=coleta))
     except (
@@ -456,9 +539,14 @@ async def _conectar(configuracao: Configuracao) -> AsyncIterator[psycopg.AsyncCo
         yield conexao
 
 
-async def _descrever_indexacao_ativa(configuracao: Configuracao) -> DescricaoDaIndexacao | None:
+async def _descrever_indexacao(
+    configuracao: Configuracao, indexacao_id: int | None
+) -> DescricaoDaIndexacao | None:
+    """A Indexação `indexacao_id` ou, sem ele, a ativa."""
     async with _conectar(configuracao) as conexao:
-        return await descrever_indexacao_ativa(conexao)
+        if indexacao_id is None:
+            return await descrever_indexacao_ativa(conexao)
+        return await descrever_indexacao(conexao, indexacao_id)
 
 
 async def _completar(
@@ -473,12 +561,18 @@ async def _coletar(
     perguntas: list[PerguntaDeAvaliacao],
     embedder: Embedder,
     so_recuperacao: bool,
+    indexacao_id: int | None,
 ) -> Coleta:
     llm = None if so_recuperacao else criar_llm(configuracao)
     try:
         async with _conectar(configuracao) as conexao:
             return await coletar(
-                conexao, perguntas, embedder, llm, corte_distancia=configuracao.corte_distancia
+                conexao,
+                perguntas,
+                embedder,
+                llm,
+                corte_distancia=configuracao.corte_distancia,
+                indexacao_id=indexacao_id,
             )
     finally:
         if llm is not None:
