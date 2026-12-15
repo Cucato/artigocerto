@@ -48,7 +48,7 @@ Uma Correção corrige um Dispositivo. O exemplo é o art. 99, § 1º, do Estatu
 
 - **`norma` e `dispositivo`:** o slug do manifesto e o id local do Dispositivo, como no snapshot. Juntos, formam o id da Correção, `estatuto-pessoa-idosa:art99_par1`, e é ele que a coluna `correcao_ref` de `dispositivo` guarda.
 - **O que muda:** `texto`, `situacao` ou `rotulo`, sozinhos ou juntos (ver a seção 4).
-- **`causa`:** a Norma que causou a mudança, ou que deu o texto certo, no caso de erro de texto.
+- **`causa`:** a Norma que causou a mudança, ou que deu o texto certo, no caso de erro de texto. Quando quem mudou o texto foi o STF, numa ação de inconstitucionalidade, a causa é a decisão (ECA, art. 254: ADI nº 2.404).
 - **`nota`:** a Nota de alteração que o cartão da Citação mostra.
 - **`referencia`:** onde a Correção foi conferida. Prefira o texto da lei que causou a mudança, e não a página compilada.
 - **`conferida_em`:** a data da conferência.
@@ -179,15 +179,15 @@ Por isso a lista é de candidatas. Uma Divergência vira Correção de fonte só
 
 ## 10. Da candidata à Correção: a conferência
 
-Leitura para a issue #89, que triou as candidatas da primeira execução do verificador. Nenhum código mudou: só `dados/correcoes.yaml`. O que vale registrar é **como** cada candidata foi decidida, porque a mesma pergunta volta a cada execução.
+Leitura para a issue #89, que triou as candidatas da primeira execução do verificador. Nenhum código de produção mudou: só os dados (`dados/correcoes.yaml`, o relatório regenerado e as observações do manifesto) e um teste. O que vale registrar é **como** cada candidata foi decidida, porque a mesma pergunta volta a cada execução.
 
 ### 10.1 Onde conferir
 
 A pergunta é sempre "qual é o texto oficial?", e a resposta vem de um destes, nesta ordem:
 
 1. **A lei que causou a mudança**, no Planalto. Para "a fonte está atrás de uma lei nova", é ela que diz o texto: a Lei 15.171/2025 reescreveu o caput e o § 1º do art. 10-A da Lei dos Planos de Saúde.
-2. **O Diário Oficial (DOU)**, quando o texto é o original ou quando houve retificação. As páginas de 1990 em diante estão em `pesquisa.in.gov.br`, e o link de cada página vai na `referencia`.
-3. **A página compilada do Planalto**, para confirmar que nada mudou depois.
+2. **O Diário Oficial (DOU)**, quando houve retificação ou quando há motivo para desconfiar da página compilada, como no Código de Trânsito (10.3). As páginas de 1990 em diante estão em `pesquisa.in.gov.br`, e o link de cada página vai na `referencia`.
+3. **A página compilada do Planalto**, para confirmar que nada mudou depois. Num erro de digitação no texto original, sem retificação, ela basta quando só uma das leituras faz sentido: "missão" por "imissão", no Inquilinato.
 
 O Planalto compilado sozinho não basta quando as duas leituras fazem sentido: ele também erra (seção 9.4).
 

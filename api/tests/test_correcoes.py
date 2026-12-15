@@ -40,6 +40,7 @@ ALINEA = TipoDispositivo.ALINEA
 PARAGRAFO = TipoDispositivo.PARAGRAFO
 VIGENTE = Situacao.VIGENTE
 REVOGADO = Situacao.REVOGADO
+VETADO = Situacao.VETADO
 
 
 def norma_de_teste() -> list[Dispositivo]:
@@ -402,7 +403,7 @@ def test_correcoes_reais_cobrem_as_candidatas_conferidas_do_verificar() -> None:
         "lgpd:art23_cpt_inc2",
         *(f"codigo-de-transito:art13_par4_inc{i}" for i in range(1, 5)),
     ]
-    assert all(por_id[i].situacao is Situacao.VETADO for i in vetados)
+    assert all(por_id[i].situacao is VETADO for i in vetados)
     assert por_id["codigo-civil:art228_par1u"].rotulo == "§ 1º"
     assert por_id["codigo-civil:art1550_par1u"].rotulo == "§ 1º"
 
