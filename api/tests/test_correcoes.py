@@ -408,6 +408,18 @@ def test_correcoes_reais_cobrem_as_candidatas_conferidas_do_verificar() -> None:
     assert por_id["codigo-civil:art1550_par1u"].rotulo == "§ 1º"
 
 
+def test_falsos_positivos_conferidos_nao_viram_correcao() -> None:
+    # Candidatas em que o texto oficial deu razão à fonte, e não ao Planalto (#89 e #95).
+    # Corrigir pelo Planalto trocaria o texto oficial por um errado.
+    falsos_positivos = {
+        "previdencia:art126_cpt_inc1",
+        "fgts:art7_cpt_inc9",
+        "cdc:art54_par2",
+        "eca:art196_cpt",
+    }
+    assert falsos_positivos.isdisjoint(c.id for c in CORRECOES_REAIS)
+
+
 # Carga no banco, com o recorte do Código Civil e as Correções do art. 44 (tests/apoio.py).
 
 
