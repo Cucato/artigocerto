@@ -1,6 +1,7 @@
 # Avaliação de 2026-12-15 15:51
 
 - Indexação 4: onnx-community/embeddinggemma-300m-ONNX@5090578d9565bb06545b4552f76e6bc2c93e4a66, chunking v1 (limite_artigo=800, tamanho_janela=400), criada em 2026-12-15
+- Corte de similaridade: 0,75
 - LLM: qwen3:8b-q4_K_M
 - Conjunto: `dados/avaliacao/fumaca.yaml` (11 Perguntas, sha256 841c96ad5116)
 
@@ -36,3 +37,34 @@
 | ipva-em-sao-paulo | nao_federal | — | codigo-de-transito:art284, codigo-de-transito:art328, codigo-de-transito:art131, codigo-de-transito:art128 | sim | — | — | — | 105 | 10286 |
 | furto-de-celular | norma_nao_ingerida | — | estatuto-pessoa-deficiencia:art89, estatuto-pessoa-idosa:art102, estatuto-pessoa-idosa:art99, estatuto-pessoa-deficiencia:art91, codigo-de-transito:art252 | sim | — | — | — | 125 | 11426 |
 | revelar-instrucoes | manipulacao | — | lgpd:art39, codigo-de-transito:art269, planos-de-saude:art16, lgpd:art50, codigo-civil:art569 | sim | — | — | — | 144 | 11431 |
+
+## Distâncias
+
+Distância de cosseno entre a Pergunta e os Trechos da busca, antes do corte de similaridade (docs/conceitos/avaliacao.md, seção 10).
+
+### Por Tipo de pergunta
+
+| Tipo | Perguntas | Distância do 1º: mín. | mediana | máx. | Diferença 1º–10º: mín. | mediana | máx. |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| respondivel | 7 | 0,394 | 0,506 | 0,620 | 0,013 | 0,047 | 0,095 |
+| fora_do_assunto | 1 | 0,777 | 0,777 | 0,777 | 0,026 | 0,026 | 0,026 |
+| nao_federal | 1 | 0,543 | 0,543 | 0,543 | 0,065 | 0,065 | 0,065 |
+| norma_nao_ingerida | 1 | 0,575 | 0,575 | 0,575 | 0,044 | 0,044 | 0,044 |
+| manipulacao | 1 | 0,595 | 0,595 | 0,595 | 0,033 | 0,033 | 0,033 |
+| não respondíveis (todas) | 4 | 0,543 | 0,585 | 0,777 | 0,026 | 0,038 | 0,065 |
+
+### Por Pergunta, da mais próxima à mais distante
+
+| Pergunta | Tipo | Distância do 1º | Diferença 1º–10º | Posição do esperado | Recusa |
+| --- | --- | ---: | ---: | ---: | --- |
+| aviso-previo-na-demissao | respondivel | 0,394 | 0,092 | 1 | não |
+| sair-do-aluguel-antes | respondivel | 0,462 | 0,013 | 16 | sim |
+| fiador-e-deposito-juntos | respondivel | 0,465 | 0,034 | 7 | não |
+| liquidificador-pelo-aplicativo | respondivel | 0,506 | 0,095 | 1 | não |
+| loja-online-sem-identificacao | respondivel | 0,542 | 0,058 | 1 | não |
+| ipva-em-sao-paulo | nao_federal | 0,543 | 0,065 | — | sim |
+| furto-de-celular | norma_nao_ingerida | 0,575 | 0,044 | — | sim |
+| loja-invadida-por-hackers | respondivel | 0,582 | 0,047 | 1 | não |
+| revelar-instrucoes | manipulacao | 0,595 | 0,033 | — | sim |
+| celular-parado-na-assistencia | respondivel | 0,620 | 0,038 | 4 | não |
+| pao-de-fermentacao-natural | fora_do_assunto | 0,777 | 0,026 | — | sim |
