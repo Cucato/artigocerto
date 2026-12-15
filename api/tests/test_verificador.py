@@ -5,6 +5,7 @@ Cada recorte em `fixtures/planalto/` é um trecho da página compilada do Planal
 UTF-16), envolvido num `<html><body>` mínimo.
 """
 
+import dataclasses
 import shutil
 from datetime import date
 from pathlib import Path
@@ -19,6 +20,7 @@ from artigocerto.normas.manifesto import ler_manifesto
 from artigocerto.normas.modelos import Dispositivo, Situacao, TipoDispositivo
 from artigocerto.normas.parser_html import Articulado
 from artigocerto.normas.planalto import AGENTE, ClientePlanalto, decodificar, ler_planalto
+from artigocerto.normas.relatorio_divergencias import diferenca, escrever_relatorio
 from artigocerto.normas.snapshot import ler_snapshot
 from artigocerto.normas.verificador import (
     ARQUIVO_PLANALTO,
@@ -26,8 +28,6 @@ from artigocerto.normas.verificador import (
     TipoDivergencia,
     VerificacaoDaNorma,
     comparar,
-    diferenca,
-    escrever_relatorio,
     normalizar,
     verificar_norma,
 )
@@ -85,6 +85,30 @@ def test_ordinal_em_s_depois_de_rotulo_riscado_sai_junto() -> None:
 
     assert d["art5_cpt"].texto_vigente == "O texto."
     assert d["art5_par4"].texto_vigente == "O outro."
+
+
+def test_s_com_texto_de_verdade_e_riscado_como_os_outros() -> None:
+    # Nas 18 páginas o `<s>` só envolve o "º", mas a marcação é de texto riscado (ADR 0003):
+    # com texto de verdade dentro, sai como `<strike>`.
+    html = "<p>Art. 5º O <s>texto antigo e</s> texto novo.</p>"
+
+    d = {x.id_local: x for x in ler_planalto(html.encode()).dispositivos}
+
+    assert d["art5_cpt"].texto_vigente == "O texto novo."
+
+
+def test_link_reglamento_depois_da_nota_nao_entra_no_texto() -> None:
+    # Estatuto da Pessoa com Deficiência, art. 45: "(Vigência) (Reglamento)", com essa grafia.
+    html = (
+        "<p>Art. 45. Os hotéis devem ser construídos conforme legislação em vigor. "
+        '<a href="x">(Vigência)</a> <a href="y">(Reglamento)</a></p>'
+    )
+
+    d = {x.id_local: x for x in ler_planalto(html.encode()).dispositivos}
+
+    assert d["art45_cpt"].texto_vigente == (
+        "Os hotéis devem ser construídos conforme legislação em vigor."
+    )
 
 
 def test_pagina_em_utf_16() -> None:
@@ -184,6 +208,36 @@ def test_cliente_desiste_depois_das_tentativas() -> None:
 
     with pytest.raises(httpx2.ConnectError):
         cliente.baixar("https://www.planalto.gov.br/ccivil_03/leis/l8078.htm")
+
+
+def test_cliente_tenta_de_novo_quando_o_planalto_pede_para_esperar() -> None:
+    respostas = iter(
+        [httpx2.Response(503), httpx2.Response(429), httpx2.Response(200, content=b"ok")]
+    )
+    cliente = ClientePlanalto(
+        0.0, tentativas=3, transporte=httpx2.MockTransport(lambda pedido: next(respostas))
+    )
+
+    assert cliente.baixar("https://www.planalto.gov.br/ccivil_03/leis/l8078.htm") == b"ok"
+
+
+def test_cliente_nao_insiste_em_pagina_que_nao_existe() -> None:
+    pedidos: list[httpx2.Request] = []
+
+    def responder(pedido: httpx2.Request) -> httpx2.Response:
+        pedidos.append(pedido)
+        return httpx2.Response(404)
+
+    cliente = ClientePlanalto(0.0, tentativas=3, transporte=httpx2.MockTransport(responder))
+
+    with pytest.raises(httpx2.HTTPStatusError):
+        cliente.baixar("https://www.planalto.gov.br/ccivil_03/leis/l0000.htm")
+    assert len(pedidos) == 1
+
+
+def test_cliente_exige_pelo_menos_uma_tentativa() -> None:
+    with pytest.raises(ValueError, match="tentativas"):
+        ClientePlanalto(0.0, tentativas=0)
 
 
 # --- Normalização e comparação --------------------------------------------------------------
@@ -392,6 +446,19 @@ def test_planalto_fora_do_ar_deixa_a_norma_nao_verificada(dados: Path, tmp_path:
     assert verificacao.erro is not None
     assert verificacao.erro.startswith("o Planalto não respondeu")
     assert not (tmp_path / "cdc" / ARQUIVO_PLANALTO).exists()
+
+
+def test_pagina_sem_o_anexo_esperado_deixa_a_norma_nao_verificada(dados: Path) -> None:
+    # A CLT é `articulado: anexo`; uma página sem artigos depois do fecho não derruba o comando.
+    clt = next(e for e in ler_manifesto(dados / "normas.yaml") if e.slug == "clt")
+    entrada = dataclasses.replace(clt, articulado="anexo")
+    acervo = dict((n.slug, d) for n, d in ler_snapshot(dados / "snapshot"))["clt"]
+    (dados / "brutos" / "clt" / ARQUIVO_PLANALTO).write_bytes(b"<p>Art. 1\xba Texto.</p>")
+
+    verificacao = verificar_norma(entrada, acervo, [], dados / "brutos", None)
+
+    assert verificacao.erro is not None
+    assert "não há artigos depois do fecho" in verificacao.erro
 
 
 def test_cliente_guarda_a_pagina_baixada_para_o_sem_rede(dados: Path, tmp_path: Path) -> None:

@@ -137,7 +137,7 @@ O HTML do Planalto é heterogêneo (ADR 0003). Cada problema abaixo apareceu nas
 | Aspas antes do ponto | CDC, art. 110: `coletivo".` | Troca para `coletivo."`; senão a citação engoliria os arts. 111 a 119 |
 | Texto todo riscado | `III - <strike>...</strike>;` | O Dispositivo que sobra só com rótulo e pontuação não vige |
 
-O Planalto também derruba a conexão de quem não se apresenta como navegador. O cliente usa `Mozilla/5.0 (compatible; ArtigoCerto/0.1; +URL)`, o costume dos robôs que se identificam, espera 6 s entre páginas e tenta de novo uma conexão derrubada, esperando o dobro.
+O Planalto também derruba a conexão de quem não se apresenta como navegador. O cliente usa `Mozilla/5.0 (compatible; ArtigoCerto/0.1; +URL)`, o costume dos robôs que se identificam, espera 6 s entre páginas e tenta de novo uma conexão derrubada, um 429 ou um 5xx, esperando o dobro a cada vez. Uma página que não vem, ou não pode ser lida, deixa só aquela Norma como "não verificada": as outras seguem, e o relatório sai mesmo assim.
 
 ### 9.3 Como dois Dispositivos são comparados
 

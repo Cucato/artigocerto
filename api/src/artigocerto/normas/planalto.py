@@ -26,8 +26,8 @@ class ClientePlanalto:
     """Baixa páginas do Planalto com pausa entre requisições e novas tentativas.
 
     Depois de umas 20 requisições seguidas, o Planalto passa a derrubar as conexões (#58): a
-    pausa é maior que a do normas.leg.br, e uma conexão derrubada é tentada de novo, esperando o
-    dobro da pausa a cada vez.
+    pausa é maior que a do normas.leg.br, e uma conexão derrubada, um 429 ou um 5xx são
+    tentados de novo, esperando o dobro da pausa a cada vez.
     """
 
     def __init__(
@@ -36,6 +36,8 @@ class ClientePlanalto:
         tentativas: int = 3,
         transporte: httpx2.BaseTransport | None = None,
     ) -> None:
+        if tentativas < 1:
+            raise ValueError("tentativas deve ser pelo menos 1")
         self._pausa = pausa_segundos
         self._tentativas = tentativas
         self._ultima_requisicao: float | None = None
@@ -45,18 +47,22 @@ class ClientePlanalto:
 
     def baixar(self, url: str) -> bytes:
         for tentativa in range(self._tentativas):
+            ultima = tentativa == self._tentativas - 1
             self._esperar(self._pausa * 2**tentativa)
             try:
                 resposta = self._http.get(url)
             except httpx2.TransportError:
-                if tentativa == self._tentativas - 1:
+                if ultima:
                     raise
                 continue
             finally:
                 self._ultima_requisicao = time.monotonic()
+            # 429 e 5xx são o servidor pedindo para esperar: vale tentar de novo.
+            if not ultima and (resposta.status_code == 429 or resposta.status_code >= 500):
+                continue
             resposta.raise_for_status()
             return resposta.content
-        raise ValueError("tentativas deve ser pelo menos 1")
+        raise AssertionError("o laço sempre devolve ou levanta na última tentativa")
 
     def _esperar(self, pausa: float) -> None:
         if self._ultima_requisicao is not None:
@@ -82,7 +88,9 @@ def decodificar(bruto: bytes) -> str:
 # Links que o Planalto põe depois de uma Nota de alteração ("(Incluído pela Lei nº 12.010, de 2009)
 # Vigência"): não são texto nem nota, e impedem o parser de achar a nota no fim do parágrafo.
 _LINK_SOLTO = re.compile(
-    r"^(?:vig[êe]ncia(?: encerrada)?|produ[çc][ãa]o de efeitos?|regulamento|mensagem de veto)$",
+    r"^(?:vig[êe]ncia(?: encerrada)?|produ[çc][ãa]o de efeitos?|mensagem de veto|"
+    # "(Reglamento)", com essa grafia, no Estatuto da Pessoa com Deficiência, art. 45.
+    r"\(?reg[ul]+amento\)?)$",
     re.IGNORECASE,
 )
 # 'coletivo".' fecha a citação tanto quanto 'coletivo."' (CDC, art. 110), mas o parser só

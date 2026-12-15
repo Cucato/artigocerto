@@ -40,8 +40,9 @@ from artigocerto.normas.manifesto import ManifestoInvalido, ler_manifesto
 from artigocerto.normas.metadados import MetadadosInvalidos
 from artigocerto.normas.parser_html import AnexoAusente
 from artigocerto.normas.planalto import ClientePlanalto
+from artigocerto.normas.relatorio_divergencias import escrever_relatorio
 from artigocerto.normas.snapshot import ler_snapshot
-from artigocerto.normas.verificador import TipoDivergencia, escrever_relatorio, verificar_norma
+from artigocerto.normas.verificador import TipoDivergencia, verificar_norma
 from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -165,9 +166,10 @@ def verificar(
                 typer.echo(f"{entrada.apelido}: não verificada: {verificacao.erro}", err=True)
                 continue
             forma = verificacao.contar(TipoDivergencia.FORMA)
+            outras = len(verificacao.divergencias) - forma
             typer.echo(
                 f"{entrada.apelido}: {verificacao.comparados} Dispositivos comparados, "
-                f"{len(verificacao.divergencias) - forma} Divergências e {forma} só de forma"
+                f"{outras} Divergência{'' if outras == 1 else 's'} e {forma} só de forma"
             )
     finally:
         if cliente is not None:

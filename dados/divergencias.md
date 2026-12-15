@@ -24,7 +24,7 @@ Uma Divergência marcada "Correção" é de um Dispositivo que já tem Correçã
 | Estatuto da Pessoa Idosa | 317 | 5 | 0 | 0 | 0 | 0 | 8 | 5 (0) |
 | Decreto do SAC | 104 | 0 | 0 | 0 | 0 | 0 | 0 | — |
 | ECA | 1243 | 14 | 1 | 0 | 3 | 8 | 64 | 1 (0) |
-| Estatuto da Pessoa com Deficiência | 427 | 2 | 0 | 0 | 0 | 0 | 5 | — |
+| Estatuto da Pessoa com Deficiência | 427 | 1 | 0 | 0 | 0 | 0 | 5 | — |
 | Lei Maria da Penha | 200 | 0 | 0 | 0 | 0 | 0 | 9 | — |
 | Lei dos Planos de Saúde | 341 | 17 | 1 | 0 | 3 | 3 | 9 | — |
 | Lei de Benefícios da Previdência | 746 | 34 | 0 | 0 | 1 | 1 | 46 | — |
@@ -466,12 +466,11 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l8069.htm>
 
 Página: <https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm>
 
-### Texto (2)
+### Texto (1)
 
 | Dispositivo | Rótulo | Acervo | Planalto |
 | --- | --- | --- | --- |
 | `art18_par4_inc5` | Art. 18, § 4º, V | … inclusive para seus familiares e atendentes **pessoais;** | … inclusive para seus familiares e atendentes **pessoais, especialmente em caso de vitimização em crime contra a dignidade sexual;** |
-| `art45_cpt` | Art. 45, caput | … de acessibilidade, conforme legislação em vigor. ‸ | … de acessibilidade, conforme legislação em vigor. **(Vigência) (Reglamento)** |
 
 <details>
 <summary>Só forma (5)</summary>
