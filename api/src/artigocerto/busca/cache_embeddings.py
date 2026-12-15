@@ -89,8 +89,10 @@ class VetorizadorComCache:
 
         # Em blocos, gravando o cache a cada um: um `indexar` interrompido (o CI estourou o tempo)
         # deixa no arquivo o que já calculou, e a execução seguinte continua dali. Os blocos vão
-        # do texto mais curto ao mais longo, na mesma ordem dos lotes do modelo; com um bloco
-        # de 256, múltiplo do lote de 16, os lotes saem iguais aos de uma chamada só.
+        # do texto mais curto ao mais longo, para que cada um junte textos de comprimento
+        # parecido; dentro do bloco, o Embedder monta os lotes pelo orçamento de posições. Os
+        # lotes podem sair diferentes dos de uma chamada só, e os vetores, na última casa
+        # (docs/conceitos/embeddings-e-cosseno.md, seção 7).
         pendentes = sorted(faltam, key=lambda c: len(faltam[c]))
         for inicio in range(0, len(pendentes), self._gravar_a_cada):
             bloco = pendentes[inicio : inicio + self._gravar_a_cada]
