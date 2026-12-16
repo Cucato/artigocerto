@@ -34,6 +34,7 @@ Uma Divergência marcada "Correção" é de um Dispositivo que já tem Correçã
 | Lei do Bem de Família | 19 | 0 | 0 | 0 | 0 | 0 | 1 | — |
 | CLT | 2728 | 345 | 16 | 0 | 27 | 7 | 410 | — |
 | Código de Trânsito | 1638 | 49 | 5 | 1 | 2 | 1 | 100 | 1 (0) |
+| Lei do Aviso Prévio | 3 | 0 | 0 | 0 | 0 | 0 | 0 | — |
 
 ## CDC
 
@@ -2003,3 +2004,9 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9503.htm>
 - § 5º (art282-1_par5) vigente e sem texto na fonte
 
 </details>
+
+## Lei do Aviso Prévio
+
+Página: <https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12506.htm>
+
+Nenhuma Divergência além das de forma.
