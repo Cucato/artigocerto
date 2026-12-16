@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from types import MappingProxyType
 from typing import Protocol
 
 import httpx2
@@ -54,11 +55,12 @@ class GrafoDerivado:
     hash: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class ModeloDeEmbedding:
     """Tudo o que decide os vetores de um modelo, além do texto.
 
-    Mudar qualquer campo muda os vetores e exige uma nova Indexação.
+    Mudar qualquer campo muda os vetores e exige uma nova Indexação. Cada entrada do catálogo é
+    única: dois modelos são iguais só se forem o mesmo objeto, e `arquivos` não aceita escrita.
     """
 
     apelido: str
@@ -78,6 +80,10 @@ class ModeloDeEmbedding:
     """O contexto do modelo: o tokenizer corta o que passa disso."""
     pooling: Pooling
     derivado: GrafoDerivado | None = None
+
+    def __post_init__(self) -> None:
+        # Um dict comum deixaria trocar o hash de um arquivo do modelo de produção em silêncio.
+        object.__setattr__(self, "arquivos", MappingProxyType(dict(self.arquivos)))
 
     @property
     def arquivo_sessao(self) -> str:
@@ -237,6 +243,14 @@ class ModeloCorrompido(Exception):
         super().__init__(f"hash de {arquivo} não confere com a revisão fixada")
 
 
+class TokenizerSemEnchimento(Exception):
+    def __init__(self, arquivo: str) -> None:
+        super().__init__(
+            f"{arquivo} não tem o token <pad>, que o Embedder usa para encher os lotes;"
+            " o hash confere, então baixar de novo não resolve"
+        )
+
+
 class GrafoInesperado(Exception):
     """O grafo original não tem a forma que `derivar_grafo` sabe reescrever."""
 
@@ -307,7 +321,7 @@ def baixar_modelo(
         return baixados
     sessao = destino / derivado.arquivo
     if not (sessao.exists() and _sha256(sessao) == derivado.hash):
-        conteudo = derivar_grafo(destino)
+        conteudo = derivar_grafo(destino, modelo.grafo)
         if hashlib.sha256(conteudo).hexdigest() != derivado.hash:
             raise GrafoInesperado(
                 "a derivação deu outros bytes; o onnx ou o protobuf mudaram de versão? "
@@ -320,7 +334,7 @@ def baixar_modelo(
     return baixados
 
 
-def derivar_grafo(diretorio: Path) -> bytes:
+def derivar_grafo(diretorio: Path, grafo_original: str) -> bytes:
     """O grafo original com o `Gather` da tabela de embeddings antes do `DequantizeLinear`.
 
     No original, a tabela (262.144 tokens por 768 dimensões, em int8) passa inteira pelo
@@ -329,12 +343,15 @@ def derivar_grafo(diretorio: Path) -> bytes:
     números, porque a conversão é elemento a elemento: `(q - zero_point) * escala`, com escala e
     zero point únicos para a tabela inteira. Os pesos continuam no `model_quantized.onnx_data`
     original.
+
+    A reescrita é a do grafo do EmbeddingGemma int8: os nomes dos nós são os dele. Em outro grafo,
+    ela para com `GrafoInesperado` em vez de derivar algo diferente.
     """
     # Só o `baixar-modelo` deriva o grafo: a API e os outros comandos não importam o onnx.
     import onnx
     from onnx import helper, numpy_helper
 
-    modelo = onnx.load(str(diretorio / "onnx" / "model_quantized.onnx"), load_external_data=False)
+    modelo = onnx.load(str(diretorio / grafo_original), load_external_data=False)
     grafo = modelo.graph
     nos = {no.name: no for no in grafo.node}
     conversao = nos.get("model.embed_tokens.weight_dequantized_node")
@@ -414,7 +431,7 @@ class Embedder:
         self._tokenizer.enable_truncation(modelo.maximo_tokens)
         enchimento = self._tokenizer.token_to_id("<pad>")
         if enchimento is None:
-            raise ModeloCorrompido(f"{modelo.tokenizer} (sem o token <pad>)")
+            raise TokenizerSemEnchimento(modelo.tokenizer)
         self._enchimento = enchimento
         # Para contar, sem truncamento: um artigo de 3.000 tokens precisa aparecer como 3.000.
         self._contador = Tokenizer.from_file(arquivo_tokenizer)

@@ -53,6 +53,7 @@ from artigocerto.busca.embedding import (
     ModeloAusente,
     ModeloCorrompido,
     ModeloDeEmbedding,
+    TokenizerSemEnchimento,
     Vetorizador,
     baixar_modelo,
     modelo_por_hash,
@@ -273,6 +274,14 @@ def indexar_acervo(
     """Gera os Trechos do Acervo, calcula os embeddings e ativa a nova Indexação."""
     configuracao = Configuracao()
     escolhido = _modelo(modelo)
+    if escolhido is not MODELO_PADRAO and not sem_ativar:
+        # A API vetoriza a Pergunta com o modelo de produção: ativada, a Indexação de outro
+        # modelo deixaria toda Pergunta sem resposta (503) até uma nova `indexar`.
+        raise typer.BadParameter(
+            f"{escolhido.apelido} não é o modelo de produção ({MODELO_PADRAO.apelido});"
+            " use --sem-ativar",
+            param_hint="--modelo",
+        )
     cache = None
     try:
         vetorizador: Vetorizador = Embedder(
@@ -288,7 +297,7 @@ def indexar_acervo(
                 tamanho_janela=configuracao.tamanho_janela_tokens,
                 ativar=not sem_ativar,
             )
-    except (ModeloAusente, ModeloCorrompido, NotImplementedError) as erro:
+    except (ModeloAusente, ModeloCorrompido, TokenizerSemEnchimento, NotImplementedError) as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro
     except TrechoInvalido as erro:
@@ -389,6 +398,7 @@ def avaliar(
     except (
         ModeloAusente,
         ModeloCorrompido,
+        TokenizerSemEnchimento,
         AvaliacaoImpossivel,
         SaidaInvalidaDoLLM,
         NotImplementedError,
@@ -512,6 +522,7 @@ def completar_distancias_de_resultado(
     except (
         ModeloAusente,
         ModeloCorrompido,
+        TokenizerSemEnchimento,
         AvaliacaoImpossivel,
         RegravacaoAlteraria,
         ResultadoIlegivel,

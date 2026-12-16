@@ -98,7 +98,7 @@ def test_texto_maior_que_o_orcamento_vai_sozinho() -> None:
 @pytest.fixture(scope="module")
 def grafo_derivado(embedder: Embedder) -> bytes:
     """Derivado do mesmo diretório que o `embedder` carregou (a fixture garante o modelo)."""
-    return derivar_grafo(Configuracao().diretorio_modelo)
+    return derivar_grafo(Configuracao().diretorio_modelo, EMBEDDINGGEMMA_INT8.grafo)
 
 
 def test_grafo_derivado_e_sempre_o_mesmo(grafo_derivado: bytes) -> None:

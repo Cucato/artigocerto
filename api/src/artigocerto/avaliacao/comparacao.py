@@ -10,11 +10,12 @@ from functools import partial
 from artigocerto.avaliacao.coleta import ResultadoColetado
 from artigocerto.avaliacao.conjunto import CasoDificil
 from artigocerto.avaliacao.metricas import (
-    K_RECALL,
+    acertou_em_k,
     chance_de_acaso,
     diferenca_do_1o_ao_10o,
     distancia_do_1o,
     posicao_do_esperado,
+    reciproca,
     resumir,
 )
 from artigocerto.avaliacao.relatorio import (
@@ -64,11 +65,11 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     for campo, rotulo in ROTULOS.items():
         linha(rotulo, partial(_metrica, campo))
     for caso, nome_do_caso in _CASOS.items():
-        linha(f"recall@5, {nome_do_caso}", partial(_por_caso, caso=caso, medida=_acertou))
-        linha(f"MRR, {nome_do_caso}", partial(_por_caso, caso=caso, medida=_reciproca))
+        linha(f"recall@5, {nome_do_caso}", partial(_por_caso, caso=caso, medida=acertou_em_k))
+        linha(f"MRR, {nome_do_caso}", partial(_por_caso, caso=caso, medida=reciproca))
     primeira = todas[0]
-    linha("recall@5 contra a 1ª coluna", partial(_contra, primeira=primeira, medida=_acertou))
-    linha("MRR contra a 1ª coluna", partial(_contra, primeira=primeira, medida=_reciproca))
+    linha("recall@5 contra a 1ª coluna", partial(_contra, primeira=primeira, medida=acertou_em_k))
+    linha("MRR contra a 1ª coluna", partial(_contra, primeira=primeira, medida=reciproca))
     medidas: list[tuple[str, Medida]] = [
         ("Distância do 1º Trecho", distancia_do_1o),
         ("Diferença 1º–10º", diferenca_do_1o_ao_10o),
@@ -128,18 +129,6 @@ def _faixa(execucao: Execucao, medida: Medida, respondiveis: bool) -> str:
 _CASOS = {CasoDificil.HISTORIA: "com história", CasoDificil.SINONIMO_LEIGO: "com sinônimo leigo"}
 
 
-def _acertou(resultado: ResultadoColetado) -> float:
-    """1 se o artigo esperado veio nos 5 primeiros Trechos: o recall@5 de uma Pergunta."""
-    posicao = posicao_do_esperado(resultado)
-    return float(posicao is not None and posicao <= K_RECALL)
-
-
-def _reciproca(resultado: ResultadoColetado) -> float:
-    """1/posição do artigo esperado, 0 se não veio: o MRR de uma Pergunta."""
-    posicao = posicao_do_esperado(resultado)
-    return 0.0 if posicao is None else 1 / posicao
-
-
 def _respondiveis(execucao: Execucao) -> dict[str, ResultadoColetado]:
     return {r.pergunta.id: r for r in execucao.coleta.resultados if r.pergunta.respondivel}
 
@@ -167,8 +156,14 @@ def _contra(execucao: Execucao, primeira: Execucao, medida: Pontuacao) -> str:
             agora, antes = medida(resultado), medida(base[id_pergunta])
             ganhos += agora > antes
             perdas += agora < antes
-    p = formatar_numero(chance_de_acaso(ganhos, perdas))
-    return f"ganha {ganhos}, perde {perdas} (p = {p})"
+    return f"ganha {ganhos}, perde {perdas} ({_formatar_p(chance_de_acaso(ganhos, perdas))})"
+
+
+def _formatar_p(p: float) -> str:
+    """Três casas: com duas, 0,049 e 0,054 virariam os dois 0,05, dos dois lados do limite de 5%."""
+    if p < 0.001:
+        return "p < 0,001"
+    return f"p = {p:.3f}".replace(".", ",")
 
 
 def _posicoes(execucoes: Sequence[tuple[str, Execucao]]) -> list[str]:

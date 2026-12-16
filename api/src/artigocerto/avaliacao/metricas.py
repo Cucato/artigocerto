@@ -86,7 +86,7 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     """
     if not resultados:
         raise ValueError("nenhum resultado para medir")
-    posicoes = [posicao_do_esperado(r) for r in resultados if r.pergunta.respondivel]
+    respondiveis = [r for r in resultados if r.pergunta.respondivel]
     com_llm = [r for r in resultados if r.recusa is not None]
     respondiveis_com_llm = [r for r in com_llm if r.pergunta.respondivel]
     nao_respondiveis_com_llm = [r for r in com_llm if not r.pergunta.respondivel]
@@ -94,8 +94,8 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     latencias_llm = [r.latencia_llm_ms for r in com_llm if r.latencia_llm_ms is not None]
 
     return Metricas(
-        recall_em_5=_media([p is not None and p <= K_RECALL for p in posicoes]),
-        mrr=_media([0.0 if p is None else 1 / p for p in posicoes]),
+        recall_em_5=_media([acertou_em_k(r) for r in respondiveis]),
+        mrr=_media([reciproca(r) for r in respondiveis]),
         acerto_de_artigo=_media([_citou_artigo_esperado(r) for r in respondiveis_com_llm]),
         acerto_de_dispositivo=_media(
             [
@@ -218,6 +218,18 @@ def posicao_do_esperado(resultado: ResultadoColetado) -> int | None:
         if trecho.artigo in resultado.pergunta.artigos:
             return posicao
     return None
+
+
+def acertou_em_k(resultado: ResultadoColetado) -> float:
+    """1 se o artigo esperado veio nos 5 primeiros Trechos: o recall@5 de uma Pergunta."""
+    posicao = posicao_do_esperado(resultado)
+    return float(posicao is not None and posicao <= K_RECALL)
+
+
+def reciproca(resultado: ResultadoColetado) -> float:
+    """1/posição do artigo esperado, 0 se não veio: o MRR de uma Pergunta."""
+    posicao = posicao_do_esperado(resultado)
+    return 0.0 if posicao is None else 1 / posicao
 
 
 def chance_de_acaso(ganhos: int, perdas: int) -> float:

@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
 from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado, TrechoColetado
-from artigocerto.avaliacao.comparacao import comparar
+from artigocerto.avaliacao.comparacao import _formatar_p, comparar
 from artigocerto.avaliacao.conjunto import CasoDificil, PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.consultas import DescricaoDaIndexacao
 from artigocerto.avaliacao.metricas import calcular_metricas, chance_de_acaso
@@ -281,10 +281,10 @@ def test_comparar_cada_coluna_com_a_primeira_pergunta_por_pergunta() -> None:
     tabela = comparar([("acerta", uma_execucao()), ("erra", sem_o_artigo_esperado(uma_execucao()))])
 
     assert linha(tabela, "recall@5 contra a 1ª coluna") == (
-        "| recall@5 contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,00) |"
+        "| recall@5 contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,000) |"
     )
     assert linha(tabela, "MRR contra a 1ª coluna") == (
-        "| MRR contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,00) |"
+        "| MRR contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,000) |"
     )
     assert linha(tabela, "`pensao-pela-esposa`") == "| `pensao-pela-esposa` | história | 1 | fora |"
     # Só as respondíveis: a manipulação não tem artigo esperado.
@@ -308,6 +308,21 @@ def test_chance_de_acaso_pelo_chance_de_acaso(ganhos: int, perdas: int, p: float
     # erra, nenhum modelo ganha de forma significativa (4 a 0 dá 0,125).
     assert chance_de_acaso(ganhos, perdas) == pytest.approx(p)
     assert chance_de_acaso(perdas, ganhos) == pytest.approx(p)
+
+
+@pytest.mark.parametrize(
+    ("p", "texto"),
+    [
+        (1.0, "p = 1,000"),
+        (0.049, "p = 0,049"),
+        (0.054, "p = 0,054"),
+        (0.0078125, "p = 0,008"),
+        (0.0009765625, "p < 0,001"),
+    ],
+)
+def test_p_com_tres_casas_dos_dois_lados_de_5_por_cento(p: float, texto: str) -> None:
+    # Com duas casas, 0,049 e 0,054 seriam os dois "0,05", e 10 a 0 seria "0,00".
+    assert _formatar_p(p) == texto
 
 
 def test_comparar_sem_execucoes() -> None:

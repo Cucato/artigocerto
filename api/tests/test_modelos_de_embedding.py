@@ -6,6 +6,7 @@ o enchimento e o truncamento têm resultado exato, sem baixar nenhum modelo de v
 EmbeddingGemma real tem os testes de consistência em test_embedding.py.
 """
 
+import dataclasses
 import hashlib
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,8 +19,9 @@ from onnx import TensorProto, helper, numpy_helper
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import WhitespaceSplit
+from typer.testing import CliRunner
 
-from artigocerto.__main__ import _diretorio_do_modelo, _embedder_da_indexacao
+from artigocerto.__main__ import _diretorio_do_modelo, _embedder_da_indexacao, app
 from artigocerto.avaliacao.coleta import AvaliacaoImpossivel
 from artigocerto.avaliacao.consultas import DescricaoDaIndexacao
 from artigocerto.busca.embedding import (
@@ -34,6 +36,7 @@ from artigocerto.busca.embedding import (
     ModeloCorrompido,
     ModeloDeEmbedding,
     Pooling,
+    TokenizerSemEnchimento,
     baixar_modelo,
     modelo_por_hash,
 )
@@ -145,6 +148,14 @@ def test_cada_modelo_do_catalogo_tem_um_hash_proprio() -> None:
     assert modelo_por_hash("0" * 64) is None
 
 
+def test_o_catalogo_nao_aceita_escrita_e_serve_de_chave() -> None:
+    # Trocar o hash de um arquivo do modelo de produção mudaria a identidade em silêncio.
+    with pytest.raises(TypeError):
+        EMBEDDINGGEMMA_INT8.arquivos["tokenizer.json"] = "0" * 64  # type: ignore[index]
+    assert {MODELO_PADRAO: "produção"}[EMBEDDINGGEMMA_INT8] == "produção"
+    assert EMBEDDINGGEMMA != EMBEDDINGGEMMA_INT8
+
+
 def test_int8_e_float32_do_mesmo_repositorio_sao_modelos_diferentes() -> None:
     # Mesma revisão e mesmo tokenizer; o arquivo dos pesos é outro, e os vetores também.
     assert EMBEDDINGGEMMA.repositorio == EMBEDDINGGEMMA_INT8.repositorio
@@ -250,6 +261,18 @@ def test_arquivo_com_outro_hash_e_recusado(tmp_path: Path) -> None:
         Embedder(tmp_path, modelo)
 
 
+def test_tokenizer_sem_pad_tem_erro_proprio(tmp_path: Path) -> None:
+    # O hash confere: dizer "corrompido" mandaria baixar de novo à toa.
+    modelo = modelo_de_brinquedo(tmp_path)
+    vocabulario = {p: i for i, p in enumerate(PALAVRAS) if p != "<pad>"}
+    Tokenizer(WordLevel(vocabulario, unk_token="<unk>")).save(str(tmp_path / "tokenizer.json"))
+    arquivos = dict(modelo.arquivos, **{"tokenizer.json": sha256(tmp_path / "tokenizer.json")})
+    sem_pad = dataclasses.replace(modelo, arquivos=arquivos)
+
+    with pytest.raises(TokenizerSemEnchimento, match="baixar de novo não resolve"):
+        Embedder(tmp_path, sem_pad)
+
+
 # baixar-modelo
 
 
@@ -337,6 +360,14 @@ def test_outros_modelos_ficam_ao_lado_do_de_producao(tmp_path: Path) -> None:
     assert _diretorio_do_modelo(configuracao, ARCTIC_EMBED_M_V2_INT8) == (
         tmp_path / "modelos" / "snowflake-arctic-embed-m-v2-0-int8"
     )
+
+
+def test_indexar_outro_modelo_so_sem_ativar() -> None:
+    # Ativada, a Indexação do e5 deixaria a API em 503: ela vetoriza com o modelo de produção.
+    resultado = CliRunner().invoke(app, ["indexar", "--modelo", "multilingual-e5-small"])
+
+    assert resultado.exit_code == 2
+    assert "--sem-ativar" in resultado.output
 
 
 def test_avaliar_vetoriza_com_o_modelo_que_a_indexacao_registrou(

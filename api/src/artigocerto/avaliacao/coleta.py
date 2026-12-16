@@ -11,6 +11,7 @@ from artigocerto.avaliacao.consultas import (
     descrever_indexacao,
     descrever_indexacao_ativa,
     ids_fora_do_acervo,
+    prompts_da_indexacao,
 )
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
@@ -73,6 +74,30 @@ TOLERANCIA_DISTANCIA = 1e-6
 """Quanto a distância de um Trecho pode mudar entre a busca gravada e a de hoje."""
 
 
+async def _conferir_modelo(
+    conexao: AsyncConnection, indexacao: DescricaoDaIndexacao, vetorizador: Vetorizador
+) -> None:
+    """A Pergunta tem de ser vetorizada como os Trechos da Indexação foram (ADR 0005)."""
+    identidade = vetorizador.identidade
+    if indexacao.hash_modelo != identidade.hash:
+        raise AvaliacaoImpossivel(
+            f"a Indexação {indexacao.id} foi feita com outro modelo de embedding"
+        )
+    # O hash cobre só os arquivos do modelo. Um prompt trocado no catálogo, com os mesmos
+    # arquivos, vetorizaria a Pergunta de um jeito e os Trechos de outro, sem erro nenhum.
+    prompts = (identidade.prompt_pergunta, identidade.prompt_trecho)
+    if await prompts_da_indexacao(conexao, indexacao.id) != prompts:
+        raise AvaliacaoImpossivel(
+            f"a Indexação {indexacao.id} foi feita com outros prompts de tarefa; o catálogo"
+            " mudou depois dela, e é preciso uma nova Indexação"
+        )
+    if indexacao.dimensao != identidade.dimensao:
+        raise AvaliacaoImpossivel(
+            f"a Indexação {indexacao.id} tem vetores de {indexacao.dimensao} dimensões, e o"
+            f" modelo, de {identidade.dimensao}"
+        )
+
+
 async def coletar(
     conexao: AsyncConnection,
     conjunto: Sequence[PerguntaDeAvaliacao],
@@ -96,10 +121,7 @@ async def coletar(
         indexacao = await descrever_indexacao(conexao, indexacao_id)
         if indexacao is None:
             raise AvaliacaoImpossivel(f"a Indexação {indexacao_id} não existe neste banco")
-    if indexacao.hash_modelo != vetorizador.identidade.hash:
-        raise AvaliacaoImpossivel(
-            f"a Indexação {indexacao.id} foi feita com outro modelo de embedding"
-        )
+    await _conferir_modelo(conexao, indexacao, vetorizador)
     esperados = {i for p in conjunto for i in p.ids_esperados}
     if inexistentes := await ids_fora_do_acervo(conexao, esperados):
         raise AvaliacaoImpossivel(
@@ -170,10 +192,7 @@ async def completar_distancias(
         raise AvaliacaoImpossivel(
             f"a Indexação {indexacao.id} deste banco não é a do resultado (outro modelo)"
         )
-    if indexacao.hash_modelo != vetorizador.identidade.hash:
-        raise AvaliacaoImpossivel(
-            f"a Indexação {indexacao.id} foi feita com outro modelo de embedding"
-        )
+    await _conferir_modelo(conexao, indexacao, vetorizador)
 
     resultados = []
     for resultado in coleta.resultados:
