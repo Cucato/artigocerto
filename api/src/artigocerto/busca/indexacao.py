@@ -104,30 +104,46 @@ def _artigos_do_acervo(conexao: psycopg.Connection) -> list[_ArtigoDoAcervo]:
     return [a for a in artigos.values() if a.dispositivos]
 
 
-def _validar(trecho: TrechoNovo, artigos: list[_ArtigoDoAcervo], onde: str) -> _TrechoValidado:
+@dataclass(frozen=True)
+class _Escopo:
+    """Os artigos que o chunking recebeu de uma vez: um artigo (v1) ou uma Norma (ingênuo)."""
+
+    onde: str
+    """Para a mensagem de erro: o artigo ou a Norma."""
+    artigos: list[_ArtigoDoAcervo]
+    cobriveis: dict[str, int]
+    """id_local → id no banco de todo Dispositivo que um Trecho daqui pode cobrir."""
+    por_id: dict[str, _ArtigoDoAcervo]
+
+    @classmethod
+    def de(cls, onde: str, artigos: list[_ArtigoDoAcervo]) -> "_Escopo":
+        cobriveis = {i: id_banco for a in artigos for i, id_banco in a.ids_banco.items()}
+        return cls(onde, artigos, cobriveis, {a.artigo.id_local: a for a in artigos})
+
+
+def _validar(trecho: TrechoNovo, escopo: _Escopo) -> _TrechoValidado:
     """Confere o Trecho contra os artigos que o chunking recebeu e resolve os ids do banco.
 
-    No chunking por artigo, `artigos` é só o artigo dividido, e o Trecho não precisa dizer o
+    No chunking por artigo, o escopo é só o artigo dividido, e o Trecho não precisa dizer o
     artigo. No ingênuo, são os da Norma, e o Trecho diz de qual deles é: um artigo que tenha
     algum Dispositivo coberto por ele.
     """
+    onde = escopo.onde
     if not trecho.texto.strip() or not trecho.dispositivos:
         raise TrechoInvalido(f"{onde}: Trecho vazio")
-    cobriveis = {i: id_banco for a in artigos for i, id_banco in a.ids_banco.items()}
-    fora = set(trecho.dispositivos) - set(cobriveis)
+    fora = set(trecho.dispositivos) - escopo.cobriveis.keys()
     if fora:
         raise TrechoInvalido(f"{onde}: Dispositivos de fora: {sorted(fora)}")
-    por_id = {a.artigo.id_local: a for a in artigos}
-    if trecho.artigo is None and len(artigos) == 1:
-        artigo = artigos[0]
-    elif trecho.artigo is not None and trecho.artigo in por_id:
-        artigo = por_id[trecho.artigo]
+    if trecho.artigo is None and len(escopo.artigos) == 1:
+        artigo = escopo.artigos[0]
+    elif trecho.artigo is not None and trecho.artigo in escopo.por_id:
+        artigo = escopo.por_id[trecho.artigo]
     else:
         raise TrechoInvalido(f"{onde}: artigo do Trecho de fora: {trecho.artigo}")
-    if not set(trecho.dispositivos) & set(artigo.ids_banco):
+    if not set(trecho.dispositivos) & artigo.ids_banco.keys():
         raise TrechoInvalido(f"{onde}: o Trecho não cobre nada do artigo {trecho.artigo}")
     return _TrechoValidado(
-        trecho, artigo.artigo_id_banco, tuple(cobriveis[i] for i in trecho.dispositivos)
+        trecho, artigo.artigo_id_banco, tuple(escopo.cobriveis[i] for i in trecho.dispositivos)
     )
 
 
@@ -135,24 +151,19 @@ def _por_artigo(
     artigos: list[_ArtigoDoAcervo],
     vetorizador: Vetorizador,
     chunking: ChunkingPorArtigo,
-    dividir: Divisor | None,
+    dividir: Divisor,
 ) -> list[_TrechoValidado]:
-    def v1(
-        artigo: ArtigoParaChunking, contar: Callable[[str], int], limite: int, janela: int
-    ) -> list[TrechoNovo]:
-        return dividir_em_trechos(artigo, contar, limite, janela, cabecalho=chunking.cabecalho)
-
-    divisor = dividir or v1
-    return [
-        _validar(trecho, [artigo], artigo.artigo.id_local)
-        for artigo in artigos
-        for trecho in divisor(
+    validados = []
+    for artigo in artigos:
+        escopo = _Escopo.de(artigo.artigo.id_local, [artigo])
+        for trecho in dividir(
             artigo.para_chunking(),
             vetorizador.contar_tokens,
             chunking.limite_artigo,
             chunking.tamanho_janela,
-        )
-    ]
+        ):
+            validados.append(_validar(trecho, escopo))
+    return validados
 
 
 def _em_janelas(
@@ -162,16 +173,23 @@ def _em_janelas(
     normas: dict[int, list[_ArtigoDoAcervo]] = {}
     for artigo in artigos:
         normas.setdefault(artigo.norma_id, []).append(artigo)
-    return [
-        _validar(trecho, da_norma, da_norma[0].norma_apelido)
-        for da_norma in normas.values()
+    validados = []
+    for da_norma in normas.values():
+        escopo = _Escopo.de(da_norma[0].norma_apelido, da_norma)
         for trecho in dividir_em_janelas(
             [a.para_chunking() for a in da_norma],
             vetorizador.posicoes_dos_tokens,
             chunking.tamanho_janela,
             chunking.sobreposicao,
-        )
-    ]
+        ):
+            validados.append(_validar(trecho, escopo))
+    return validados
+
+
+def _sem_cabecalho(
+    artigo: ArtigoParaChunking, contar: Callable[[str], int], limite: int, janela: int
+) -> list[TrechoNovo]:
+    return dividir_em_trechos(artigo, contar, limite, janela, cabecalho=False)
 
 
 def indexar(
@@ -187,19 +205,26 @@ def indexar(
     a nova pelo id, como nas comparações de modelos (#69) e de estratégias de chunking (#70).
 
     `chunking` é a estratégia, com os parâmetros que a Indexação registra. `dividir` troca a
-    função do chunking por artigo por outra (os testes usam uma falsa); o ingênuo o ignora.
+    função do v1 por outra (os testes usam uma falsa); com outra estratégia, é erro, porque a
+    Indexação registraria uma estratégia que não rodou. O ingênuo nunca é ativado: o cartão de
+    Citação e o prompt supõem um artigo por Trecho.
 
     A conexão precisa estar em autocommit: a escrita acontece numa única transação no fim, e o
     cálculo dos embeddings (lento) não pode segurar uma transação aberta antes dela.
     """
     if conexao.info.transaction_status is not TransactionStatus.IDLE or not conexao.autocommit:
         raise ValueError("indexar precisa de uma conexão em autocommit, fora de transação")
+    if isinstance(chunking, ChunkingIngenuo) and ativar:
+        raise ValueError("o chunking ingênuo é só para comparação: indexe sem ativar")
+    if dividir is not None and not (isinstance(chunking, ChunkingPorArtigo) and chunking.cabecalho):
+        raise ValueError("`dividir` substitui só o chunking v1")
     register_vector(conexao)
     artigos = _artigos_do_acervo(conexao)
     if isinstance(chunking, ChunkingIngenuo):
         validados = _em_janelas(artigos, vetorizador, chunking)
     else:
-        validados = _por_artigo(artigos, vetorizador, chunking, dividir)
+        divisor = dividir or (dividir_em_trechos if chunking.cabecalho else _sem_cabecalho)
+        validados = _por_artigo(artigos, vetorizador, chunking, divisor)
     vetores = vetorizador.vetorizar_trechos([v.trecho.texto for v in validados])
 
     with conexao.transaction(), conexao.cursor() as cursor:

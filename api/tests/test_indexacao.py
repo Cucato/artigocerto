@@ -362,16 +362,32 @@ def test_indexar_ingenuo_corta_cada_norma_em_janelas_de_varios_artigos(
     assert dispositivos == cobriveis
 
 
-def test_indexar_ingenuo_nao_usa_o_chunking_por_artigo(banco_com_acervo: str) -> None:
-    def nunca(*_: object) -> list[TrechoNovo]:
-        raise AssertionError("o ingênuo não divide por artigo")
+@pytest.mark.parametrize(
+    ("chunking", "mensagem"),
+    [
+        (ChunkingPorArtigo(cabecalho=False), "só o chunking v1"),
+        (ChunkingIngenuo(), "só o chunking v1"),
+    ],
+)
+def test_dividir_falso_so_substitui_o_v1(
+    banco_com_acervo: str, chunking: ChunkingPorArtigo | ChunkingIngenuo, mensagem: str
+) -> None:
+    # Senão a Indexação registraria uma estratégia que não rodou.
+    with (
+        psycopg.connect(banco_com_acervo, autocommit=True) as conexao,
+        pytest.raises(ValueError, match=mensagem),
+    ):
+        indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo, False, chunking)
 
+
+def test_indexar_nunca_ativa_o_ingenuo(banco_com_acervo: str) -> None:
     with psycopg.connect(banco_com_acervo, autocommit=True) as conexao:
-        relatorio = indexar(
-            conexao, VetorizadorFalso(), nunca, ativar=False, chunking=ChunkingIngenuo()
-        )
+        antes = conexao.execute("SELECT count(*), max(id) FROM indexacao").fetchone()
+        with pytest.raises(ValueError, match="sem ativar"):
+            indexar(conexao, VetorizadorFalso(), chunking=ChunkingIngenuo())
+        depois = conexao.execute("SELECT count(*), max(id) FROM indexacao").fetchone()
 
-    assert relatorio.trechos > 0
+    assert depois == antes
 
 
 def test_cli_recusa_ativar_o_ingenuo() -> None:

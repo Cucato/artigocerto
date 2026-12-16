@@ -73,7 +73,7 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
       (ex.: um Conjunto sem Perguntas não respondíveis não tem Recusa correta).
     - Na posição do MRR e no recall@5 conta a posição do Trecho; várias janelas do mesmo artigo
       ocupam várias posições. Um Trecho é de um artigo esperado se cobre algum Dispositivo
-      dele (`artigos_do_trecho`), mesmo que o artigo do Trecho seja outro (#70).
+      dele (`trecho_do_artigo`), mesmo que o artigo do Trecho seja outro (#70).
     - Acerto de artigo e de Dispositivo dividem por todas as respondíveis (com Dispositivos
       esperados, no segundo caso): uma Recusa conta como erro, mesmo que traga Citações.
     - Acerto de Dispositivo exige o id exato de um Dispositivo esperado.
@@ -213,24 +213,31 @@ def problemas_de_formato(resposta: str, citacoes: Sequence[Citacao]) -> list[Pro
     return problemas
 
 
-def artigos_do_trecho(trecho: TrechoColetado) -> tuple[str, ...]:
-    """O artigo do Trecho e os artigos dos Dispositivos que ele cobre, sem repetir (#70).
+def trecho_do_artigo(trecho: TrechoColetado, artigo: str) -> bool:
+    """O Trecho é do artigo se o artigo dele for esse, ou se cobrir algum Dispositivo dele (#70).
 
-    No v1, todos os Dispositivos são do artigo do Trecho, e sai só ele. Uma janela do chunking
-    ingênuo pode cobrir Dispositivos de vários artigos (docs/conceitos/chunking.md, seção 5.4).
-    O id do artigo é o do Dispositivo até o primeiro "_", como em `pertence_ao_artigo`.
+    No v1, todos os Dispositivos são do artigo do Trecho, e as duas condições coincidem. Uma
+    janela do chunking ingênuo pode cobrir Dispositivos de vários artigos
+    (docs/conceitos/chunking.md, seção 5.4). Usa `pertence_ao_artigo`, como o Acerto de artigo.
+    """
+    return trecho.artigo == artigo or any(
+        pertence_ao_artigo(d, artigo) for d in trecho.dispositivos
+    )
+
+
+def artigos_do_trecho(trecho: TrechoColetado) -> tuple[str, ...]:
+    """O artigo do Trecho e os dos Dispositivos que ele cobre, sem repetir: para as tabelas.
+
+    O artigo de um Dispositivo é o id dele até o primeiro "_" ("cdc:art49_cpt" → "cdc:art49").
+    As métricas não dependem disto: usam `trecho_do_artigo`.
     """
     return tuple(dict.fromkeys([trecho.artigo, *(d.split("_", 1)[0] for d in trecho.dispositivos)]))
 
 
 def posicao_do_esperado(resultado: ResultadoColetado) -> int | None:
-    """Posição (a partir de 1) do primeiro Trecho de um artigo esperado; None se nenhum veio.
-
-    O Trecho é de um artigo esperado se algum de `artigos_do_trecho` for esperado.
-    """
-    esperados = set(resultado.pergunta.artigos)
+    """Posição (a partir de 1) do primeiro Trecho de um artigo esperado; None se nenhum veio."""
     for posicao, trecho in enumerate(resultado.trechos, start=1):
-        if esperados.intersection(artigos_do_trecho(trecho)):
+        if any(trecho_do_artigo(trecho, artigo) for artigo in resultado.pergunta.artigos):
             return posicao
     return None
 

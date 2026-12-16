@@ -442,8 +442,9 @@ def test_janelas_andam_o_tamanho_menos_a_sobreposicao_e_cortam_dispositivos() ->
         "épsilon\nParágrafo único. zeta eta teta",
         "eta teta\nArt. 3º iota capa",
     ]
+    # A 1ª termina no rótulo "Art." do 2º: o rótulo não é do caput, e ela não cobre o art. 2º.
     assert [j.dispositivos for j in janelas] == [
-        ("art1_cpt", "art2_cpt"),
+        ("art1_cpt",),
         ("art1_cpt", "art2_cpt", "art2_par1u"),
         ("art2_cpt", "art2_par1u"),
         ("art2_par1u", "art3_cpt"),
@@ -453,7 +454,7 @@ def test_janelas_andam_o_tamanho_menos_a_sobreposicao_e_cortam_dispositivos() ->
 def test_artigo_da_janela_e_o_de_que_ela_mostra_mais_texto() -> None:
     janelas = dividir_em_janelas(norma_curta(), por_palavra, tamanho_janela=6, sobreposicao=2)
 
-    # A 1ª só pega o "Art." do 2º; a última, "eta teta" do 2º e o art. 3º inteiro.
+    # A 2ª mostra "gama" do 1º e 22 letras do 2º; a última, "eta teta" do 2º e "iota capa".
     assert [j.artigo for j in janelas] == ["art1", "art2", "art2", "art3"]
 
 
@@ -508,7 +509,7 @@ def test_toda_janela_cobre_dispositivos_em_ordem_e_juntas_cobrem_todos() -> None
     assert not any(CONTEXTO in j.texto or NOME_OFICIAL in j.texto for j in janelas)
 
 
-def test_janela_so_com_a_quebra_de_linha_nao_vira_trecho() -> None:
+def test_janela_so_com_a_quebra_de_linha_ou_o_rotulo_do_artigo_nao_vira_trecho() -> None:
     def com_quebras(texto: str) -> list[tuple[int, int]]:
         """Como o tokenizer do EmbeddingGemma: a quebra de linha é um token próprio."""
         return [m.span() for m in re.finditer(r"\S+|\n", texto)]
@@ -520,7 +521,9 @@ def test_janela_so_com_a_quebra_de_linha_nao_vira_trecho() -> None:
 
     janelas = dividir_em_janelas([art1.pronto(), art2.pronto()], com_quebras, 1, 0)
 
-    assert [j.texto for j in janelas] == ["A", "bb", "C", "dd"]
+    # As janelas "A" e "C" (rótulos) e a da quebra de linha não têm texto de Dispositivo.
+    assert [j.texto for j in janelas] == ["bb", "dd"]
+    assert [j.dispositivos for j in janelas] == [("art1_cpt",), ("art2_cpt",)]
 
 
 def test_artigo_sem_caput_leva_o_rotulo_na_primeira_linha() -> None:

@@ -33,6 +33,7 @@ from artigocerto.avaliacao.relatorio import (
     caminho_do_conjunto,
     gravar_resultados,
 )
+from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
@@ -294,6 +295,34 @@ async def test_avalia_uma_indexacao_que_nao_e_a_ativa(banco_indexado: str) -> No
         )
         assert await cursor.fetchone() == (experimento.indexacao_id,)
     assert ativa != (experimento.indexacao_id,)
+
+
+async def test_ingenuo_so_se_avalia_sem_o_llm(banco_indexado: str) -> None:
+    # O prompt poria Dispositivos de vários artigos sob o rótulo de um só (chunking.md, 5.3).
+    with psycopg.connect(banco_indexado, autocommit=True) as conexao:
+        ingenuo = indexar(conexao, VetorizadorFalso(), ativar=False, chunking=ChunkingIngenuo())
+    llm = LLMRoteirizado([{"encontrou": False, "resposta": "", "citacoes": []}])
+    async with await conectar(banco_indexado) as conexao:
+        with pytest.raises(AvaliacaoImpossivel, match="--so-recuperacao"):
+            await coletar(
+                conexao,
+                [BOLO],
+                VetorizadorFalso(),
+                llm,
+                buscar=BuscaFalsa(),
+                indexacao_id=ingenuo.indexacao_id,
+            )
+        coleta = await coletar(
+            conexao,
+            [BOLO],
+            VetorizadorFalso(),
+            None,
+            buscar=BuscaFalsa(),
+            indexacao_id=ingenuo.indexacao_id,
+        )
+
+    assert coleta.indexacao.estrategia_chunking == "ingenuo"
+    assert llm.pedidos == []
 
 
 async def test_indexacao_que_nao_existe_impede_a_avaliacao(banco_indexado: str) -> None:

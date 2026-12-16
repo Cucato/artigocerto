@@ -4,7 +4,7 @@ Na #70 medimos o chunking v1 contra duas estratégias que tiram, cada uma, uma d
 
 | | v1 | v1 sem cabeçalho | ingênuo |
 | --- | ---: | ---: | ---: |
-| Indexação (sem ativar) | 10 | 11 | 12 |
+| Indexação (sem ativar) | 10 | 11 | 13 |
 | recall@5 | 0,89 | 0,86 | 0,89 |
 | MRR | 0,84 | 0,81 | 0,69 |
 | recall@5 contra o v1 | — | ganha 0, perde 1 (p = 1,000) | ganha 1, perde 1 (p = 1,000) |
@@ -15,7 +15,7 @@ Na #70 medimos o chunking v1 contra duas estratégias que tiram, cada uma, uma d
 | MRR, com história (19) | 0,86 | 0,80 | 0,74 |
 | recall@5, com sinônimo leigo (28) | 0,89 | 0,86 | 0,89 |
 | MRR, com sinônimo leigo (28) | 0,86 | 0,82 | 0,68 |
-| Artigos diferentes nos 5 primeiros Trechos (média) | 4,6 | 4,6 | 9,6 |
+| Artigos diferentes nos 5 primeiros Trechos (média) | 4,6 | 4,6 | 9,5 |
 | Trechos | 4.739 | 4.683 | 3.834 |
 | Tokens por Trecho, média (mediana) | 192 (148) | 117 (68) | 200 (200) |
 | Tokens vetorizados pelo `indexar` | 911 mil | 547 mil | 766 mil |
@@ -25,7 +25,7 @@ A tabela completa do `comparar`, com a posição do artigo esperado em cada Perg
 
 ## Por que o ingênuo não serve, mesmo empatando no recall@5
 
-- **O empate é da regra, não da busca.** Uma janela do ingênuo leva, em média, 2,6 artigos, e o Trecho conta como de um artigo esperado se cobre qualquer Dispositivo dele (`docs/conceitos/avaliacao.md`, seção 3). Os 5 primeiros Trechos cobrem 9,6 artigos, contra 4,6 no v1. Com a regra dura, o ingênuo cai para 0,77.
+- **O empate é da regra, não da busca.** Uma janela do ingênuo leva, em média, 2,5 artigos, e o Trecho conta como de um artigo esperado se cobre qualquer Dispositivo dele (`docs/conceitos/avaliacao.md`, seção 3). Os 5 primeiros Trechos cobrem 9,5 artigos, contra 4,6 no v1. Com a regra dura, o ingênuo cai para 0,77.
 - **O artigo certo chega atrás.** O MRR cai de 0,84 para 0,69. A posição importa, porque a montagem do prompt corta pelo orçamento de tokens a partir do mais relevante (`docs/conceitos/montagem-do-prompt.md`).
 - **O acerto pode vir sem o sentido.** Em `fiador-do-primo`, a janela que acerta em 1º lugar começa nas últimas palavras do inciso VII do art. 3º da Lei do Bem de Família, sem o caput que diz que os incisos são exceções à impenhorabilidade. É o "pequeno demais perde o sentido" do conceito, seção 1.
 - **A Citação supõe um artigo por Trecho.** O cartão e o prompt mostram o rótulo e a hierarquia de um artigo; uma janela de três artigos não cabe nisso sem mudar os dois.
@@ -33,7 +33,7 @@ A tabela completa do `comparar`, com a posição do artigo esperado em cada Perg
 ## Consequências
 
 - O v1 continua o chunking de produção, com os limites de 800 e 400 tokens. A Indexação ativa continua a 4. A #74 cria a Indexação final, ativa, com o v1, o EmbeddingGemma int8 e as 19 Normas; a Indexação 10 tem essa mesma configuração e as mesmas posições da 4 em 41 das 42 Perguntas antigas (a 42ª, `pedi-as-contas-e-o-aviso`, ganhou um Trecho da Lei 12.506 entre os 20).
-- As Indexações 10, 11 e 12 ficam no banco de dev, sem ativar, para que os resultados possam ser refeitos. Elas não vão para a demo.
+- As Indexações 10, 11 e 13 ficam no banco de dev, sem ativar, para que os resultados possam ser refeitos. Elas não vão para a demo. A 12 também fica: é o ingênuo de antes da revisão, em que o rótulo "Art. N." contava como parte do caput; o texto e os vetores das janelas são os mesmos da 13, e 229 das 3.834 janelas cobriam um Dispositivo a mais. As posições do artigo esperado não mudaram em nenhuma Pergunta.
 - O ingênuo e o v1 sem cabeçalho ficam no código (`indexar --chunking`), como linha de base. O `indexar` se recusa a ativar o ingênuo.
 - A regra "o Trecho é do artigo esperado se cobre algum Dispositivo dele" fica: no v1, ela dá os mesmos números da regra antiga, conferido refazendo a tabela da #69.
 - O caput repetido tem um custo que apareceu: as janelas de um artigo longo ocupam o topo juntas (`carencia-do-auxilio-doenca`, com 4 janelas do art. 60 da Lei de Benefícios nas 4 primeiras posições). Agrupar as janelas do mesmo artigo na busca fica como ideia para a fase 3, junto com o reranking.
@@ -43,5 +43,5 @@ A tabela completa do `comparar`, com a posição do artigo esperado em cada Perg
 
 - **Um só tamanho de janela no ingênuo.** 200 tokens é o tamanho médio de um Trecho do v1 contando o cabeçalho. Sem ele, o Trecho do v1 tem 117 tokens de lei, e a janela do ingênuo leva mais texto que isso. O par v1 sem cabeçalho contra ingênuo mistura, portanto, onde cortar com quanto texto cada Trecho leva. Não medimos outros tamanhos.
 - **O cabeçalho foi tirado inteiro.** Nome da Norma, hierarquia e rótulo do artigo saíram juntos; não sabemos qual parte pesa mais. A Pergunta que mudou (`taxa-extra-para-aluno-autista`) depende da hierarquia ("DO DIREITO À EDUCAÇÃO").
-- **Latência.** A busca é a mesma consulta nos três, e a diferença de p95 (587, 462 e 430 ms) vem de quantos Trechos há e de outros processos na máquina, não do chunking. O `indexar` do v1 dividiu a máquina com os testes durante parte do tempo.
+- **Latência.** A busca é a mesma consulta nos três, e a diferença de p95 (587, 462 e 1.000 ms) vem de outros processos na máquina, não do chunking. O `indexar` do v1 dividiu a máquina com os testes durante parte do tempo; o tempo do ingênuo é o da Indexação 12, sem os testes.
 - **Uma execução por estratégia.** A busca é determinística para a mesma Indexação; o que pode variar é o vetor de um Trecho de uma Indexação para outra, e isso não foi medido aqui.

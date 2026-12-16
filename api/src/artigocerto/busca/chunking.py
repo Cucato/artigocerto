@@ -5,6 +5,7 @@ produção) divide cada artigo sozinho; o v1 sem cabeçalho e o ingênuo existem
 cada decisão do v1 vale (#70, seção 5 do conceito).
 """
 
+from bisect import bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import ClassVar
@@ -204,9 +205,13 @@ def dividir_em_janelas(
       tokens depois da anterior; a última termina no fim do texto e pode ser menor.
     - O texto da janela vai do começo do primeiro token ao fim do último: pode cortar um
       Dispositivo, ou uma palavra, ao meio.
-    - A janela cobre todo Dispositivo de que tem pelo menos um caractere, em ordem.
-    - O artigo da janela é aquele de que ela mostra mais caracteres; no empate, o primeiro.
-    - Uma janela sem nenhum Dispositivo (só a quebra entre duas linhas) não vira Trecho.
+    - A janela cobre todo Dispositivo de que tem pelo menos um caractere, em ordem. O rótulo do
+      artigo ("Art. 50.") não é de nenhum Dispositivo: a janela que só pega ele não cobre o
+      caput. O rótulo de um parágrafo ou de um inciso é do próprio Dispositivo.
+    - O artigo da janela é aquele de que ela mostra mais caracteres de Dispositivos; no empate,
+      o primeiro.
+    - Uma janela sem nenhum Dispositivo (só a quebra entre duas linhas, ou o rótulo do artigo)
+      não vira Trecho.
 
     `posicoes_dos_tokens` devolve, para cada token, onde ele começa e termina no texto, no
     tokenizer do modelo de embedding (`Embedder.posicoes_dos_tokens`).
@@ -233,18 +238,23 @@ def dividir_em_janelas(
 
 
 def _texto_corrido(artigos: Sequence[ArtigoParaChunking]) -> tuple[str, list[_Linha]]:
-    """O texto da Norma, um Dispositivo por linha, e onde cada linha começa e termina."""
+    """O texto da Norma, um Dispositivo por linha, e onde cada Dispositivo começa e termina.
+
+    O rótulo do artigo abre a primeira linha dele, mas fica fora do Dispositivo dessa linha.
+    """
     partes: list[str] = []
     linhas: list[_Linha] = []
     posicao = 0
     for artigo in artigos:
         for i, dispositivo in enumerate(artigo.dispositivos):
-            texto = _linha(dispositivo)
-            if i == 0:
-                texto = f"{artigo.artigo.rotulo} {texto}"
             if partes:
                 partes.append("\n")
                 posicao += 1
+            if i == 0:
+                rotulo = f"{artigo.artigo.rotulo} "
+                partes.append(rotulo)
+                posicao += len(rotulo)
+            texto = _linha(dispositivo)
             partes.append(texto)
             linhas.append(
                 _Linha(posicao, posicao + len(texto), dispositivo.id_local, artigo.artigo.id_local)
@@ -254,12 +264,18 @@ def _texto_corrido(artigos: Sequence[ArtigoParaChunking]) -> tuple[str, list[_Li
 
 
 def _janela(texto: str, linhas: list[_Linha], inicio: int, fim: int) -> TrechoNovo | None:
-    """A janela entre os caracteres `inicio` e `fim`; None se ela não pega nenhuma linha."""
-    cobertas = [
-        (linha, min(linha.fim, fim) - max(linha.inicio, inicio))
-        for linha in linhas
-        if linha.inicio < fim and inicio < linha.fim
-    ]
+    """A janela entre os caracteres `inicio` e `fim`; None se não pega nenhum Dispositivo.
+
+    As linhas estão em ordem e não se sobrepõem: a busca binária acha a primeira que termina
+    depois do começo da janela, e a varredura para na primeira que começa depois do fim.
+    """
+    cobertas = []
+    for linha in linhas[bisect_right(linhas, inicio, key=lambda linha: linha.fim) :]:
+        if linha.inicio >= fim:
+            break
+        caracteres = min(linha.fim, fim) - max(linha.inicio, inicio)
+        if caracteres > 0:
+            cobertas.append((linha, caracteres))
     if not cobertas:
         return None
     por_artigo: dict[str, int] = {}

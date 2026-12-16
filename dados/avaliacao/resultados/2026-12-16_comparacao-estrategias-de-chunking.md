@@ -1,7 +1,7 @@
-| Execução | 2026-12-16_indexacao-10_embeddinggemma-300m-int8_v1_corte-2.0_conjunto-fase-2_recuperacao | 2026-12-16_indexacao-11_embeddinggemma-300m-int8_v1-sem-cabecalho_corte-2.0_conjunto-fase-2_recuperacao | 2026-12-16_indexacao-12_embeddinggemma-300m-int8_ingenuo_corte-2.0_conjunto-fase-2_recuperacao |
+| Execução | 2026-12-16_indexacao-10_embeddinggemma-300m-int8_v1_corte-2.0_conjunto-fase-2_recuperacao | 2026-12-16_indexacao-11_embeddinggemma-300m-int8_v1-sem-cabecalho_corte-2.0_conjunto-fase-2_recuperacao | 2026-12-16_indexacao-13_embeddinggemma-300m-int8_ingenuo_corte-2.0_conjunto-fase-2_recuperacao |
 | --- | --- | --- | --- |
-| Data | 2026-12-16 16:42 | 2026-12-16 16:43 | 2026-12-16 16:43 |
-| Indexação | 10 | 11 | 12 |
+| Data | 2026-12-16 16:42 | 2026-12-16 16:43 | 2026-12-16 17:25 |
+| Indexação | 10 | 11 | 13 |
 | Modelo de embedding | embeddinggemma-300m-int8, 768 dim., sha256 39e68d57 | embeddinggemma-300m-int8, 768 dim., sha256 39e68d57 | embeddinggemma-300m-int8, 768 dim., sha256 39e68d57 |
 | Chunking | v1 (limite_artigo=800, tamanho_janela=400) | v1-sem-cabecalho (limite_artigo=800, tamanho_janela=400) | ingenuo (sobreposicao=50, tamanho_janela=200) |
 | Corte de similaridade | 2,0 | 2,0 | 2,0 |
@@ -15,8 +15,8 @@
 | Respostas fora do formato | — | — | — |
 | Recusa correta | — | — | — |
 | Recusa indevida | — | — | — |
-| Latência da busca p50 (ms) | 305 | 325 | 300 |
-| Latência da busca p95 (ms) | 587 | 462 | 430 |
+| Latência da busca p50 (ms) | 305 | 325 | 499 |
+| Latência da busca p95 (ms) | 587 | 462 | 1000 |
 | Latência do LLM p50 (ms) | — | — | — |
 | Latência do LLM p95 (ms) | — | — | — |
 | recall@5, com história | 0,89 (19) | 0,84 (19) | 0,89 (19) |
@@ -32,7 +32,7 @@
 
 ### Posição do artigo esperado, por Pergunta respondível
 
-| Pergunta | Casos | 2026-12-16_indexacao-10_embeddinggemma-300m-int8_v1_corte-2.0_conjunto-fase-2_recuperacao | 2026-12-16_indexacao-11_embeddinggemma-300m-int8_v1-sem-cabecalho_corte-2.0_conjunto-fase-2_recuperacao | 2026-12-16_indexacao-12_embeddinggemma-300m-int8_ingenuo_corte-2.0_conjunto-fase-2_recuperacao |
+| Pergunta | Casos | 2026-12-16_indexacao-10_embeddinggemma-300m-int8_v1_corte-2.0_conjunto-fase-2_recuperacao | 2026-12-16_indexacao-11_embeddinggemma-300m-int8_v1-sem-cabecalho_corte-2.0_conjunto-fase-2_recuperacao | 2026-12-16_indexacao-13_embeddinggemma-300m-int8_ingenuo_corte-2.0_conjunto-fase-2_recuperacao |
 | --- | --- | ---: | ---: | ---: |
 | `geladeira-com-defeito-e-o-fabricante` | história, sinônimo leigo | 1 | 1 | 3 |
 | `tenis-que-nao-serviu-na-loja` | história, sinônimo leigo | 1 | 1 | 1 |

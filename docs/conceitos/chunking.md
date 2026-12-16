@@ -139,28 +139,29 @@ No ingênuo:
 - **A última janela** termina no fim da Norma e é menor que 200. Ela nunca fica contida na anterior: começa um passo depois dela e vai até o fim.
 - **Janela que começa ou termina no meio de um Dispositivo:** cobre o Dispositivo (seção 5.3).
 - **Janela que começa no meio de uma palavra:** o texto começa onde o token começa ("ir do contrato [...]").
-- **Janela que só pega a quebra de linha entre dois Dispositivos**, sem texto de nenhum: só acontece com janelas minúsculas; não vira Trecho, porque um Trecho sem Dispositivo é inválido.
+- **Janela que só pega a quebra de linha entre dois Dispositivos, ou só o rótulo de um artigo**, sem texto de nenhum Dispositivo: só acontece com janelas minúsculas; não vira Trecho, porque um Trecho sem Dispositivo é inválido.
+- **Janela que termina no rótulo do artigo seguinte** (o fim do caput do art. 48 e depois "Art. 49."): não cobre o caput dele, porque o rótulo do artigo não é de nenhum Dispositivo. O rótulo de um parágrafo ou de um inciso ("Parágrafo único.", "IV -") é do próprio Dispositivo.
 - **Artigo sem caput** (o primeiro Dispositivo vigente é um parágrafo): o rótulo do artigo vai no começo da linha do parágrafo.
 - **Empate no artigo da janela:** o primeiro, na ordem da Norma.
 - **Sobreposição maior ou igual ao tamanho:** o passo seria zero ou negativo, e a janela nunca andaria. É erro.
 
 ## 7. O que a medição mostrou
 
-Os números completos e a decisão estão no ADR 0008; a tabela do `comparar`, com a posição do artigo esperado em cada Pergunta, em `dados/avaliacao/resultados/2026-12-16_comparacao-estrategias-de-chunking.md`. As Indexações são a 10 (v1), a 11 (v1 sem cabeçalho) e a 12 (ingênuo), sem ativar.
+Os números completos e a decisão estão no ADR 0008; a tabela do `comparar`, com a posição do artigo esperado em cada Pergunta, em `dados/avaliacao/resultados/2026-12-16_comparacao-estrategias-de-chunking.md`. As Indexações são a 10 (v1), a 11 (v1 sem cabeçalho) e a 13 (ingênuo), sem ativar.
 
 | | v1 | v1 sem cabeçalho | ingênuo |
 | --- | ---: | ---: | ---: |
 | recall@5 | 0,89 | 0,86 | 0,89 |
 | MRR | 0,84 | 0,81 | 0,69 |
 | MRR contra o v1 | — | ganha 2, perde 4 (p = 0,688) | ganha 4, perde 11 (p = 0,118) |
-| Artigos diferentes nos 5 primeiros Trechos (média) | 4,6 | 4,6 | 9,6 |
+| Artigos diferentes nos 5 primeiros Trechos (média) | 4,6 | 4,6 | 9,5 |
 | Trechos | 4.739 | 4.683 | 3.834 |
 
 Contra o que a seção 5.5 esperava:
 
 - **O cabeçalho é maior do que parecia.** Ele tem, em média, 75 tokens: o nome oficial, o apelido e a hierarquia inteira ("LIVRO I - PARTE GERAL › TÍTULO II - DOS DIREITOS FUNDAMENTAIS › CAPÍTULO IV - DO DIREITO À EDUCAÇÃO › Art. 28."). Sem ele, o Trecho médio cai de 192 para 117 tokens, e o `indexar` vetoriza 40% menos texto (547 mil tokens contra 911 mil). São 56 Trechos a menos, de artigos que, sem o cabeçalho, cabem em menos janelas ou numa só.
 - **v1 sem cabeçalho: como esperado.** Uma Pergunta saiu dos 5 primeiros e nenhuma entrou; no MRR, 2 sobem e 4 descem. Nada disso é significativo. A que saiu é `taxa-extra-para-aluno-autista`, do 1º para o 19º lugar: a Pergunta fala de "escola" e "matrícula", e o art. 28 do Estatuto da Pessoa com Deficiência só diz "educação" no cabeçalho ("CAPÍTULO IV - DO DIREITO À EDUCAÇÃO"). É o caso em que o cabeçalho foi pensado para ajudar.
-- **Ingênuo: o recall@5 empatou, e o MRR caiu, como esperado.** O empate no recall@5 é a regra generosa da seção 5.4 trabalhando: cada janela leva, em média, 2,6 artigos, e os 5 primeiros Trechos cobrem 9,6 artigos, contra 4,6 no v1. O artigo certo chega, mas atrás: em 11 Perguntas ele desce, e em 4 sobe. Contando só o artigo da janela (a regra dura), o ingênuo cai para 0,77 de recall@5 e 0,60 de MRR, e a perda no MRR passa a ser significativa (sobe em 3, desce em 14, p = 0,013).
+- **Ingênuo: o recall@5 empatou, e o MRR caiu, como esperado.** O empate no recall@5 é a regra generosa da seção 5.4 trabalhando: cada janela leva, em média, 2,5 artigos, e os 5 primeiros Trechos cobrem 9,5 artigos, contra 4,6 no v1. O artigo certo chega, mas atrás: em 11 Perguntas ele desce, e em 4 sobe. Contando só o artigo da janela (a regra dura), o ingênuo cai para 0,77 de recall@5 e 0,60 de MRR, e a perda no MRR passa a ser significativa (sobe em 3, desce em 14, p = 0,013).
 - **Onde o ingênuo ganhou, a regra generosa explica.** Em `fiador-do-primo`, a 1ª janela do ingênuo começa assim: " de fiança concedida em contrato de locação.", as últimas palavras do inciso VII do art. 3º da Lei do Bem de Família, e segue com o art. 4º inteiro. Pela regra generosa, ela é do art. 3º, e a Pergunta acerta em 1º lugar (no v1, em 4º). Mas a janela não tem o caput, que diz que essas são as exceções à impenhorabilidade ("salvo se movido:"): é o inciso sem o caput da seção 1. Pela regra dura, o art. 3º fica em 11º.
 - **E onde o v1 perdeu, foi pela janela repetida.** Em `carencia-do-auxilio-doenca`, as 4 primeiras posições do v1 são janelas do art. 60 da Lei de Benefícios, todas começando pelo caput, que fala do auxílio-doença ("O auxílio-doença será devido ao segurado [...]"). O caput repetido, que mantém o sentido de cada janela, também faz as janelas do mesmo artigo ocuparem o topo juntas (`avaliacao.md`, seção 3). O ingênuo, sem caput repetido, pôs em 4º uma janela com os arts. 24 e 25, a definição de carência e a tabela dos prazos.
 - **A #46 também não se resolve pelo chunking.** `retirar-a-queixa-do-soco` e `medida-protetiva-contra-ex-namorado` ficam fora dos 20 nas três estratégias.
