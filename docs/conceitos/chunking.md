@@ -2,6 +2,8 @@
 
 Leitura para a issue #5. O código que você vai escrever é `dividir_em_trechos` em `api/src/artigocerto/busca/chunking.py`: recebe um artigo (com seus Dispositivos vigentes) e devolve os Trechos que vão para a busca.
 
+A seção 5 é da #70: duas estratégias novas ao lado do v1, o ingênuo e o v1 sem cabeçalho, para medir quanto cada decisão do v1 vale. A escolha, com os números, fica no ADR 0008.
+
 ## 1. Por que dividir
 
 A busca compara a Pergunta com cada **Trecho** (glossário). O tamanho do Trecho muda o que o vetor representa:
@@ -41,17 +43,106 @@ Tamanho dos 118 artigos vigentes do CDC, em tokens do EmbeddingGemma:
 
 No resto do Acervo da fase 1 o ramo das janelas já roda: na primeira Indexação, os arts. 5º, 52 e 55-J da LGPD e o art. 23 da Lei do Inquilinato viraram de 3 a 5 janelas cada. Ele importa de verdade com a CF na fase 2 (o art. 5º tem cerca de 13,5 mil caracteres).
 
-## 5. Como saber se ficou bom
+## 5. Comparar estratégias (#70)
 
-Não dá para saber olhando: é para isso que existe o Conjunto de avaliação. Na fase 2, o chunking v1 é comparado com uma **linha de base ingênua** (pedaços de tamanho fixo, por exemplo 1.000 caracteres com sobreposição de 200) e com variações (com e sem cabeçalho, limites diferentes), medindo o recall@5. A estratégia e os parâmetros ficam registrados na Indexação, então dá para ter as duas lado a lado no banco.
+Não dá para saber olhando se o v1 ficou bom: é para isso que existe o Conjunto de avaliação. O v1 tomou duas decisões que custam código: **respeitar os Dispositivos** (um Trecho por artigo, janelas que nunca cortam um inciso, caput repetido) e **pôr o cabeçalho de contexto**. A #70 mede quanto cada uma vale, tirando uma de cada vez.
 
-## 6. O que observar enquanto implementa
+### 5.1 As três estratégias
+
+| Estratégia | Nome na Indexação | O que muda em relação ao v1 |
+| --- | --- | --- |
+| v1 | `v1` | nada: a de produção (seção 2) |
+| v1 sem cabeçalho | `v1-sem-cabecalho` | tira o cabeçalho de contexto; o resto igual |
+| ingênuo | `ingenuo` | ignora os Dispositivos: corta o texto corrido da Norma em janelas fixas de tokens, sem cabeçalho |
+
+O ingênuo também não tem cabeçalho. Assim, cada par mede uma coisa só:
+
+- **v1 contra v1 sem cabeçalho:** quanto vale o cabeçalho.
+- **v1 sem cabeçalho contra ingênuo:** quanto vale respeitar os Dispositivos, sem o cabeçalho no meio.
+- **v1 contra ingênuo:** as duas decisões juntas, que é a pergunta de entrevista "por que não cortar em pedaços de tamanho fixo?".
+
+### 5.2 v1 sem cabeçalho
+
+O mesmo `dividir_em_trechos`, sem a primeira linha. O Trecho do art. 487 da CLT no v1 começa assim:
+
+```text
+Decreto-Lei nº 5.452, de 01 de maio de 1943 (CLT) › TÍTULO IV - DO CONTRATO INDIVIDUAL DO TRABALHO › CAPÍTULO VI - DO AVISO PRÉVIO › Art. 487.
+Não havendo prazo estipulado, a parte que, sem justo motivo, quiser rescindir o contrato, deverá avisar a outra [...]
+```
+
+Sem cabeçalho, começa direto em "Não havendo prazo estipulado". Some tudo o que a primeira linha trazia: o nome da Norma, o apelido, a hierarquia e o rótulo do artigo. As palavras "aviso prévio" só estavam no cabeçalho.
+
+Os limites continuam contando o texto que o modelo lê. Sem o cabeçalho, sobra espaço: um artigo que passava de 800 tokens por causa do cabeçalho pode caber inteiro, e uma janela pode levar uma unidade a mais. Por isso o número de Trechos pode mudar um pouco, e a comparação o registra.
+
+### 5.3 Ingênuo: janelas fixas de tokens
+
+É o que um tutorial de RAG faz com um PDF: junta o texto e corta a cada N tokens, com uma sobreposição entre uma janela e a seguinte para não perder o que cai na emenda.
+
+1. **O texto corrido da Norma.** Os artigos vigentes, na ordem, com os mesmos Dispositivos vigentes que o v1 usa, um Dispositivo por linha, como a lei se lê: "Art. 49. O consumidor pode desistir [...]", "Parágrafo único. Se o consumidor exercitar [...]", "Art. 50. [...]". O rótulo do artigo vai no começo da primeira linha dele. Sem títulos e capítulos, porque eles são a hierarquia do cabeçalho.
+2. **Janelas de 200 tokens com 50 de sobreposição.** A primeira janela vai do token 1 ao 200, a segunda do 151 ao 350, e assim por diante: um passo de 150. A última termina no fim da Norma e pode ser menor.
+3. **Por Norma.** Uma janela nunca junta duas Normas: cada Trecho pertence a uma Norma, e a Citação aponta a Norma.
+4. **Tokens do modelo de embedding**, como no v1: o tokenizer do EmbeddingGemma diz onde cada token começa e termina no texto, e a janela é o texto entre o começo do primeiro token e o fim do último. Ela pode começar ou terminar no meio de uma palavra ("desist|ir"): é o comportamento de um corte por tokens, e faz parte do que se mede.
+
+**Por que 200 e 50.** Um Trecho do v1 tem, em média, 192 tokens na Indexação 4 (cabeçalho incluído). Com janelas do mesmo tamanho, a comparação não mistura duas coisas: onde cortar e quanto texto cada Trecho leva. Uma janela de 800 tokens, por exemplo, diluiria o sentido (seção 1) e perderia por isso, e não por ignorar os Dispositivos. A sobreposição de um quarto fica perto do exemplo clássico de 1.000 caracteres com 200. O texto corrido das 19 Normas tem uns 575 mil tokens, o que dá cerca de 3.800 janelas, contra uns 4.740 Trechos do v1.
+
+**Quais Dispositivos a janela cobre.** Todo Dispositivo de que a janela tem pelo menos um token, mesmo que só um pedaço. Exemplo ilustrativo: uma janela que começa no meio do caput do art. 48 do CDC, pega o art. 49 inteiro e termina no rótulo "Art. 50." e no começo do caput dele cobre `art48_cpt`, `art49_cpt`, `art49_par1u` e `art50_cpt`. Por quê:
+
+- A Citação só pode apontar o que o LLM viu (seção 2, item 5). Um Dispositivo pela metade foi visto, em parte; deixá-lo de fora faria uma Citação legítima virar inválida.
+- É o lado generoso. Um critério mais duro ("pelo menos metade do Dispositivo") exigiria um número arbitrário e esconderia que a janela, de fato, mostrou aquele texto.
+
+O rótulo do artigo não é um Dispositivo que a janela cubra (o `indexar` rejeita o artigo como Dispositivo coberto): ele faz parte da primeira linha do artigo. Uma janela que só pega "Art. 50." no fim não cobre o art. 50.
+
+**O artigo da janela (`trecho.artigo_id`).** A coluna é obrigatória e aponta um artigo só. No ingênuo, é **o artigo de que a janela mostra mais texto**; no empate, o primeiro. No exemplo acima, o art. 49. Ele serve para o cartão e o prompt, que mostram o rótulo e a hierarquia de um artigo. As métricas não dependem dele (seção 5.4).
+
+O ingênuo é uma linha de base, não um candidato à produção: o cartão de Citação e o prompt supõem um artigo por Trecho, e o `indexar` se recusa a ativá-lo.
+
+### 5.4 O artigo esperado numa janela de vários artigos
+
+O recall@5 e o MRR perguntam se o Trecho é de um artigo esperado (`avaliacao.md`, seção 3). Até a #70, isso era o artigo do Trecho. No v1, todo Trecho tem um artigo só, e a pergunta tem uma resposta só. Numa janela do ingênuo, não: a do exemplo mostra o art. 49 inteiro, mas o artigo dela também poderia ser o 48.
+
+A regra passa a ser: **o Trecho é de um artigo esperado se o artigo dele, ou o artigo de algum Dispositivo que ele cobre, for esperado.** No v1, nada muda, porque todos os Dispositivos de um Trecho são do artigo dele: os resultados antigos dão os mesmos números. No ingênuo, a janela do exemplo acerta uma Pergunta que espera o art. 48, o 49 ou o 50.
+
+Essa regra também é generosa com o ingênuo: uma janela que só toca o fim do art. 48 conta como Trecho do art. 48, e cinco janelas cobrem mais artigos que cinco Trechos do v1. Se o ingênuo perder mesmo assim, a conclusão é segura. Se ele ganhar, é preciso olhar a regra dura também: o ADR mostra o recall@5 do ingênuo contando só o artigo da janela.
+
+### 5.5 O que se espera de cada uma
+
+Na linha de base (Indexação 4, 34 respondíveis), o v1 põe o artigo esperado nos 5 primeiros em 30 Perguntas.
+
+- **v1 sem cabeçalho: uma perda pequena, talvez nenhuma.** O cabeçalho ajuda quando a palavra da Pergunta está só nele: "aviso" no art. 487 da CLT ("CAPÍTULO VI - DO AVISO PRÉVIO"), "Maria da Penha" ou "Código de Trânsito" em Perguntas que citam a lei pelo nome. Mas a #46 já mostrou que tirar o cabeçalho quase não mexeu na posição do art. 4º da Lei do Inquilinato, e o cabeçalho também tem um custo: os 2.000 artigos do Código Civil começam com o mesmo nome, e o nome pesa mais num artigo curto do que no longo. Espera-se o mesmo recall@5, com algumas Perguntas trocando de lugar para os dois lados, e um MRR um pouco menor.
+- **Ingênuo: perde, principalmente no MRR.** Uma janela que junta o fim de um artigo com o começo de outro vira um vetor "no meio" dos dois assuntos (seção 1). Um inciso cortado longe do caput perde o "é vedado" que lhe dá sentido. Nos artigos curtos, que são a maioria, a janela de 200 tokens leva dois ou três artigos, e o artigo certo divide o vetor com os vizinhos. Com a regra generosa da seção 5.4, o recall@5 pode cair pouco; o MRR deve cair mais, porque o artigo certo chega, mas atrás. Contra o v1 sem cabeçalho, a diferença mede só o corte.
+
+### 5.6 Como a comparação é feita
+
+Como na comparação de modelos (`modelos-de-embedding.md`, seção 6), muda só o chunking:
+
+- **O mesmo modelo:** o EmbeddingGemma 300M int8 (ADR 0006), com os limites contados no tokenizer dele.
+- **O mesmo Acervo: as 19 Normas.** A Lei 12.506/2011 (#91) entrou no Acervo depois da Indexação 4, e o Conjunto da fase 2 espera `aviso-previo:art1` numa Pergunta. A #70 carrega só essa Norma no banco de dev (as outras 18 e os Trechos das Indexações 1 a 9 ficam como estão) e cria **três Indexações novas, sem ativar**: o v1, o v1 sem cabeçalho e o ingênuo. O v1 entra de novo porque a Indexação 4 não tem a Lei 12.506. A Indexação ativa continua a 4: a Indexação final, ativa, é da #74.
+- **O mesmo Conjunto:** `conjunto-fase-2.yaml`, 43 Perguntas, 35 respondíveis, com `avaliar --indexacao N --so-recuperacao` e sem o corte de similaridade (`CORTE_DISTANCIA=2`), como na #69.
+- **A tabela do `comparar`,** com o v1 na primeira coluna: cada estratégia contra ele, Pergunta por Pergunta, com o teste de sinal (`modelos-de-embedding.md`, seção 7). Uma segunda tabela põe o v1 sem cabeçalho na primeira coluna, para o par v1 sem cabeçalho contra ingênuo.
+- **O número de Trechos e o tamanho médio** de cada Indexação, porque a quantidade de texto por Trecho também muda a busca.
+
+Com 35 respondíveis, uma estratégia só é melhor ou pior com segurança se ganhar (ou perder) pelo menos 6 Perguntas a 0, ou algo equivalente. Quando a diferença não é significativa, fica o v1: ele é o que já está em produção, e o cabeçalho é o que a Citação mostra.
+
+## 6. Casos de borda
+
+No v1 (o que observar ao implementar):
 
 - Artigo só com caput.
 - Artigo que cabe inteiro (o caso de quase todo o CDC).
 - Artigo longo: toda janela começa pelo caput? Algum Dispositivo ficou de fora, ou em duas janelas?
 - Um inciso com alíneas que, sozinho, já passa de `tamanho_janela`.
-- O cabeçalho entra na conta de tokens?
+- O cabeçalho entra na conta de tokens? Sem cabeçalho, a conta é só do texto, e o mesmo artigo pode deixar de virar janelas.
+
+No ingênuo:
+
+- **Norma menor que uma janela** (a Lei 12.506, com uns 170 tokens): uma janela só, com a Norma inteira.
+- **A última janela** termina no fim da Norma e é menor que 200. Ela nunca fica contida na anterior: começa um passo depois dela e vai até o fim.
+- **Janela que começa ou termina no meio de um Dispositivo:** cobre o Dispositivo (seção 5.3).
+- **Janela que começa no meio de uma palavra:** o texto começa onde o token começa ("ir do contrato [...]").
+- **Janela que só pega a quebra de linha entre dois Dispositivos**, sem texto de nenhum: só acontece com janelas minúsculas; não vira Trecho, porque um Trecho sem Dispositivo é inválido.
+- **Artigo sem caput** (o primeiro Dispositivo vigente é um parágrafo): o rótulo do artigo vai no começo da linha do parágrafo.
+- **Empate no artigo da janela:** o primeiro, na ordem da Norma.
+- **Sobreposição maior ou igual ao tamanho:** o passo seria zero ou negativo, e a janela nunca andaria. É erro.
 
 ## 7. Para conseguir explicar numa entrevista
 
@@ -60,3 +151,9 @@ Não dá para saber olhando: é para isso que existe o Conjunto de avaliação. 
 - Por que limites em tokens do modelo de embedding, e não em caracteres?
 - Para que serve o cabeçalho de contexto?
 - Por que o Trecho precisa saber quais Dispositivos cobre?
+- Por que comparar três estratégias, e não só o v1 contra o ingênuo? O que cada par isola?
+- Por que o ingênuo usa janelas do tamanho médio de um Trecho do v1?
+- Uma janela corta um parágrafo ao meio: quais Dispositivos ela cobre, e por quê? Qual é o artigo dela?
+- Por que a regra "o Trecho é do artigo esperado se cobre algum Dispositivo dele" não muda os números do v1?
+- Se a regra é generosa com o ingênuo, por que isso deixa a conclusão mais segura, e não menos?
+- Quando duas estratégias empatam, qual fica, e por quê?
