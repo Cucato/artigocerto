@@ -10,21 +10,24 @@ from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 
 from artigocerto.busca.chunking import (
-    ESTRATEGIA,
-    LIMITE_ARTIGO_TOKENS,
-    TAMANHO_JANELA_TOKENS,
+    V1,
     ArtigoParaChunking,
+    Chunking,
+    ChunkingIngenuo,
+    ChunkingPorArtigo,
     TrechoNovo,
+    dividir_em_janelas,
     dividir_em_trechos,
 )
 from artigocerto.busca.embedding import Vetores, Vetorizador
 from artigocerto.normas.modelos import Dispositivo, Situacao, TipoDispositivo
 
 Divisor = Callable[[ArtigoParaChunking, Callable[[str], int], int, int], list[TrechoNovo]]
+"""Chunking por artigo: (artigo, contar_tokens, limite_artigo, tamanho_janela) → Trechos."""
 
 
 class TrechoInvalido(Exception):
-    """O chunking devolveu um Trecho vazio ou que cobre algo além dos Dispositivos do artigo."""
+    """O chunking devolveu um Trecho vazio, ou que cobre ou aponta algo fora do que recebeu."""
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ class RelatorioIndexacao:
 
 @dataclass
 class _ArtigoDoAcervo:
+    norma_id: int
     norma_nome_oficial: str
     norma_apelido: str
     artigo: Dispositivo
@@ -53,7 +57,8 @@ class _ArtigoDoAcervo:
 @dataclass(frozen=True)
 class _TrechoValidado:
     trecho: TrechoNovo
-    artigo: _ArtigoDoAcervo
+    artigo_id_banco: int
+    dispositivo_ids_banco: tuple[int, ...]
 
 
 _DISPOSITIVOS_VIGENTES = """
@@ -87,7 +92,11 @@ def _artigos_do_acervo(conexao: psycopg.Connection) -> list[_ArtigoDoAcervo]:
             chave = (linha["norma_id"], linha["artigo"])
             if dispositivo.tipo is TipoDispositivo.ARTIGO:
                 artigos[chave] = _ArtigoDoAcervo(
-                    linha["nome_oficial"], linha["apelido"], dispositivo, linha["id_banco"]
+                    linha["norma_id"],
+                    linha["nome_oficial"],
+                    linha["apelido"],
+                    dispositivo,
+                    linha["id_banco"],
                 )
             elif chave in artigos:
                 artigos[chave].dispositivos.append(dispositivo)
@@ -95,26 +104,90 @@ def _artigos_do_acervo(conexao: psycopg.Connection) -> list[_ArtigoDoAcervo]:
     return [a for a in artigos.values() if a.dispositivos]
 
 
-def _validar(trecho: TrechoNovo, artigo: _ArtigoDoAcervo) -> None:
+def _validar(trecho: TrechoNovo, artigos: list[_ArtigoDoAcervo], onde: str) -> _TrechoValidado:
+    """Confere o Trecho contra os artigos que o chunking recebeu e resolve os ids do banco.
+
+    No chunking por artigo, `artigos` é só o artigo dividido, e o Trecho não precisa dizer o
+    artigo. No ingênuo, são os da Norma, e o Trecho diz de qual deles é: um artigo que tenha
+    algum Dispositivo coberto por ele.
+    """
     if not trecho.texto.strip() or not trecho.dispositivos:
-        raise TrechoInvalido(f"{artigo.artigo.id_local}: Trecho vazio")
-    fora = set(trecho.dispositivos) - set(artigo.ids_banco)
+        raise TrechoInvalido(f"{onde}: Trecho vazio")
+    cobriveis = {i: id_banco for a in artigos for i, id_banco in a.ids_banco.items()}
+    fora = set(trecho.dispositivos) - set(cobriveis)
     if fora:
-        raise TrechoInvalido(f"{artigo.artigo.id_local}: Dispositivos de fora: {sorted(fora)}")
+        raise TrechoInvalido(f"{onde}: Dispositivos de fora: {sorted(fora)}")
+    por_id = {a.artigo.id_local: a for a in artigos}
+    if trecho.artigo is None and len(artigos) == 1:
+        artigo = artigos[0]
+    elif trecho.artigo is not None and trecho.artigo in por_id:
+        artigo = por_id[trecho.artigo]
+    else:
+        raise TrechoInvalido(f"{onde}: artigo do Trecho de fora: {trecho.artigo}")
+    if not set(trecho.dispositivos) & set(artigo.ids_banco):
+        raise TrechoInvalido(f"{onde}: o Trecho não cobre nada do artigo {trecho.artigo}")
+    return _TrechoValidado(
+        trecho, artigo.artigo_id_banco, tuple(cobriveis[i] for i in trecho.dispositivos)
+    )
+
+
+def _por_artigo(
+    artigos: list[_ArtigoDoAcervo],
+    vetorizador: Vetorizador,
+    chunking: ChunkingPorArtigo,
+    dividir: Divisor | None,
+) -> list[_TrechoValidado]:
+    def v1(
+        artigo: ArtigoParaChunking, contar: Callable[[str], int], limite: int, janela: int
+    ) -> list[TrechoNovo]:
+        return dividir_em_trechos(artigo, contar, limite, janela, cabecalho=chunking.cabecalho)
+
+    divisor = dividir or v1
+    return [
+        _validar(trecho, [artigo], artigo.artigo.id_local)
+        for artigo in artigos
+        for trecho in divisor(
+            artigo.para_chunking(),
+            vetorizador.contar_tokens,
+            chunking.limite_artigo,
+            chunking.tamanho_janela,
+        )
+    ]
+
+
+def _em_janelas(
+    artigos: list[_ArtigoDoAcervo], vetorizador: Vetorizador, chunking: ChunkingIngenuo
+) -> list[_TrechoValidado]:
+    """O ingênuo corta cada Norma inteira: uma janela nunca junta duas Normas."""
+    normas: dict[int, list[_ArtigoDoAcervo]] = {}
+    for artigo in artigos:
+        normas.setdefault(artigo.norma_id, []).append(artigo)
+    return [
+        _validar(trecho, da_norma, da_norma[0].norma_apelido)
+        for da_norma in normas.values()
+        for trecho in dividir_em_janelas(
+            [a.para_chunking() for a in da_norma],
+            vetorizador.posicoes_dos_tokens,
+            chunking.tamanho_janela,
+            chunking.sobreposicao,
+        )
+    ]
 
 
 def indexar(
     conexao: psycopg.Connection,
     vetorizador: Vetorizador,
-    dividir: Divisor = dividir_em_trechos,
-    limite_artigo: int = LIMITE_ARTIGO_TOKENS,
-    tamanho_janela: int = TAMANHO_JANELA_TOKENS,
+    dividir: Divisor | None = None,
     ativar: bool = True,
+    chunking: Chunking = V1,
 ) -> RelatorioIndexacao:
     """Gera uma nova Indexação e, com `ativar`, a põe no lugar da ativa.
 
     Sem `ativar`, a nova fica ao lado (ADR 0004): a API continua com a ativa, e a avaliação mede
-    a nova pelo id, como na comparação de modelos (#69).
+    a nova pelo id, como nas comparações de modelos (#69) e de estratégias de chunking (#70).
+
+    `chunking` é a estratégia, com os parâmetros que a Indexação registra. `dividir` troca a
+    função do chunking por artigo por outra (os testes usam uma falsa); o ingênuo o ignora.
 
     A conexão precisa estar em autocommit: a escrita acontece numa única transação no fim, e o
     cálculo dos embeddings (lento) não pode segurar uma transação aberta antes dela.
@@ -123,16 +196,12 @@ def indexar(
         raise ValueError("indexar precisa de uma conexão em autocommit, fora de transação")
     register_vector(conexao)
     artigos = _artigos_do_acervo(conexao)
-    validados: list[_TrechoValidado] = []
-    for artigo in artigos:
-        for trecho in dividir(
-            artigo.para_chunking(), vetorizador.contar_tokens, limite_artigo, tamanho_janela
-        ):
-            _validar(trecho, artigo)
-            validados.append(_TrechoValidado(trecho, artigo))
+    if isinstance(chunking, ChunkingIngenuo):
+        validados = _em_janelas(artigos, vetorizador, chunking)
+    else:
+        validados = _por_artigo(artigos, vetorizador, chunking, dividir)
     vetores = vetorizador.vetorizar_trechos([v.trecho.texto for v in validados])
 
-    parametros = {"limite_artigo": limite_artigo, "tamanho_janela": tamanho_janela}
     with conexao.transaction(), conexao.cursor() as cursor:
         cursor.execute(
             """
@@ -144,8 +213,8 @@ def indexar(
             """,
             {
                 **asdict(vetorizador.identidade),
-                "estrategia": ESTRATEGIA,
-                "parametros": json.dumps(parametros),
+                "estrategia": chunking.estrategia,
+                "parametros": json.dumps(chunking.parametros),
             },
         )
         indexacao_id = cursor.fetchone()[0]  # type: ignore[index]
@@ -172,7 +241,7 @@ def _inserir_trechos(
         [
             (
                 indexacao_id,
-                v.artigo.artigo_id_banco,
+                v.artigo_id_banco,
                 v.trecho.texto,
                 vetorizador.contar_tokens(v.trecho.texto),
                 vetor,
@@ -189,8 +258,8 @@ def _inserir_trechos(
     cursor.executemany(
         "INSERT INTO trecho_dispositivo (trecho_id, dispositivo_id) VALUES (%s, %s)",
         [
-            (trecho_id, v.artigo.ids_banco[id_local])
+            (trecho_id, dispositivo_id)
             for trecho_id, v in zip(trecho_ids, validados, strict=True)
-            for id_local in v.trecho.dispositivos
+            for dispositivo_id in v.dispositivo_ids_banco
         ],
     )

@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from artigocerto.avaliacao.coleta import ResultadoColetado
+from artigocerto.avaliacao.coleta import ResultadoColetado, TrechoColetado
 from artigocerto.avaliacao.conjunto import TipoDePergunta, pertence_ao_artigo
 from artigocerto.resposta.fluxo import Citacao
 
@@ -72,7 +72,8 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     - Uma métrica sem nenhuma Pergunta no denominador fica None, nunca 0 nem divisão por zero
       (ex.: um Conjunto sem Perguntas não respondíveis não tem Recusa correta).
     - Na posição do MRR e no recall@5 conta a posição do Trecho; várias janelas do mesmo artigo
-      ocupam várias posições.
+      ocupam várias posições. Um Trecho é de um artigo esperado se cobre algum Dispositivo
+      dele (`artigos_do_trecho`), mesmo que o artigo do Trecho seja outro (#70).
     - Acerto de artigo e de Dispositivo dividem por todas as respondíveis (com Dispositivos
       esperados, no segundo caso): uma Recusa conta como erro, mesmo que traga Citações.
     - Acerto de Dispositivo exige o id exato de um Dispositivo esperado.
@@ -212,10 +213,24 @@ def problemas_de_formato(resposta: str, citacoes: Sequence[Citacao]) -> list[Pro
     return problemas
 
 
+def artigos_do_trecho(trecho: TrechoColetado) -> tuple[str, ...]:
+    """O artigo do Trecho e os artigos dos Dispositivos que ele cobre, sem repetir (#70).
+
+    No v1, todos os Dispositivos são do artigo do Trecho, e sai só ele. Uma janela do chunking
+    ingênuo pode cobrir Dispositivos de vários artigos (docs/conceitos/chunking.md, seção 5.4).
+    O id do artigo é o do Dispositivo até o primeiro "_", como em `pertence_ao_artigo`.
+    """
+    return tuple(dict.fromkeys([trecho.artigo, *(d.split("_", 1)[0] for d in trecho.dispositivos)]))
+
+
 def posicao_do_esperado(resultado: ResultadoColetado) -> int | None:
-    """Posição (a partir de 1) do primeiro Trecho de um artigo esperado; None se nenhum veio."""
+    """Posição (a partir de 1) do primeiro Trecho de um artigo esperado; None se nenhum veio.
+
+    O Trecho é de um artigo esperado se algum de `artigos_do_trecho` for esperado.
+    """
+    esperados = set(resultado.pergunta.artigos)
     for posicao, trecho in enumerate(resultado.trechos, start=1):
-        if trecho.artigo in resultado.pergunta.artigos:
+        if esperados.intersection(artigos_do_trecho(trecho)):
             return posicao
     return None
 

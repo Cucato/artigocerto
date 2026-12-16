@@ -74,6 +74,9 @@ class VetorizadorComCache:
     def contar_tokens(self, texto: str) -> int:
         return self._vetorizador.contar_tokens(texto)
 
+    def posicoes_dos_tokens(self, texto: str) -> list[tuple[int, int]]:
+        return self._vetorizador.posicoes_dos_tokens(texto)
+
     def vetorizar_perguntas(self, perguntas: list[str]) -> Vetores:
         return self._vetorizador.vetorizar_perguntas(perguntas)
 

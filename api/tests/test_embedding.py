@@ -6,6 +6,7 @@ exceto com EXIGIR_MODELO=1 (o CI define), em que a ausência vira falha.
 
 import hashlib
 import json
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -59,6 +60,19 @@ def test_pergunta_e_trecho_usam_prompts_diferentes(embedder: Embedder) -> None:
 def test_contar_tokens_usa_o_tokenizer_do_modelo(embedder: Embedder) -> None:
     assert embedder.contar_tokens("O consumidor pode desistir do contrato") < 15
     assert embedder.contar_tokens("") == 0
+
+
+def test_posicoes_dos_tokens_cobrem_o_texto_na_ordem(embedder: Embedder) -> None:
+    # O chunking ingênuo (#70) corta o texto pelas posições: um token por posição, em ordem,
+    # e a quebra de linha é um token próprio.
+    texto = "O consumidor pode desistir do contrato.\nParágrafo único. Se o consumidor"
+    posicoes = embedder.posicoes_dos_tokens(texto)
+
+    assert len(posicoes) == embedder.contar_tokens(texto)
+    assert posicoes[0][0] == 0 and posicoes[-1][1] == len(texto)
+    assert all(fim <= inicio for (_, fim), (inicio, _) in pairwise(posicoes))
+    assert any(texto[inicio:fim] == "\n" for inicio, fim in posicoes)
+    assert embedder.posicoes_dos_tokens("") == []
 
 
 def test_vetor_nao_depende_do_lote(embedder: Embedder) -> None:
