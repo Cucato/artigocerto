@@ -242,12 +242,12 @@ def _media(valores: Sequence[float]) -> float | None:
     return sum(valores) / len(valores) if valores else None
 
 
-def percentil(amostras: Sequence[float], percentil: int) -> float:
-    """Posição mais próxima: o menor valor com pelo menos `percentil`% das amostras até ele.
+def percentil(amostras: Sequence[float], p: int) -> float:
+    """Posição mais próxima: o menor valor com pelo menos `p`% das amostras até ele.
 
     Devolve sempre uma latência que aconteceu. Aritmética inteira na posição, para 95% de 20
     dar exatamente a 19ª.
     """
     ordenadas = sorted(amostras)
-    posicao = -(-percentil * len(ordenadas) // 100)
+    posicao = -(-p * len(ordenadas) // 100)
     return ordenadas[max(posicao, 1) - 1]

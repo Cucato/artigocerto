@@ -86,7 +86,7 @@ A medição calcula o recall por Pergunta e mostra a média, o mínimo e quantas
 
 ### 6.1 Casos de borda do recall
 
-- **Empate na fronteira.** Se o 20º e o 21º Trecho estão à mesma distância da Pergunta, a exata escolhe um deles, e o HNSW pode escolher o outro. Os dois estão certos. Um Trecho do HNSW que empata (até 0,000001) com o último da exata conta como achado.
+- **Empate na fronteira.** Se o 20º e o 21º Trecho estão à mesma distância da Pergunta, a exata escolhe um deles, e o HNSW pode escolher o outro. Os dois estão certos. Um Trecho do HNSW que empata (até 0,000001) com o último da exata conta como achado, mas só no lugar de um Trecho empatado que o HNSW deixou de fora. Se o HNSW perdeu um Trecho mais próximo, a 0,45, e trouxe um a mais empatado na fronteira, a 0,50, o empate não cobre a perda.
 - **Indexação com menos de 20 Trechos.** O denominador é o que a exata devolveu. Com 4 Trechos, o recall é sobre 4.
 - **HNSW devolve menos Trechos.** Os que faltam contam como perdidos. Acontece com `ef_search` abaixo do limite, e a medição recusa esse caso antes de começar.
 - **Busca exata sem nenhum Trecho.** Não há o que medir: o recall fica vazio, nunca 0 nem 1.
@@ -98,7 +98,8 @@ A latência que interessa é a da consulta de similaridade, não a da busca inte
 Para a comparação ser justa:
 
 - **A mesma consulta.** A busca exata e o HNSW rodam a mesma `buscar_similares` da API. Só muda o que o PostgreSQL pode usar (seção 8).
-- **As mesmas idas e voltas ao banco.** Toda variante faz os mesmos `SET LOCAL` num savepoint, para nenhuma pagar uma ida e volta a mais.
+- **Só a consulta no cronômetro.** Cada variante prepara o terreno com `SET LOCAL` num savepoint, e o cronômetro só pega a chamada a `buscar_similares`. O HNSW leva menos de 1 ms: quatro idas e voltas ao banco a mais, de uns 0,3 ms cada, dobrariam o número dele.
+- **Sem consulta preparada.** O psycopg prepara uma consulta repetida na mesma conexão, e o PostgreSQL pode guardar um plano genérico. Um plano guardado não muda quando um `SET LOCAL` muda: a variante do HNSW poderia rodar o plano da exata. A medição desliga a preparação na sua conexão.
 - **Variantes intercaladas.** Em cada rodada, a medição passa por todas as variantes, Pergunta por Pergunta. Se outro programa ocupar a CPU no meio, todas as variantes pagam igual. Medir todas as rodadas da exata e depois todas as do HNSW colocaria a interferência numa só.
 - **Cache quente.** A passada do recall roda antes e traz o índice e a tabela para a memória.
 - **Condições registradas.** CPUs, sistema, versões do PostgreSQL e do pgvector, e o que mais estava rodando. Latência medida com outro container indexando não se compara com latência medida com a máquina parada.
@@ -121,7 +122,7 @@ O HNSW custaria 1.017 nessa conta, e a busca exata, 836. O planejador escolhe a 
 
 Duas consequências:
 
-- **Para medir o HNSW, é preciso forçá-lo.** A medição desliga a ordenação (`SET LOCAL enable_sort = off`): o único caminho que entrega os Trechos já ordenados é o índice. Para a referência, desliga os índices (`SET LOCAL enable_indexscan = off`), e o PostgreSQL volta à busca exata. Uma terceira variante não força nada e mostra o que o planejador escolheria.
+- **Para medir o HNSW, é preciso forçá-lo.** A medição desliga a ordenação (`SET LOCAL enable_sort = off`): o único caminho que entrega os Trechos já ordenados é o índice. Para a referência, desliga os índices (`SET LOCAL enable_indexscan = off`), e o PostgreSQL volta à busca exata. O plano dela usa um `Bitmap Heap Scan` em `trecho_por_indexacao`, e não o `Index Scan` do plano acima, mas lê os mesmos Trechos e faz a mesma conta de distâncias. Uma terceira variante não força nada e mostra o que o planejador escolheria.
 - **Com o índice em produção, a troca seria silenciosa.** Quando o Acervo crescer, a busca exata fica mais cara na conta do planejador, e um dia ele passa a usar o HNSW, sem nenhuma mudança no código. Se o recall com aquele `ef_search` for baixo, a qualidade cai sem aviso.
 
 ## 9. Construir o índice só para medir

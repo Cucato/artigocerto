@@ -37,6 +37,7 @@ from artigocerto.avaliacao.hnsw import (
     MedidaDoBanco,
     gravar_medicao,
     medir_hnsw,
+    validar_medicao,
 )
 from artigocerto.avaliacao.metricas import calcular_metricas, distancia_do_1o
 from artigocerto.avaliacao.relatorio import (
@@ -533,8 +534,15 @@ def medir_indice_hnsw(
             rotulo=f"hnsw-m{m}-efc{ef_construction}",
         )
     )
-    if destino.exists():
-        _resultado_ja_existe(ResultadoJaExiste(str(destino)))
+    try:
+        destino_livre(destino.parent, destino.name)
+    except ResultadoJaExiste as erro:
+        _resultado_ja_existe(erro)
+    try:
+        validar_medicao(efs, repeticoes, LIMITE_TRECHOS, m, ef_construction, indexacao.dimensao)
+    except ValueError as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
     try:
         embedder = Embedder(configuracao.diretorio_modelo)
     except (ModeloAusente, ModeloCorrompido) as erro:

@@ -17,7 +17,11 @@ from psycopg import AsyncConnection, sql
 
 from artigocerto.avaliacao.consultas import DescricaoDaIndexacao
 from artigocerto.avaliacao.metricas import percentil
-from artigocerto.avaliacao.relatorio import ResultadoJaExiste, descrever_chunking
+from artigocerto.avaliacao.relatorio import (
+    ResultadoJaExiste,
+    descrever_chunking,
+    formatar_distancia,
+)
 from artigocerto.busca.consultas import (
     IndexacaoAtiva,
     TrechoSimilar,
@@ -52,26 +56,35 @@ def recall_contra_exata(
     - O denominador é o que a busca exata devolveu: numa Indexação com menos Trechos que o
       limite, são todos eles. Sem nenhum, não há o que medir (None).
     - Um Trecho aproximado fora da lista exata conta como achado se empata com o último dela:
-      com dois Trechos à mesma distância na fronteira, qualquer um dos dois está certo.
+      com dois Trechos à mesma distância na fronteira, qualquer um dos dois está certo. Mas só
+      no lugar de um Trecho empatado que o HNSW deixou de fora: um empate não cobre a falta de
+      um Trecho mais próximo.
     - Se o HNSW devolve menos Trechos que a busca exata, os que faltam contam como perdidos.
     """
     if not exatos:
         return None
-    ids = {e.trecho_id for e in exatos}
     fronteira = exatos[-1].distancia
-    achados = sum(
-        1
-        for a in aproximados[: len(exatos)]
-        if a.trecho_id in ids or abs(a.distancia - fronteira) <= TOLERANCIA_EMPATE
-    )
-    return achados / len(exatos)
+
+    def empata(trecho: TrechoSimilar) -> bool:
+        return abs(trecho.distancia - fronteira) <= TOLERANCIA_EMPATE
+
+    ids_exatos = {e.trecho_id for e in exatos}
+    devolvidos = aproximados[: len(exatos)]
+    ids_devolvidos = {a.trecho_id for a in devolvidos}
+    em_comum = len(ids_exatos & ids_devolvidos)
+    empatados_a_mais = sum(1 for a in devolvidos if a.trecho_id not in ids_exatos and empata(a))
+    empatados_perdidos = sum(1 for e in exatos if e.trecho_id not in ids_devolvidos and empata(e))
+    return (em_comum + min(empatados_a_mais, empatados_perdidos)) / len(exatos)
 
 
 class Plano(StrEnum):
     """Como a medição deixa o PostgreSQL escolher o caminho da consulta."""
 
     EXATA = "exata"
-    """Índices desligados (`enable_indexscan = off`): a busca exata, a da API."""
+    """Índices desligados (`enable_indexscan = off`): a busca exata, a referência.
+
+    O plano troca o `Index Scan` em `trecho_por_indexacao` da API por um `Bitmap Heap Scan` no
+    mesmo índice: os mesmos Trechos, a mesma conta de distâncias."""
     HNSW = "hnsw"
     """Ordenação desligada (`enable_sort = off`): o único plano que não ordena é o do HNSW."""
     PLANEJADOR = "planejador"
@@ -145,8 +158,11 @@ class MedicaoDoHnsw:
     medida: MedidaDoBanco
 
 
-async def _definir_ef_search(conexao: AsyncConnection, ef_search: int) -> None:
+async def _configurar(conexao: AsyncConnection, plano: Plano, ef_search: int) -> None:
+    await conexao.execute(_FORCAR[plano])
     await conexao.execute(sql.SQL("SET LOCAL hnsw.ef_search = {}").format(sql.Literal(ef_search)))
+    # Ligada, a varredura iterativa (pgvector 0.8) passaria do `ef_search` que se quer medir.
+    await conexao.execute("SET LOCAL hnsw.iterative_scan = off")
 
 
 async def _buscar(
@@ -155,16 +171,18 @@ async def _buscar(
     vetor: Vetores,
     limite: int,
     variante: Variante,
-) -> list[TrechoSimilar]:
-    """A consulta da API (`buscar_similares`), com o plano e o `ef_search` da variante.
+) -> tuple[list[TrechoSimilar], float]:
+    """A consulta da API (`buscar_similares`) com o plano e o `ef_search` da variante, e quanto
+    ela levou, em ms.
 
-    Os `SET LOCAL` vivem num savepoint desfeito no fim: a próxima variante começa do zero. Toda
-    variante faz os mesmos dois, para pagar as mesmas idas e voltas ao banco.
+    Os `SET LOCAL` vivem num savepoint desfeito no fim: a próxima variante começa do zero. O
+    cronômetro só pega a consulta, sem o savepoint e os `SET`.
     """
     async with conexao.transaction(force_rollback=True):
-        await conexao.execute(_FORCAR[variante.plano])
-        await _definir_ef_search(conexao, variante.ef_search or EF_SEARCH_PADRAO)
-        return await buscar_similares(conexao, indexacao, vetor, limite)
+        await _configurar(conexao, variante.plano, variante.ef_search or EF_SEARCH_PADRAO)
+        inicio = time.perf_counter()
+        similares = await buscar_similares(conexao, indexacao, vetor, limite)
+        return similares, (time.perf_counter() - inicio) * 1000
 
 
 _VETOR_NO_PLANO = re.compile(r"'\[[^\]]*\]'::vector")
@@ -175,14 +193,50 @@ async def _plano(
 ) -> str:
     """O EXPLAIN ANALYZE da consulta da API, sem os números do vetor da Pergunta."""
     async with conexao.transaction(force_rollback=True):
-        await conexao.execute(_FORCAR[plano])
-        await _definir_ef_search(conexao, EF_SEARCH_PADRAO)
+        await _configurar(conexao, plano, EF_SEARCH_PADRAO)
         cursor = await conexao.execute(
             sql.SQL("EXPLAIN ANALYZE ") + consulta_de_similares(indexacao),
             {"pergunta": vetor, "limite": limite},
         )
         linhas = [str(linha[0]) for linha in await cursor.fetchall()]
     return _VETOR_NO_PLANO.sub("'[vetor da Pergunta]'::vector", "\n".join(linhas))
+
+
+MAXIMO_M = 100
+MAXIMO_EF_CONSTRUCTION = 1000
+MAXIMO_DIMENSOES = 2000
+"""O HNSW do tipo `vector` não indexa mais dimensões que isto (o `halfvec` vai até 4.000)."""
+
+
+def validar_medicao(
+    efs_search: Sequence[int],
+    repeticoes: int,
+    limite: int,
+    m: int,
+    ef_construction: int,
+    dimensao: int,
+) -> None:
+    """`ValueError` com o motivo, para o que o pgvector recusaria ou a medição não mediria."""
+    if not efs_search:
+        raise ValueError("nenhum ef_search para medir")
+    if len(set(efs_search)) != len(efs_search):
+        raise ValueError("ef_search repetido")
+    if min(efs_search) < limite:
+        # O HNSW nunca devolve mais Trechos que a sua lista de candidatos.
+        raise ValueError(f"ef_search abaixo do limite ({limite}): o HNSW devolveria menos")
+    if max(efs_search) > MAXIMO_EF_SEARCH:
+        raise ValueError(f"ef_search acima de {MAXIMO_EF_SEARCH}, o máximo do pgvector")
+    if repeticoes < 1:
+        raise ValueError("pelo menos uma rodada de latência")
+    if not 2 <= m <= MAXIMO_M:
+        raise ValueError(f"m fora de 2 a {MAXIMO_M}, o que o pgvector aceita")
+    if not 2 * m <= ef_construction <= MAXIMO_EF_CONSTRUCTION:
+        raise ValueError(
+            f"ef_construction fora de 2 vezes m ({2 * m}) a {MAXIMO_EF_CONSTRUCTION},"
+            " o que o pgvector aceita"
+        )
+    if dimensao > MAXIMO_DIMENSOES:
+        raise ValueError(f"{dimensao} dimensões: o HNSW de `vector` vai até {MAXIMO_DIMENSOES}")
 
 
 async def medir_hnsw(
@@ -205,27 +259,43 @@ async def medir_hnsw(
       planejador escolheria sozinho, com o índice e o `ef_search` padrão. Forçar é preciso
       porque, com poucos Trechos, o planejador pode preferir a busca exata, e aí a linha não
       mediria o HNSW.
+    - Sem consulta preparada: o psycopg prepara uma consulta repetida, e o PostgreSQL pode
+      guardar um plano genérico que não muda mais com os `SET LOCAL` das variantes.
     - Recall: uma passada por Pergunta e variante, contra a busca exata.
     - Latência: `repeticoes` rodadas; em cada uma, todas as variantes, Pergunta por Pergunta.
       Intercalar as variantes espalha igualmente entre elas o que mais estiver usando a CPU. A
       passada do recall aquece o cache antes das rodadas medidas.
     """
-    if not efs_search:
-        raise ValueError("nenhum ef_search para medir")
-    if min(efs_search) < limite:
-        # O HNSW nunca devolve mais Trechos que a sua lista de candidatos.
-        raise ValueError(f"ef_search abaixo do limite ({limite}): o HNSW devolveria menos")
-    if max(efs_search) > MAXIMO_EF_SEARCH:
-        raise ValueError(f"ef_search acima de {MAXIMO_EF_SEARCH}, o máximo do pgvector")
+    validar_medicao(efs_search, repeticoes, limite, m, ef_construction, indexacao.dimensao)
     if len(vetores) == 0:
         raise ValueError("nenhuma Pergunta para medir")
-    nome = nome_do_indice_hnsw(indexacao.id)
-    exata = Variante(Plano.EXATA, None)
     variantes = [
-        exata,
+        Variante(Plano.EXATA, None),
         *(Variante(Plano.HNSW, ef) for ef in efs_search),
         Variante(Plano.PLANEJADOR, EF_SEARCH_PADRAO),
     ]
+    preparar = conexao.prepare_threshold
+    conexao.prepare_threshold = None
+    try:
+        return await _medir(
+            conexao, indexacao, vetores, variantes, repeticoes, limite, m, ef_construction
+        )
+    finally:
+        conexao.prepare_threshold = preparar
+
+
+async def _medir(
+    conexao: AsyncConnection,
+    indexacao: IndexacaoAtiva,
+    vetores: Vetores,
+    variantes: list[Variante],
+    repeticoes: int,
+    limite: int,
+    m: int,
+    ef_construction: int,
+) -> MedidaDoBanco:
+    nome = nome_do_indice_hnsw(indexacao.id)
+    exata = variantes[0]
     async with conexao.transaction(force_rollback=True):
         cursor = await conexao.execute("SELECT to_regclass(%s) IS NOT NULL", (nome,))
         if (await cursor.fetchone() or (False,))[0]:
@@ -241,11 +311,13 @@ async def medir_hnsw(
         )
         tamanho, trechos = await cursor.fetchone() or (0, 0)
 
-        exatos = [await _buscar(conexao, indexacao, v, limite, exata) for v in vetores]
+        exatos = [(await _buscar(conexao, indexacao, v, limite, exata))[0] for v in vetores]
         recalls: dict[str, list[float | None]] = {}
         for variante in variantes[1:]:
             recalls[variante.rotulo] = [
-                recall_contra_exata(exato, await _buscar(conexao, indexacao, v, limite, variante))
+                recall_contra_exata(
+                    exato, (await _buscar(conexao, indexacao, v, limite, variante))[0]
+                )
                 for exato, v in zip(exatos, vetores, strict=True)
             ]
 
@@ -253,9 +325,8 @@ async def medir_hnsw(
         for _ in range(repeticoes):
             for variante in variantes:
                 for v in vetores:
-                    inicio = time.perf_counter()
-                    await _buscar(conexao, indexacao, v, limite, variante)
-                    tempos[variante.rotulo].append((time.perf_counter() - inicio) * 1000)
+                    _, ms = await _buscar(conexao, indexacao, v, limite, variante)
+                    tempos[variante.rotulo].append(ms)
 
         planos = {p.value: await _plano(conexao, indexacao, vetores[0], limite, p) for p in Plano}
 
@@ -300,7 +371,7 @@ def gravar_medicao(destino: Path, medicao: MedicaoDoHnsw) -> None:
 
 
 _NOME_DO_PLANO = {
-    Plano.EXATA: "exata (a da API)",
+    Plano.EXATA: "exata",
     Plano.HNSW: "HNSW (forçado)",
     Plano.PLANEJADOR: "planejador (com o índice, nada forçado)",
 }
@@ -341,8 +412,8 @@ def tabela_da_medicao(medicao: MedicaoDoHnsw) -> str:
             celulas = [
                 _NOME_DO_PLANO[linha.plano],
                 str(linha.ef_search),
-                _fracao(linha.recall_medio),
-                _fracao(linha.recall_minimo),
+                formatar_distancia(linha.recall_medio),
+                formatar_distancia(linha.recall_minimo),
                 f"{linha.perguntas_completas} de {perguntas}",
             ]
         celulas += [_decimal(linha.latencia_p50_ms, 1), _decimal(linha.latencia_p95_ms, 1)]
@@ -363,7 +434,9 @@ def tabela_da_medicao(medicao: MedicaoDoHnsw) -> str:
         if all(v is None or v == 1 for v in valores):
             continue
         perdas += 1
-        linhas.append(f"| {pergunta} | " + " | ".join(_fracao(v) for v in valores) + " |")
+        linhas.append(
+            f"| {pergunta} | " + " | ".join(formatar_distancia(v) for v in valores) + " |"
+        )
     if not perdas:
         linhas.append("| nenhuma | " + " | ".join("—" for _ in rotulos) + " |")
     linhas += [
@@ -383,10 +456,6 @@ def tabela_da_medicao(medicao: MedicaoDoHnsw) -> str:
             "```",
         ]
     return "\n".join(linhas) + "\n"
-
-
-def _fracao(valor: float | None) -> str:
-    return "—" if valor is None else _decimal(valor, 3)
 
 
 def _decimal(valor: float, casas: int) -> str:

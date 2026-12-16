@@ -23,6 +23,7 @@ from artigocerto.avaliacao.hnsw import (
     gravar_medicao,
     medir_hnsw,
     recall_contra_exata,
+    validar_medicao,
 )
 from artigocerto.avaliacao.relatorio import ResultadoJaExiste
 from artigocerto.busca.consultas import (
@@ -60,6 +61,14 @@ def test_empate_na_fronteira_conta_como_achado() -> None:
     aproximados = _trechos((1, 0.40), (2, 0.42), (3, 0.45), (7, 0.50))
 
     assert recall_contra_exata(EXATOS, aproximados) == 1
+
+
+def test_empate_nao_cobre_a_falta_de_um_trecho_mais_proximo() -> None:
+    # O HNSW perdeu o 3 (0,45) e trouxe o 7, empatado com o 4 na fronteira, que ele também
+    # trouxe. O 7 não está no lugar de ninguém empatado: o 3 continua perdido.
+    aproximados = _trechos((1, 0.40), (2, 0.42), (4, 0.50), (7, 0.50))
+
+    assert recall_contra_exata(EXATOS, aproximados) == 0.75
 
 
 def test_o_hnsw_devolver_menos_trechos_conta_como_perda() -> None:
@@ -133,6 +142,26 @@ async def test_ef_search_abaixo_do_limite_e_recusado(banco_com_acervo: str) -> N
         await _medir(banco_com_acervo, indexacao, [10, 40])
 
 
+@pytest.mark.parametrize(
+    ("efs", "repeticoes", "m", "ef_construction", "dimensao", "motivo"),
+    [
+        ([], 1, 16, 64, 768, "nenhum ef_search"),
+        ([40, 40], 1, 16, 64, 768, "repetido"),
+        ([20, 1001], 1, 16, 64, 768, "acima de 1000"),
+        ([40], 0, 16, 64, 768, "rodada"),
+        ([40], 1, 101, 1000, 768, "m fora"),
+        ([40], 1, 64, 64, 768, "ef_construction fora"),
+        ([40], 1, 16, 64, 2048, "2048 dimensões"),
+    ],
+    ids=["vazio", "repetido", "ef alto", "sem rodada", "m alto", "efc baixo", "dimensões"],
+)
+def test_o_que_o_pgvector_recusaria_para_antes_de_medir(
+    efs: list[int], repeticoes: int, m: int, ef_construction: int, dimensao: int, motivo: str
+) -> None:
+    with pytest.raises(ValueError, match=motivo):
+        validar_medicao(efs, repeticoes, 20, m, ef_construction, dimensao)
+
+
 @pytest.mark.anyio
 async def test_indice_que_ja_existe_e_recusado(banco_com_acervo: str) -> None:
     indexacao = _indexar(banco_com_acervo)
@@ -175,7 +204,7 @@ async def test_gravacao_tem_tabela_e_json_e_nunca_sobrescreve(
     gravar_medicao(destino, medicao)
 
     tabela = (destino / ARQUIVO_MD).read_text(encoding="utf-8")
-    assert "| exata (a da API) | — | 1,000 (referência) |" in tabela
+    assert "| exata | — | 1,000 (referência) |" in tabela
     assert "| HNSW (forçado) | 20 |" in tabela
     assert "m = 16, ef_construction = 64" in tabela
     dados = json.loads((destino / ARQUIVO_JSON).read_text(encoding="utf-8"))
