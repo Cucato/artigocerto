@@ -151,25 +151,36 @@ As Perguntas que devem gerar Recusa também precisam estar lá, uma de cada tipo
 
 A mais difícil é `norma_nao_ingerida`. A busca **sempre** devolve 20 Trechos, os menos distantes, mesmo que nenhum sirva. Duas camadas precisam perceber que nenhum serve: o corte de similaridade frouxo antes do LLM (issue #9), que só pega os casos óbvios, e o próprio LLM (`encontrou: false`). A Recusa correta mede as duas juntas.
 
-**Tamanho da amostra.** A fumaça de hoje tem 11 Perguntas: 4 não respondíveis (uma de cada tipo) e 7 respondíveis. Cada respondível vale uns 14 pontos percentuais no recall@5: uma a mais ou a menos muda o recall de 0,71 para 0,86. Na fase 1, com 10 Perguntas e 6 respondíveis, eram uns 17. Diferenças pequenas entre duas execuções não querem dizer nada. Por isso, o Conjunto da fase 2 tem 42 Perguntas, em `dados/avaliacao/conjunto-fase-2.yaml`; como elas foram classificadas está em `conjunto-de-avaliacao.md`.
+**Tamanho da amostra.** A fumaça de hoje tem 11 Perguntas: 4 não respondíveis (uma de cada tipo) e 7 respondíveis. Cada respondível vale uns 14 pontos percentuais no recall@5: uma a mais ou a menos muda o recall de 0,71 para 0,86. Na fase 1, com 10 Perguntas e 6 respondíveis, eram uns 17. Diferenças pequenas entre duas execuções não querem dizer nada. Por isso, o Conjunto da fase 2 tem 43 Perguntas, em `dados/avaliacao/conjunto-fase-2.yaml`; como elas foram classificadas está em `conjunto-de-avaliacao.md`.
 
 ## 9. A fumaça entre as fases
 
-As Perguntas de fumaça ficam em `dados/avaliacao/fumaca.yaml`, separadas do Conjunto de avaliação de ~40 Perguntas da fase 2. São a única comparação direta entre as fases: as mesmas Perguntas, com o mesmo texto e o mesmo id, rodadas sobre o Acervo de 4 Normas e sobre o de 18.
+As Perguntas de fumaça ficam em `dados/avaliacao/fumaca.yaml`, separadas do Conjunto de avaliação de ~40 Perguntas da fase 2. São a única comparação direta entre as fases: as mesmas Perguntas, com o mesmo texto e o mesmo id, rodadas sobre o Acervo de 4 Normas e sobre o da fase 2 (18 Normas na execução de 2026-12-15; 19 desde a #91).
 
-Com o Acervo de 18 Normas, duas Perguntas mudaram:
+Na fase 2, duas Perguntas mudaram:
 
-- **`aviso-previo-na-demissao` virou respondível.** Na fase 1, a CLT não estava no Acervo, e a Recusa era o certo. Agora o artigo esperado é o `clt:art487`, e o Dispositivo, o inciso II do caput: "trinta dias aos que [...] tenham mais de doze meses de serviço na empresa". O texto da Pergunta não mudou, para a comparação continuar valendo.
+- **`aviso-previo-na-demissao` virou respondível.** Na fase 1, a CLT não estava no Acervo, e a Recusa era o certo. Com a CLT, o artigo esperado passou a ser o `clt:art487`. Desde a #91, que trouxe a Lei 12.506/2011, os artigos esperados são o `clt:art487` e o `aviso-previo:art1`, e o Dispositivo esperado é o parágrafo único do art. 1º da Lei 12.506 (caso de borda abaixo). O texto da Pergunta não mudou, para a comparação continuar valendo.
 - **`furto-de-celular` entrou como `norma_nao_ingerida`.** Sem ela, a fumaça perderia o único caso desse Tipo. O texto é do Luan ("Quantos anos de cadeia dá um furto de celular?"), e a Pergunta é sobre o Código Penal, que fica fora do Acervo da fase 2.
 
 O que não se compara diretamente:
 
-- **A busca ficou mais difícil.** O Código Civil e a CLT, sozinhos, têm mais artigos que as outras 16 Normas. Uma Pergunta sobre aluguel agora concorre com os artigos de locação do Código Civil, e uma sobre compra pela internet, com os de contrato. Recall e MRR menores na fumaça podem ser só isso.
+- **A busca ficou mais difícil.** O Código Civil e a CLT, sozinhos, têm mais artigos que as outras 17 Normas. Uma Pergunta sobre aluguel agora concorre com os artigos de locação do Código Civil, e uma sobre compra pela internet, com os de contrato. Recall e MRR menores na fumaça podem ser só isso.
 - **O denominador mudou.** Com 7 respondíveis em vez de 6, cada uma vale 14 pontos percentuais no recall@5, e não 17.
 
 Por isso, a comparação olha primeiro **Pergunta por Pergunta**: a mesma Pergunta achou o artigo esperado nas duas fases? A Recusa da fase 1 continua sendo Recusa?
 
-**Um caso de borda no aviso prévio.** Para quem tem três anos de empresa, a resposta completa é 39 dias: os 30 do art. 487 mais 3 por ano trabalhado, que vêm da Lei 12.506/2011. Essa lei ainda não está no Acervo. Uma Resposta que diga "30 dias" cita o artigo certo e conta como acerto de artigo e de Dispositivo, mas está incompleta. As métricas de hoje não pegam isso, porque olham a Citação, e não o conteúdo (#44). A #91 ingere a Lei 12.506/2011 e corrige o gabarito desta Pergunta.
+**Um caso de borda no aviso prévio, e a mudança de gabarito (#91).** Para quem tem três anos de empresa, a resposta completa é 39 dias: os 30 do art. 487 da CLT mais 3 por ano de serviço, do parágrafo único do art. 1º da Lei 12.506/2011. Na execução de 2026-12-15, essa lei não estava no Acervo, e o gabarito era o do art. 487, com o inciso II do caput ("trinta dias aos que [...] tenham mais de doze meses de serviço na empresa") como Dispositivo esperado. A Resposta disse "trinta dias", citou esse inciso e contou como acerto de artigo e de Dispositivo, embora estivesse incompleta. As métricas não pegam isso sozinhas, porque olham a Citação, e não o conteúdo (#44).
+
+A #91 ingeriu a Lei 12.506/2011 e mudou o gabarito, sem mudar o texto da Pergunta:
+
+| | Até a #91 | Desde a #91 |
+| --- | --- | --- |
+| Artigos esperados | `clt:art487` | `clt:art487`, `aviso-previo:art1` |
+| Dispositivos esperados | `clt:art487_cpt_inc2` | `aviso-previo:art1_par1u` |
+
+- **O art. 487 continua entre os artigos esperados.** A Lei 12.506 só acrescenta dias ao aviso que ele regula, e trazer o art. 487 em 1º lugar continua sendo um acerto da busca.
+- **O Dispositivo esperado passou a ser só o parágrafo único da Lei 12.506.** Como basta citar um Dispositivo esperado, manter o inciso II do art. 487 na lista deixaria a Resposta de "30 dias" continuar contando como acerto. Só com o parágrafo único, o Acerto de Dispositivo separa a Resposta completa da incompleta.
+- **O efeito sobre 2026-12-15, relido com o gabarito novo:** o recall@5, o MRR e o Acerto de artigo não mudam, porque o art. 487 veio em 1º e foi citado. O Acerto de Dispositivo cai de 3 de 7 para 2 de 7 (0,29): a Resposta de "trinta dias" deixa de contar. O resultado versionado continua o de 2026-12-15, com o gabarito antigo: o novo só vale a partir da próxima Indexação, que inclui a Lei 12.506 (#74). Até lá, o `avaliar` contra o banco de dev se recusa a rodar a fumaça e o Conjunto da fase 2, porque os ids `aviso-previo:art1` e `aviso-previo:art1_par1u` ainda não estão no banco.
 
 **O que a execução de 2026-12-15 mostrou** ([2026-12-15](../../dados/avaliacao/resultados/2026-12-15_indexacao-4_fumaca/resultados.md), comparada com [2026-12-10](../../dados/avaliacao/resultados/2026-12-10_indexacao-3/resultados.md)):
 

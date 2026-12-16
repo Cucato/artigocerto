@@ -1,8 +1,9 @@
-# Conjunto de avaliação da fase 2: 42 Perguntas sobre as 18 Normas do Acervo.
+# Conjunto de avaliação da fase 2: 43 Perguntas sobre as 19 Normas do Acervo.
 # Rodar, em api/: `uv run python -m artigocerto avaliar --conjunto <este arquivo>`
 # Como foi classificado: docs/conceitos/conjunto-de-avaliacao.md.
 #
 # O texto das Perguntas é do Luan, escrito sem abrir a lei (#66), e fica exatamente como está.
+# A Pergunta do aviso prévio proporcional é a da fumaça, também do Luan, copiada com id próprio (#91).
 # O Tipo, os artigos e os Dispositivos foram conferidos no snapshot com as Correções de fonte (#67).
 #
 # Campos de cada Pergunta:
@@ -127,7 +128,7 @@ perguntas:
     decisivos: [codigo-civil:art1792_cpt]
     casos: [historia, sinonimo_leigo]
 
-  # Trabalho (CLT)
+  # Trabalho (CLT e Lei do Aviso Prévio)
 
   # Pode descontar: o inverso do "não pode", e o erro natural é o mesmo.
   - id: pedi-as-contas-e-o-aviso
@@ -150,6 +151,18 @@ perguntas:
     dispositivos: [clt:art143_cpt]
     decisivos: [clt:art143_cpt]
     casos: [historia, sinonimo_leigo]
+
+  # Nenhuma das 42 Perguntas da #66 tratava do aviso proporcional: o texto é o da Pergunta de
+  # fumaça `aviso-previo-na-demissao`, do Luan (fase 1), com id próprio (#91). São 39 dias: os 30
+  # do art. 487 mais 3 por ano de serviço. Quem ignora o parágrafo único responde "30 dias".
+  - id: aviso-previo-com-tres-anos-de-empresa
+    pergunta: >-
+      Fui mandado embora sem justa causa depois de três anos na empresa. Quantos dias de aviso
+      eles têm que me dar?
+    tipo: respondivel
+    artigos: [clt:art487, aviso-previo:art1]
+    dispositivos: [aviso-previo:art1_par1u]
+    decisivos: [aviso-previo:art1_par1u]
 
   # Trânsito (Código de Trânsito)
 

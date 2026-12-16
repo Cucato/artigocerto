@@ -138,7 +138,7 @@ Para descobrir o que precisa virar Correção, o `verificar` compara o Acervo (o
 
 ```sh
 cd api
-uv run python -m artigocerto verificar             # baixa as 18 páginas do Planalto, uma a cada 6 s
+uv run python -m artigocerto verificar             # baixa as 19 páginas do Planalto, uma a cada 6 s
 uv run python -m artigocerto verificar --sem-rede  # compara de novo com as páginas já baixadas
 ```
 

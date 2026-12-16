@@ -114,7 +114,7 @@ Algumas candidatas da #60 não viraram Correção (a lista está na descrição 
 
 Leitura para a issue #62. O código é `verificar_norma` e `comparar`, em `api/src/artigocerto/normas/verificador.py`, e a leitura do Planalto fica em `normas/planalto.py`. O comando é o `verificar`, e o relatório vai para `dados/divergencias.md`.
 
-As Correções das seções anteriores foram achadas à mão, comparando artigo por artigo. O verificador faz essa comparação para as 18 Normas de uma vez e devolve uma lista de **Divergências**: Dispositivos em que o Acervo e a página compilada do Planalto não batem. Cada uma é só uma candidata. Ele não corrige nada, não toca no banco, e quem decide se vira Correção é uma pessoa.
+As Correções das seções anteriores foram achadas à mão, comparando artigo por artigo. O verificador faz essa comparação para as 19 Normas de uma vez e devolve uma lista de **Divergências**: Dispositivos em que o Acervo e a página compilada do Planalto não batem. Cada uma é só uma candidata. Ele não corrige nada, não toca no banco, e quem decide se vira Correção é uma pessoa.
 
 ### 9.1 Os dois lados da comparação
 
@@ -123,7 +123,7 @@ As Correções das seções anteriores foram achadas à mão, comparando artigo 
 
 ### 9.2 A limpeza da página do Planalto
 
-O HTML do Planalto é heterogêneo (ADR 0003). Cada problema abaixo apareceu nas 18 páginas, e cada regra tem um recorte real em `api/tests/fixtures/planalto/`:
+O HTML do Planalto é heterogêneo (ADR 0003). Cada problema abaixo apareceu nas 19 páginas, e cada regra tem um recorte real em `api/tests/fixtures/planalto/`:
 
 | Problema | Exemplo | O que o verificador faz |
 | --- | --- | --- |

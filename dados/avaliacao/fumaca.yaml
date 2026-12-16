@@ -1,6 +1,6 @@
 # Perguntas de fumaça: as 10 da fase 1, mais uma da fase 2, num arquivo próprio. É a única
 # comparação direta entre as fases: o Conjunto de avaliação de ~40 Perguntas (#67) mede o
-# Acervo de 18 Normas, e os números dele não se comparam com os da fase 1.
+# Acervo de 19 Normas, e os números dele não se comparam com os da fase 1.
 # Rodar: `uv run python -m artigocerto avaliar` (ou `--so-recuperacao`, sem o LLM).
 # Como escrever as Perguntas: docs/conceitos/avaliacao.md, seção 8.
 #
@@ -24,7 +24,7 @@
 #     tipo: fora_do_assunto
 
 perguntas:
-  # Respondíveis: ao menos uma por Norma da fase 1, mais a CLT.
+  # Respondíveis: ao menos uma por Norma da fase 1, mais a CLT e a Lei do Aviso Prévio.
 
   - id: liquidificador-pelo-aplicativo
     pergunta: >-
@@ -75,15 +75,17 @@ perguntas:
     dispositivos: [lgpd:art48_cpt]
 
   # Na fase 1, a CLT não estava no Acervo, e esta Pergunta era `norma_nao_ingerida`. O texto
-  # continua o mesmo. O art. 487 dá 30 dias para quem tem mais de um ano de empresa; os 3 dias
-  # a mais por ano trabalhado vêm da Lei 12.506/2011, que não está no Acervo.
+  # continua o mesmo. Com três anos de empresa, o aviso é de 39 dias: os 30 do art. 487 da CLT
+  # mais 3 por ano de serviço, do parágrafo único do art. 1º da Lei 12.506/2011 (#91). O
+  # Dispositivo esperado é só esse parágrafo: uma Resposta que cite só o art. 487 diz "30 dias",
+  # acerta o artigo e erra o Dispositivo.
   - id: aviso-previo-na-demissao
     pergunta: >-
       Fui mandado embora sem justa causa depois de três anos na empresa. Quantos dias de aviso
       eles têm que me dar?
     tipo: respondivel
-    artigos: [clt:art487]
-    dispositivos: [clt:art487_cpt_inc2]
+    artigos: [clt:art487, aviso-previo:art1]
+    dispositivos: [aviso-previo:art1_par1u]
 
   # Não respondíveis: devem terminar em Recusa, uma de cada tipo.
 

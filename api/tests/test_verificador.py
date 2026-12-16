@@ -67,7 +67,7 @@ def test_line_through_tira_as_redacoes_antigas_sem_duplicar_o_dispositivo() -> N
 
 
 def test_s_em_volta_do_ordinal_e_enfeite_e_fica() -> None:
-    # CDC, art. 8º: "§ 1<s>º</s>". Nas 18 páginas, todo `<s>` envolve só o "º".
+    # CDC, art. 8º: "§ 1<s>º</s>". Nas 19 páginas, todo `<s>` envolve só o "º".
     d, _ = ler("cdc_art8")
 
     assert d["art8_par1"].rotulo == "§ 1º"
@@ -88,7 +88,7 @@ def test_ordinal_em_s_depois_de_rotulo_riscado_sai_junto() -> None:
 
 
 def test_s_com_texto_de_verdade_e_riscado_como_os_outros() -> None:
-    # Nas 18 páginas o `<s>` só envolve o "º", mas a marcação é de texto riscado (ADR 0003):
+    # Nas 19 páginas o `<s>` só envolve o "º", mas a marcação é de texto riscado (ADR 0003):
     # com texto de verdade dentro, sai como `<strike>`.
     html = "<p>Art. 5º O <s>texto antigo e</s> texto novo.</p>"
 
