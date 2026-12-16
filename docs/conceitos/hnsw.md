@@ -144,7 +144,18 @@ Na Indexação 4, a construção leva de 1 a 5 s, conforme `m` e `ef_constructio
 - **Dois índices construídos com os mesmos parâmetros dão recalls diferentes,** porque a camada de cada Trecho é sorteada. Diferenças de 0,01 entre duas construções são ruído.
 - **A Indexação pode mudar.** A escolha de modelo (#69) e de chunking (#70) ainda pode trocar a Indexação ativa. O número de Trechos e a forma dos vetores mudam, e a medição precisa ser refeita com a Indexação final (#74). É um comando: `medir-hnsw`.
 
-## 11. O que observar
+## 11. Os números da Indexação 4
+
+Medidos em 16/12/2026 com as 43 Perguntas do Conjunto da fase 2 (tabela completa no ADR 0007):
+
+- **Busca exata:** 13 ms no p50 e de 15 a 17 ms no p95.
+- **HNSW com os padrões** (`m` 16, `ef_construction` 64, `ef_search` 40): 1,9 ms no p50, mas recall@20 médio de 0,903. `viagem-sozinho-aos-14`, uma Pergunta respondível sobre o ECA, perde 15 dos 20 Trechos.
+- **HNSW com os mesmos 20 Trechos em todas as Perguntas:** `ef_construction` 200 e `ef_search` 400, ou `m` 32 e `ef_search` 200. Leva de 4 a 6 ms.
+- **O planejador**, com o índice criado e nada forçado, escolhe a busca exata nas três construções.
+
+O ganho do HNSW é de 9 a 15 ms numa Pergunta que gasta uns 100 ms só para virar vetor e uns 15 s no LLM. Por isso a busca exata ficou (ADR 0007).
+
+## 12. O que observar
 
 - O plano do HNSW forçado mostra `Index Scan using trecho_hnsw_indexacao_N` e `Order By`, sem `Sort`.
 - O plano da exata mostra `Sort` com `top-N heapsort` e nenhum índice HNSW.
@@ -152,7 +163,7 @@ Na Indexação 4, a construção leva de 1 a 5 s, conforme `m` e `ef_constructio
 - Depois da medição, o índice não existe no banco.
 - O recall mínimo, e não só o médio.
 
-## 12. Para conseguir explicar numa entrevista
+## 13. Para conseguir explicar numa entrevista
 
 - O que é busca aproximada, o que se ganha e o que se perde em relação à exata?
 - Como o HNSW anda pelo grafo, e para que servem as camadas?
