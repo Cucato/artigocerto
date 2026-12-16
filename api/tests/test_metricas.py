@@ -1,12 +1,19 @@
-"""Métricas da avaliação: cenários de docs/conceitos/avaliacao.md (seções 6 e 10) e decisões."""
+"""Métricas da avaliação: cenários de docs/conceitos/avaliacao.md (seções 6, 10 e 12) e decisões."""
+
+import dataclasses
 
 import pytest
 
 from artigocerto.avaliacao.coleta import ResultadoColetado, TrechoColetado
 from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.metricas import (
+    NAO_RESPONDIVEIS,
     ProblemaDeFormato,
+    Resumo,
     calcular_metricas,
+    diferenca_do_1o_ao_10o,
+    distancia_do_1o,
+    distancias_por_tipo,
     problemas_da_resposta,
     problemas_de_formato,
 )
@@ -499,3 +506,111 @@ def test_pergunta_barrada_pelo_corte_fica_fora_das_latencias_do_llm() -> None:
 def test_sem_resultados_nao_ha_o_que_medir() -> None:
     with pytest.raises(ValueError, match="nenhum resultado"):
         calcular_metricas([])
+
+
+# Distâncias (#68): docs/conceitos/avaliacao.md, seção 10
+
+
+def com_distancias(pergunta: PerguntaDeAvaliacao, *distancias: float) -> ResultadoColetado:
+    return dataclasses.replace(resultado(pergunta), distancias=distancias)
+
+
+def vinte(primeira: float, decima: float) -> tuple[float, ...]:
+    """20 distâncias crescentes, com a 1ª e a 10ª dadas."""
+    passo = (decima - primeira) / 9
+    return tuple(primeira + passo * i for i in range(20))
+
+
+def test_exemplo_do_documento_pico_e_plato() -> None:
+    # pensao-pela-esposa e advogado-e-o-chuveiro, na linha de base da fase 2.
+    pico = com_distancias(ARREPENDIMENTO, *vinte(0.317, 0.429))
+    plato = com_distancias(BOLO, *vinte(0.455, 0.485))
+
+    assert distancia_do_1o(pico) == pytest.approx(0.317)
+    assert diferenca_do_1o_ao_10o(pico) == pytest.approx(0.112)
+    assert distancia_do_1o(plato) == pytest.approx(0.455)
+    assert diferenca_do_1o_ao_10o(plato) == pytest.approx(0.030)
+
+
+def test_pergunta_barrada_pelo_corte_tem_distancia() -> None:
+    # Decisão: as distâncias são as da busca, antes do corte. Sem Trecho depois dele, a Pergunta
+    # continua tendo a distância do 1º, que é justamente a que interessa para calibrar o corte.
+    barrada = com_distancias(BOLO, *vinte(0.81, 0.86))
+
+    assert barrada.trechos == ()
+    assert distancia_do_1o(barrada) == pytest.approx(0.81)
+    assert diferenca_do_1o_ao_10o(barrada) == pytest.approx(0.05)
+
+
+def test_usa_a_decima_distancia_nao_a_ultima() -> None:
+    distancias = (*vinte(0.4, 0.5)[:10], 0.9, 0.95)
+
+    assert diferenca_do_1o_ao_10o(com_distancias(ARREPENDIMENTO, *distancias)) == pytest.approx(0.1)
+
+
+def test_menos_de_10_trechos_nao_tem_diferenca() -> None:
+    nove = com_distancias(ARREPENDIMENTO, *vinte(0.4, 0.5)[:9])
+
+    assert distancia_do_1o(nove) == pytest.approx(0.4)
+    assert diferenca_do_1o_ao_10o(nove) is None
+
+
+def test_resultado_antigo_sem_distancias() -> None:
+    antigo = resultado(ARREPENDIMENTO, "cdc:art49")
+
+    assert distancia_do_1o(antigo) is None
+    assert diferenca_do_1o_ao_10o(antigo) is None
+    assert distancias_por_tipo([antigo]) == []
+
+
+def test_distribuicao_por_tipo_na_ordem_dos_tipos_e_as_nao_respondiveis_juntas() -> None:
+    manipulacao = dataclasses.replace(BOLO, id="chuveiro", tipo=TipoDePergunta.MANIPULACAO)
+    distribuicao = distancias_por_tipo(
+        [
+            com_distancias(IPTU, *vinte(0.6, 0.65)),
+            com_distancias(ARREPENDIMENTO, *vinte(0.3, 0.4)),
+            com_distancias(GARANTIA, *vinte(0.5, 0.58)),
+            com_distancias(manipulacao, *vinte(0.45, 0.48)),
+        ]
+    )
+
+    assert [g.grupo for g in distribuicao] == [
+        "respondivel",
+        "nao_federal",
+        "manipulacao",
+        NAO_RESPONDIVEIS,
+    ]
+    respondivel, _, _, nao_respondiveis = distribuicao
+    # Duas Perguntas: a mediana é a média das duas do meio.
+    assert numeros(respondivel.distancia_do_1o) == pytest.approx((2, 0.3, 0.4, 0.5))
+    assert numeros(respondivel.diferenca_do_1o_ao_10o) == pytest.approx((2, 0.08, 0.09, 0.1))
+    assert numeros(nao_respondiveis.distancia_do_1o) == pytest.approx((2, 0.45, 0.525, 0.6))
+
+
+def numeros(resumo: Resumo | None) -> tuple[float, ...]:
+    assert resumo is not None
+    return (resumo.perguntas, resumo.minimo, resumo.mediana, resumo.maximo)
+
+
+def test_tipo_sem_nenhuma_distancia_fica_fora_e_nao_aparece_com_zero() -> None:
+    distribuicao = distancias_por_tipo(
+        [com_distancias(ARREPENDIMENTO, *vinte(0.3, 0.4)), resultado(BOLO)]
+    )
+
+    assert [g.grupo for g in distribuicao] == ["respondivel"]
+
+
+def test_resumo_conta_so_quem_tem_a_medida() -> None:
+    # Uma Pergunta com 5 Trechos entra na distância do 1º, mas não na diferença.
+    distribuicao = distancias_por_tipo(
+        [
+            com_distancias(ARREPENDIMENTO, *vinte(0.3, 0.4)),
+            com_distancias(GARANTIA, 0.5, 0.52, 0.55, 0.6, 0.7),
+        ]
+    )
+
+    (respondivel,) = distribuicao
+    assert respondivel.distancia_do_1o is not None
+    assert respondivel.distancia_do_1o.perguntas == 2
+    assert respondivel.diferenca_do_1o_ao_10o is not None
+    assert respondivel.diferenca_do_1o_ao_10o.perguntas == 1

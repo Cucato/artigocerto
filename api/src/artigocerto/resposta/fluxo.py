@@ -40,9 +40,12 @@ Montador = Callable[[str, Sequence[TrechoRecuperado]], list[Mensagem]]
 @dataclass(frozen=True)
 class Recuperacao:
     trechos: list[TrechoRecuperado]
-    """Do mais próximo ao mais distante da Pergunta."""
+    """Do mais próximo ao mais distante da Pergunta; só os que passaram do corte."""
     segundos: float
     """Embedding da Pergunta, consulta e hidratação."""
+    distancias: tuple[float, ...] = ()
+    """Distâncias de tudo o que a busca devolveu, antes do corte (#68): a avaliação as grava
+    para calibrar o corte, inclusive quando ele barra a Pergunta inteira."""
 
 
 async def recuperar(
@@ -60,7 +63,7 @@ async def recuperar(
     similares = await buscar(conexao, indexacao, vetores[0], limite)
     proximos = [s for s in similares if s.distancia <= corte_distancia]
     trechos = await hidratar_trechos(conexao, proximos)
-    return Recuperacao(trechos, time.perf_counter() - inicio)
+    return Recuperacao(trechos, time.perf_counter() - inicio, tuple(s.distancia for s in similares))
 
 
 class _CitacaoDoLLM(BaseModel):

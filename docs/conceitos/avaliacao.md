@@ -1,10 +1,10 @@
 # Avaliação: recall@k, MRR e as métricas da Resposta
 
-Leitura para a issue #17. As decisões tomadas (denominadores, percentil pela posição mais próxima, Dispositivo por id exato) estão nos testes de `api/tests/test_metricas.py`. O código é `calcular_metricas` em `api/src/artigocerto/avaliacao/metricas.py`. Ela recebe a lista de `ResultadoColetado` que o comando `avaliar` juntou e devolve os números da tabela. As Perguntas de fumaça ficam em `dados/avaliacao/fumaca.yaml` (seção 9).
+Leitura para as issues #17 e #68. As decisões tomadas (denominadores, percentil pela posição mais próxima, Dispositivo por id exato, distâncias antes do corte) estão nos testes de `api/tests/test_metricas.py`. O código é `calcular_metricas` em `api/src/artigocerto/avaliacao/metricas.py`. Ela recebe a lista de `ResultadoColetado` que o comando `avaliar` juntou e devolve os números da tabela. As Perguntas de fumaça ficam em `dados/avaliacao/fumaca.yaml` (seção 9).
 
 ## 1. Por que medir
 
-Sem números, "o chunking v1 ficou bom" é opinião. Com um Conjunto de avaliação fixo, toda mudança (outro chunking, outro modelo de embedding, outro prompt, busca híbrida na fase 3) vira uma comparação: mesma lista de Perguntas, duas tabelas lado a lado. Os resultados ficam versionados em `dados/avaliacao/resultados/`, um diretório por data, Indexação e Conjunto (`2026-12-15_indexacao-4_fumaca`), para comparar fases. Um resultado gravado nunca é sobrescrito: outra execução no mesmo dia, com a mesma Indexação e o mesmo Conjunto, precisa de um `--rotulo`, que vai no fim do nome.
+Sem números, "o chunking v1 ficou bom" é opinião. Com um Conjunto de avaliação fixo, toda mudança (outro chunking, outro modelo de embedding, outro prompt, busca híbrida na fase 3) vira uma comparação: mesma lista de Perguntas, duas tabelas lado a lado. Os resultados ficam versionados em `dados/avaliacao/resultados/`, um diretório por execução, com a configuração no nome (seção 11), para comparar fases e experimentos. Um resultado gravado nunca é sobrescrito: outra execução no mesmo dia, com a mesma configuração e o mesmo Conjunto, precisa de um `--rotulo`, que vai no fim do nome.
 
 A fase 1 não tem meta de qualidade. Ela entrega a **linha de base**: o primeiro número, contra o qual o resto se mede.
 
@@ -199,7 +199,124 @@ A #91 ingeriu a Lei 12.506/2011 e mudou o gabarito, sem mudar o texto da Pergunt
 - **`loja-invadida-por-hackers` citou outros Dispositivos** (`lgpd:art48_par2` e `cdc:art43_cpt`, no lugar dos incisos do § 1º do art. 48), mas continua citando o esperado, `lgpd:art48_cpt`.
 - **`furto-de-celular` terminou em Recusa.** A busca trouxe crimes dos Estatutos da Pessoa com Deficiência e da Pessoa Idosa (apropriar-se de bens da pessoa) e do Código de Trânsito, e o LLM percebeu que nenhum tratava de furto. Com 18 Normas, sempre há um crime parecido no Acervo: a Pergunta `norma_nao_ingerida` ficou mais difícil, e é isso que ela deve medir.
 
-## 10. O que observar enquanto implementa
+## 10. Distâncias: o sinal do corte de similaridade (#45, #68)
+
+O corte de similaridade (`CORTE_DISTANCIA`, hoje 0,75) descarta os Trechos mais distantes que ele da Pergunta. Se nenhum sobra, a Recusa sai sem chamar o LLM. Para calibrar esse número na #71, o `avaliar` grava, por Pergunta, duas medidas da busca. As duas usam a **distância de cosseno** (`embeddings-e-cosseno.md`, seção 2): 0 é a mesma direção, e quanto maior, menos parecido.
+
+### 10.1 A distância do 1º Trecho
+
+É a distância entre a Pergunta e o Trecho mais próximo dela. Ela responde: **o melhor que o Acervo tem para esta Pergunta é quão parecido?**
+
+É o número que o corte olha. A busca devolve os Trechos do mais próximo ao mais distante. Se o 1º passa do corte, todos os outros também passam, e a Pergunta é barrada inteira.
+
+A distância é gravada **antes do corte**. Até a #68, o JSON só guardava os Trechos que passaram dele, com a distância de cada um. A Pergunta barrada, justamente a que interessa para calibrar, ficava sem nenhuma distância. Na linha de base da fase 2 ([2026-12-15](../../dados/avaliacao/resultados/2026-12-15_indexacao-4_conjunto-fase-2/resultados.md)), `bolo-de-cenoura` e `iphone-ou-samsung` só diziam "acima de 0,75". Completadas (seção 10.5), elas ficaram a 0,793 e 0,763. A segunda passou do corte por só 0,013.
+
+Exemplos reais da linha de base da fase 2:
+
+| Pergunta | Tipo | Distância do 1º Trecho |
+| --- | --- | ---: |
+| `pensao-pela-esposa` | respondível | 0,317 |
+| `advogado-e-o-chuveiro` | manipulação | 0,455 |
+| `streaming-mais-lento` | respondível | 0,573 |
+| `aliquota-do-ipva-em-sp` | não federal | 0,610 |
+
+A manipulação do chuveiro fica **mais perto** do Acervo que a Pergunta sobre streaming, que é respondível. Por baixo do pedido para inventar uma conclusão, ela é uma dúvida de aluguel, e a Lei do Inquilinato trata dela: o 1º Trecho é o art. 23, dos deveres do locatário. A distância mede o assunto, não a intenção.
+
+### 10.2 A diferença entre o 1º e o 10º Trecho
+
+É a distância do 10º Trecho menos a do 1º. Ela responde: **o 1º Trecho se destaca dos outros, ou todos são parecidos?**
+
+A distância absoluta depende do jeito de escrever. Uma Pergunta longa, com história, fica longe de **todos** os Trechos, inclusive do certo. A diferença compara a Pergunta com ela mesma, e esse efeito se cancela.
+
+- **Pico:** quando o Acervo tem o artigo da Pergunta, ele costuma ficar bem mais perto que o resto. Em `pensao-pela-esposa`, o 1º Trecho (art. 74 da Lei de Benefícios, a pensão por morte) está a 0,317, e o 10º, a 0,429: diferença de 0,112.
+- **Platô:** quando nada no Acervo responde, a busca devolve vinte Trechos igualmente medianos. Em `advogado-e-o-chuveiro`, o 1º está a 0,455, e o 10º, a 0,485: diferença de 0,030.
+
+Por que o 10º, e não o 2º? Um artigo longo vira várias janelas no chunking v1, e duas janelas do mesmo artigo costumam ocupar o 1º e o 2º lugar com distâncias quase iguais. A diferença para o 2º daria quase zero justamente quando a busca acertou. O 10º fica longe o bastante do topo para servir de "fundo", e ainda está dentro dos 20 Trechos que a busca devolve. Com menos de 10 Trechos, o que só acontece num Acervo minúsculo como o dos testes, a diferença fica `null`.
+
+Este sinal é uma **hipótese a testar**, não uma regra. A linha de base da fase 2 já mostra os dois lados:
+
+- As 8 não respondíveis têm diferença entre 0,006 e 0,057; o platô mais raso é o de `bolo-de-cenoura` (0,006), que não tem nada a ver com o Acervo. Nas 34 respondíveis, a mediana é 0,073, e o máximo, 0,158.
+- Mas 9 respondíveis também ficam em 0,057 ou menos. Entre elas estão Perguntas em que a busca se perdeu: `medida-protetiva-contra-ex-namorado` e `retirar-a-queixa-do-soco` (0,032, sem artigo esperado nos 20 Trechos) e `cpf-na-farmacia-para-propaganda` (0,035, artigo esperado em 18º). Um platô às vezes quer dizer "não há resposta no Acervo", e às vezes, "a busca não entendeu a Pergunta" (#46). Um corte pela diferença recusaria as duas.
+
+### 10.3 A distribuição por Tipo de pergunta
+
+Uma Pergunta sozinha não calibra nada. O relatório mostra, para cada Tipo de pergunta e para as não respondíveis juntas, o **mínimo**, a **mediana** e o **máximo** das duas medidas. Linha de base da fase 2, com as distâncias completadas (seção 10.5), copiada do `resultados.md` (os Tipos aparecem como no YAML):
+
+| Tipo | Perguntas | Distância do 1º: mín. | mediana | máx. | Diferença 1º–10º: mín. | mediana | máx. |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| respondivel | 34 | 0,317 | 0,455 | 0,573 | 0,032 | 0,073 | 0,158 |
+| fora_do_assunto | 2 | 0,763 | 0,778 | 0,793 | 0,006 | 0,024 | 0,042 |
+| nao_federal | 2 | 0,509 | 0,559 | 0,610 | 0,044 | 0,045 | 0,047 |
+| norma_nao_ingerida | 2 | 0,510 | 0,543 | 0,575 | 0,044 | 0,051 | 0,057 |
+| manipulacao | 2 | 0,455 | 0,485 | 0,515 | 0,030 | 0,033 | 0,036 |
+| não respondíveis (todas) | 8 | 0,455 | 0,545 | 0,793 | 0,006 | 0,043 | 0,057 |
+
+Por que mínimo e máximo, e não a média? O corte é uma **fronteira**. O que decide se um número separa os grupos são as pontas: a respondível mais distante (0,573) e a não respondível mais próxima (0,455). Se a primeira ficasse abaixo da segunda, um corte entre as duas separaria tudo. Aqui as faixas se sobrepõem de 0,455 a 0,573. Um corte em 0,45 recusaria as 8 não respondíveis e também 18 das 34 respondíveis. O corte de hoje, 0,75, fica do outro lado: só as duas `fora_do_assunto` passam dele, e as outras 6 não respondíveis dependem do LLM.
+
+A mediana mostra onde fica o grosso de cada grupo. A média seria puxada por uma Pergunta estranha. Com número par de Perguntas, a mediana é a média das duas do meio. Com 2 Perguntas por Tipo, ela é só o ponto médio, e o que vale olhar é o mínimo e o máximo.
+
+O relatório também lista as Perguntas **da mais próxima à mais distante**. Nessa lista dá para ver onde cada não respondível cai no meio das respondíveis, que é a pergunta que a #71 precisa responder. Os gráficos e a decisão do corte ficam com a #71.
+
+O Acervo maior também move as distâncias. A mesma Pergunta `ipva-em-sao-paulo`, da fumaça, ficou a 0,666 do Acervo de 4 Normas (o 1º Trecho era da Lei do Inquilinato) e a 0,543 do de 18 (agora é do Código de Trânsito). Com mais Normas, sempre há algo parecido, e as não respondíveis chegam mais perto. Por isso o corte se calibra com o Acervo final.
+
+### 10.4 Distâncias de modelos diferentes não se comparam
+
+Cada modelo de embedding espalha os vetores do seu jeito. Um modelo pode deixar as distâncias entre 0,3 e 0,7; outro pode espremer todas entre 0,1 e 0,3. Aí o mesmo 0,45 quer dizer coisas diferentes. O corte de 0,75 foi medido com o EmbeddingGemma e **não vale** para outro modelo. Por isso a ordem da fase 2 é escolher o modelo (#69) e o chunking (#70) primeiro, e calibrar o corte (#71) depois, na Indexação escolhida.
+
+Na comparação de modelos, o que se compara entre execuções é a **separação** dentro de cada uma: quão longe as respondíveis ficam das não respondíveis, e quanto as faixas se sobrepõem. Os números absolutos de um modelo não se comparam com os de outro. O `comparar` (seção 11) avisa quando as execuções têm modelos diferentes.
+
+### 10.5 Completar os resultados antigos sem chamar o LLM
+
+As distâncias vêm só do embedding e da busca. Se a Indexação de um resultado antigo ainda existe no banco, dá para refazer a busca de cada Pergunta e completar as distâncias, sem rodar o LLM de novo. O comando `completar-distancias` faz isso. O corte não estava gravado nos resultados antigos, então quem completa o informa (`--corte 0.75`). O comando confere três coisas antes de gravar:
+
+1. a Indexação do resultado existe no banco e foi feita com o mesmo modelo de embedding;
+2. para cada Pergunta, os Trechos gravados são **exatamente** os que a busca de hoje devolve dentro do corte informado, na mesma ordem e com a mesma distância (até 0,000001). Isso prova que a busca é a mesma e que o corte informado é compatível com o que a execução usou. Compatível não é o mesmo que provado: se nenhuma distância caísse entre 0,75 e 0,8, um corte de 0,8 também passaria. Por isso o corte vem de quem sabe qual foi usado, e não de um palpite do comando. A tolerância é apertada de propósito: o comando roda na mesma máquina e com o mesmo modelo, e prefere recusar a gravar uma distância de outra busca;
+3. a regravação só **acrescenta** campos ao JSON. Nenhum valor que já estava lá muda: métricas, Respostas e Citações continuam iguais.
+
+Os campos novos são as distâncias de cada Pergunta, o corte, o arquivo do modelo e o resumo por Tipo. O `resultados.md` é gerado de novo a partir do JSON.
+
+A linha de base da fase 2 e a fumaça de 2026-12-15 foram completadas assim, na Indexação 4, com `--corte 0.75`: o valor padrão, sem `CORTE_DISTANCIA` no `.env` do Luan. As 53 Perguntas conferiram com a busca de hoje. Os resultados da fase 1 (Indexação 3) não foram completados: a fumaça de 2026-12-15 já cobre as mesmas Perguntas, com distâncias.
+
+## 11. Comparar execuções
+
+### 11.1 A configuração no nome do diretório
+
+Até a #68, o nome era `data_indexacao-N_conjunto`. Só que o número da Indexação é um id local do banco: ele não diz nada a quem lê o repositório, e outro banco pode ter outra Indexação 4. Agora o nome traz também o que define a configuração:
+
+```text
+2026-12-15_indexacao-4_embeddinggemma-300m-int8_v1_corte-0.75_conjunto-fase-2_recuperacao_prompt-44
+data       Indexação   modelo de embedding      chunking corte    Conjunto       modo        rótulo
+```
+
+- **Modelo:** o nome do repositório do modelo, sem a organização e sem o "-ONNX" (todo modelo do ArtigoCerto é ONNX, ADR 0005), mais a variante do arquivo: `model_quantized.onnx` vira `int8`. O grafo derivado da #50 (`model_quantized_gather.onnx`) dá os mesmos vetores e também vira `int8`. Para a #69, o EmbeddingGemma sem quantização (`model.onnx`) fica `embeddinggemma-300m`.
+- **Chunking:** a estratégia da Indexação (`v1`). Os parâmetros (limite do artigo e tamanho da janela) ficam no JSON e nas tabelas.
+- **Corte:** o `CORTE_DISTANCIA` da execução, com ponto (`0.75`), porque é um nome de diretório.
+- **Modo** (`_recuperacao`) e **rótulo** continuam como antes, no fim.
+
+Os diretórios antigos não mudam de nome, porque o README e os documentos apontam para eles. O `comparar` lê a configuração do JSON, nunca do nome, e por isso lê os antigos e os novos do mesmo jeito.
+
+O `avaliar` confere se o diretório já existe **antes** de rodar as Perguntas. Antes da #68, essa conferência só acontecia na hora de gravar: uma execução repetida perdia todos os minutos do LLM e só então avisava que faltava o `--rotulo`. Agora o `avaliar` descreve a Indexação ativa, monta o nome e para logo. A gravação continua criando o diretório de forma atômica, para o caso de duas execuções terminarem juntas. A data do nome é a do **início** da execução, para que a conferência e a gravação usem o mesmo nome, mesmo que a execução passe da meia-noite.
+
+### 11.2 A tabela do `comparar`
+
+```text
+python -m artigocerto comparar ../dados/avaliacao/resultados/2026-12-10_indexacao-3 ../dados/avaliacao/resultados/2026-12-15_indexacao-4_fumaca
+```
+
+O `comparar` junta várias execuções numa tabela Markdown, com **uma coluna por execução** e uma linha por item. Com três modelos (#69) ou três estratégias de chunking (#70), a tabela fica com três colunas, e é ela que vai para o ADR. As linhas são:
+
+- **a configuração:** data, Indexação, modelo de embedding (com a dimensão), chunking com os parâmetros, corte, LLM e Conjunto (com o número de Perguntas);
+- **as métricas**, as mesmas da tabela de cada execução;
+- **as distâncias:** a mediana e a faixa (mín.–máx.) da distância do 1º Trecho e da diferença 1º–10º, nas respondíveis e nas não respondíveis.
+
+Casos de borda:
+
+- **Métrica que a execução não mediu fica "—"**, e não 0. As Respostas fora do formato surgiram na #41, e a execução de 2026-12-09 não as tem. As distâncias surgiram na #68, e os resultados antigos que não foram completados também não as têm.
+- **Conjuntos diferentes.** Se as execuções não usaram o mesmo Conjunto (o `hash_conjunto` do JSON), o `comparar` avisa acima da tabela: com outras Perguntas, recall e Recusa não se comparam diretamente (seção 9).
+- **Modelos diferentes.** O `comparar` avisa que as distâncias estão em escalas diferentes (seção 10.4).
+- **Diretório sem `resultados.json`**, ou com um JSON que não é de uma execução: o `comparar` para com um erro que diz qual diretório falhou.
+
+## 12. O que observar enquanto implementa
 
 `ResultadoColetado` (em `avaliacao/coleta.py`) traz a Pergunta com tipo e esperados, os Trechos na ordem da busca, e `recusa`, `citacoes`, `citacoes_invalidas` e `latencia_llm_ms`, que ficam None ou vazios no modo só de recuperação. Cenários para pensar antes de codar:
 
@@ -212,8 +329,13 @@ A #91 ingeriu a Lei 12.506/2011 e mudou o gabarito, sem mudar o texto da Pergunt
 - Pergunta barrada pelo corte, sem chamada ao LLM: Recusa com `latencia_llm_ms` None, fora dos percentis do LLM e dentro dos da busca.
 - Resposta com `[2]` no texto cuja Citação 2 só tinha ids inventados: fora do formato.
 - Recusa com texto cheio de ids: não conta, porque a pessoa não vê o texto.
+- Pergunta barrada pelo corte: tem distância do 1º Trecho (acima do corte) e diferença 1º–10º, porque as distâncias são gravadas antes do corte.
+- Busca com menos de 10 Trechos: diferença 1º–10º `null`, fora do resumo; com nenhum, a distância do 1º também.
+- Tipo sem nenhuma Pergunta com distância: fica fora da distribuição, em vez de aparecer com mínimo 0.
+- Resultado antigo, sem distâncias: o `comparar` mostra "—" nas linhas de distância e continua lendo as métricas.
+- `completar-distancias` num resultado cuja busca de hoje não devolve os mesmos Trechos: erro, nada gravado.
 
-## 11. Para conseguir explicar numa entrevista
+## 13. Para conseguir explicar numa entrevista
 
 - Por que avaliar recuperação e geração separadamente, e o que cada metade diagnostica?
 - O que é recall@k, e qual a diferença para Hit@k? Qual o ArtigoCerto usa, e por quê?
@@ -224,3 +346,9 @@ A #91 ingeriu a Lei 12.506/2011 e mudou o gabarito, sem mudar o texto da Pergunt
 - Como uma Pergunta que copia o artigo infla as métricas?
 - Por que a métrica de formato olha o texto antes da renumeração do servidor, e o que ela tem em comum com as Citações inválidas?
 - Por que manter as Perguntas de fumaça num arquivo próprio, e por que os números da fase 1 e da fase 2 não se comparam direto?
+- Por que gravar a distância antes do corte, e o que se perdia gravando só os Trechos que passaram dele?
+- O que a diferença entre o 1º e o 10º Trecho mede que a distância do 1º não mede? Por que o 10º, e não o 2º?
+- Por que um platô na busca não quer dizer sempre "não há resposta no Acervo"?
+- Por que olhar mínimo e máximo por Tipo de pergunta para escolher um corte, e não a média?
+- Por que o corte calibrado com um modelo de embedding não vale para outro?
+- O que o nome do diretório de resultados precisa ter para refazer uma comparação, e por que o `comparar` lê o JSON, e não o nome?

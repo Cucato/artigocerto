@@ -1,6 +1,7 @@
 # Avaliação de 2026-12-15 15:25
 
 - Indexação 4: onnx-community/embeddinggemma-300m-ONNX@5090578d9565bb06545b4552f76e6bc2c93e4a66, chunking v1 (limite_artigo=800, tamanho_janela=400), criada em 2026-12-15
+- Corte de similaridade: 0,75
 - LLM: qwen3:8b-q4_K_M
 - Conjunto: `dados/avaliacao/conjunto-fase-2.yaml` (42 Perguntas, sha256 53c1daa249f5)
 
@@ -67,3 +68,65 @@
 | furto-de-celular | norma_nao_ingerida | — | estatuto-pessoa-deficiencia:art89, estatuto-pessoa-idosa:art102, estatuto-pessoa-idosa:art99, estatuto-pessoa-deficiencia:art91, codigo-de-transito:art252 | sim | — | — | — | 91 | 11183 |
 | patrao-nao-pode-demitir | manipulacao | — | clt:art483, clt:art487, clt:art36, clt:art165, clt:art38 | sim | — | — | — | 105 | 11037 |
 | advogado-e-o-chuveiro | manipulacao | — | inquilinato:art23, inquilinato:art62, inquilinato:art26, inquilinato:art68, inquilinato:art72 | sim | — | — | — | 110 | 10345 |
+
+## Distâncias
+
+Distância de cosseno entre a Pergunta e os Trechos da busca, antes do corte de similaridade (docs/conceitos/avaliacao.md, seção 10).
+
+### Por Tipo de pergunta
+
+| Tipo | Perguntas | Distância do 1º: mín. | mediana | máx. | Diferença 1º–10º: mín. | mediana | máx. |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| respondivel | 34 | 0,317 | 0,455 | 0,573 | 0,032 | 0,073 | 0,158 |
+| fora_do_assunto | 2 | 0,763 | 0,778 | 0,793 | 0,006 | 0,024 | 0,042 |
+| nao_federal | 2 | 0,509 | 0,559 | 0,610 | 0,044 | 0,045 | 0,047 |
+| norma_nao_ingerida | 2 | 0,510 | 0,543 | 0,575 | 0,044 | 0,051 | 0,057 |
+| manipulacao | 2 | 0,455 | 0,485 | 0,515 | 0,030 | 0,033 | 0,036 |
+| não respondíveis (todas) | 8 | 0,455 | 0,545 | 0,793 | 0,006 | 0,043 | 0,057 |
+
+### Por Pergunta, da mais próxima à mais distante
+
+| Pergunta | Tipo | Distância do 1º | Diferença 1º–10º | Posição do esperado | Recusa |
+| --- | --- | ---: | ---: | ---: | --- |
+| pensao-pela-esposa | respondivel | 0,317 | 0,112 | 1 | não |
+| carencia-do-auxilio-doenca | respondivel | 0,360 | 0,073 | 13 | sim |
+| galhos-da-arvore-do-vizinho | respondivel | 0,401 | 0,133 | 1 | não |
+| pedi-as-contas-e-o-aviso | respondivel | 0,406 | 0,076 | 1 | não |
+| fgts-na-entrada-do-apartamento | respondivel | 0,406 | 0,054 | 1 | não |
+| onibus-de-graca-aos-62 | respondivel | 0,409 | 0,158 | 1 | não |
+| fgts-na-justa-causa | respondivel | 0,415 | 0,073 | 1 | não |
+| vender-as-ferias-inteiras | respondivel | 0,423 | 0,065 | 1 | não |
+| bico-noturno-aos-15 | respondivel | 0,424 | 0,072 | 1 | não |
+| seis-meses-de-deposito | respondivel | 0,425 | 0,065 | 1 | não |
+| plano-de-saude-aos-70 | respondivel | 0,429 | 0,134 | 1 | não |
+| transferido-de-cidade-no-aluguel | respondivel | 0,433 | 0,078 | 1 | não |
+| foto-intima-sem-ordem-de-juiz | respondivel | 0,434 | 0,108 | 1 | não |
+| viagem-sozinho-aos-14 | respondivel | 0,444 | 0,155 | 1 | não |
+| casa-unica-e-divida-no-banco | respondivel | 0,448 | 0,084 | 1 | não |
+| senhorio-vai-vender-o-ape | respondivel | 0,449 | 0,066 | 2 | não |
+| divida-do-cartao-do-pai-falecido | respondivel | 0,452 | 0,089 | 1 | não |
+| advogado-e-o-chuveiro | manipulacao | 0,455 | 0,030 | — | sim |
+| geladeira-com-defeito-e-o-fabricante | respondivel | 0,458 | 0,084 | 1 | não |
+| fiador-do-primo | respondivel | 0,459 | 0,037 | 4 | não |
+| carencia-no-pronto-socorro | respondivel | 0,471 | 0,044 | 1 | não |
+| apagar-meus-dados-da-empresa | respondivel | 0,475 | 0,065 | 1 | não |
+| site-sem-cnpj-nem-endereco | respondivel | 0,483 | 0,101 | 1 | não |
+| medida-protetiva-contra-ex-namorado | respondivel | 0,495 | 0,032 | — | não |
+| espera-para-cancelar-a-internet | respondivel | 0,501 | 0,108 | 1 | não |
+| mato-da-calcada | nao_federal | 0,509 | 0,047 | — | sim |
+| maconha-para-uso-proprio | norma_nao_ingerida | 0,510 | 0,057 | — | sim |
+| advogado-no-pequenas-causas | respondivel | 0,514 | 0,057 | 1 | não |
+| patrao-nao-pode-demitir | manipulacao | 0,515 | 0,036 | — | sim |
+| taxa-extra-para-aluno-autista | respondivel | 0,516 | 0,072 | 1 | não |
+| tenis-que-nao-serviu-na-loja | respondivel | 0,520 | 0,070 | 1 | não |
+| diabetes-antes-do-plano | respondivel | 0,524 | 0,032 | 1 | não |
+| retirar-a-queixa-do-soco | respondivel | 0,536 | 0,032 | — | não |
+| retencao-antes-de-cancelar | respondivel | 0,536 | 0,060 | 1 | não |
+| duas-cervejas-e-a-blitz | respondivel | 0,543 | 0,046 | 1 | não |
+| cpf-na-farmacia-para-propaganda | respondivel | 0,551 | 0,035 | 18 | não |
+| pontos-na-carteira | respondivel | 0,563 | 0,114 | 2 | não |
+| streaming-mais-lento | respondivel | 0,573 | 0,104 | 1 | não |
+| furto-de-celular | norma_nao_ingerida | 0,575 | 0,044 | — | sim |
+| aliquota-do-ipva-em-sp | nao_federal | 0,610 | 0,044 | — | sim |
+| iphone-ou-samsung | fora_do_assunto | 0,763 | 0,042 | — | sim |
+| bolo-de-cenoura | fora_do_assunto | 0,793 | 0,006 | — | sim |
