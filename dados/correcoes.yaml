@@ -772,6 +772,86 @@ correcoes:
     referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=27&data=24/09/1997
     conferida_em: 2026-12-15
 
+  # Pontuação que muda a leitura (#95). O verificador dá estes casos como "só forma", mas a vírgula,
+  # o ponto ou o traço errado muda a frase. Na imagem do DOU, vírgula e ponto quase não se
+  # distinguem, e o OCR da fonte leu vírgulas como pontos em "ilhas. refúgios" e "agentes. na
+  # esfera": vale a leitura em que a frase continua, porque a palavra seguinte vem em minúscula.
+
+  - norma: codigo-de-transito
+    dispositivo: art20_cpt_inc2
+    texto: >-
+      realizar o patrulhamento ostensivo, executando operações relacionadas com a segurança pública,
+      com o objetivo de preservar a ordem, incolumidade das pessoas, o patrimônio da União e o de
+      terceiros;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "a ordem incolumidade"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=4&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      Sem a vírgula, a frase fala da "ordem incolumidade das pessoas"; com ela, são duas coisas a
+      preservar, a ordem e a incolumidade. A vírgula se vê com clareza na imagem do DOU.
+
+  - norma: codigo-de-transito
+    dispositivo: art127_par1u
+    texto: Efetuada a baixa do registro, deverá ser esta comunicada, de imediato, ao RENAVAM.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: >-
+      Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "do registro deverá" e "de,
+      imediato"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=12&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      No DOU, "de" fecha uma linha e "imediato" abre a seguinte, sem nada entre eles: a vírgula de
+      "de, imediato" é do OCR, e ela partia a locução "de imediato".
+
+  - norma: codigo-de-transito
+    dispositivo: art176_cpt_inc5
+    texto: |-
+      de identificar-se ao policial e de lhe prestar informações necessárias à confecção do boletim de ocorrência:
+      Infração - gravíssima;
+      Penalidade - multa (cinco vezes) e suspensão do direito de dirigir;
+      Medida administrativa - recolhimento do documento de habilitação.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: >-
+      Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "Prestar" e "Medida administrativa
+      recolhimento"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=15&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      Sem o traço, "Medida administrativa recolhimento" perde a forma "Medida administrativa - ..."
+      que o Código usa em todas as infrações. O DOU traz o traço e "prestar" em minúscula.
+
+  - norma: codigo-de-transito
+    dispositivo: art181_cpt_inc8
+    texto: |-
+      no passeio ou sobre faixa destinada a pedestre, sobre ciclovia ou ciclofaixa, bem como nas ilhas, refúgios, ao lado ou sobre canteiros centrais, divisores de pista de rolamento, marcas de canalização, gramados ou jardim público:
+      Infração - grave;
+      Penalidade - multa;
+      Medida administrativa - remoção do veículo;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: >-
+      Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "nas ilhas. refúgios" e terminava
+      em ponto
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=15&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      O ponto depois de "ilhas" cortava a lista de lugares no meio, e "refúgios" seguia em
+      minúscula. No fim, o DOU traz dois sinais empilhados, e não um ponto: é o ";" com a cauda
+      apagada pelo scan, como em "grave;" e "multa;" logo acima. O Planalto traz ";", como nos
+      incisos X e XVII, já corrigidos.
+
+  - norma: codigo-de-transito
+    dispositivo: art269_cpt
+    texto: >-
+      A autoridade de trânsito ou seus agentes, na esfera das competências estabelecidas neste
+      Código e dentro de sua circunscrição, deverá adotar as seguintes medidas administrativas:
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "seus agentes. na esfera"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=23&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      O ponto depois de "agentes" fechava a frase no sujeito, e "na esfera" seguia em minúscula.
+
   # CDC (Lei 8.078/1990)
 
   - norma: cdc
@@ -891,6 +971,31 @@ correcoes:
     referencia: https://www.planalto.gov.br/ccivil_03/mpv/2177-44.htm
     conferida_em: 2026-12-15
 
+  - norma: planos-de-saude
+    dispositivo: art29-1_cpt
+    texto: >-
+      A ANS poderá celebrar com as operadoras termo de compromisso, quando houver interesse na
+      implementação de práticas que consistam em vantagens para os consumidores, com vistas a
+      assegurar a manutenção da qualidade dos serviços de assistência à saúde.
+    causa: Medida Provisória nº 2.177-44, de 24 de agosto de 2001
+    nota: >-
+      Texto conforme a Medida Provisória nº 2.177-44 de 24/08/2001; a fonte trazia "ANS poderá" e
+      "compormisso"
+    referencia: https://www.planalto.gov.br/ccivil_03/mpv/2177-44.htm
+    conferida_em: 2026-12-15
+
+  - norma: planos-de-saude
+    dispositivo: art29-1_par2
+    texto: >-
+      Na definição do termo de que trata este artigo serão considerados os critérios de aferição e
+      controle da qualidade dos serviços a serem oferecidos pelas operadoras.
+    causa: Medida Provisória nº 2.177-44, de 24 de agosto de 2001
+    nota: >-
+      Texto conforme a Medida Provisória nº 2.177-44 de 24/08/2001; a fonte trazia "será
+      considerados"
+    referencia: https://www.planalto.gov.br/ccivil_03/mpv/2177-44.htm
+    conferida_em: 2026-12-15
+
   # Lei de Benefícios da Previdência (Lei 8.213/1991)
 
   - norma: previdencia
@@ -903,6 +1008,22 @@ correcoes:
     nota: Texto conforme a Lei nº 8.213 de 24/07/1991; a fonte trazia "eu" no lugar de "ou"
     referencia: https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm
     conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art36_cpt
+    texto: >-
+      Para o segurado empregado doméstico que, tendo satisfeito as condições exigidas para a
+      concessão do benefício requerido, não comprovar o efetivo recolhimento das contribuições
+      devidas, será concedido o benefício de valor mínimo, devendo sua renda ser recalculada quando
+      da apresentação da prova do recolhimento das contribuições.
+    causa: Lei nº 8.213, de 24 de julho de 1991
+    nota: Texto conforme a Lei nº 8.213 de 24/07/1991; a fonte trazia "o efetivo o recolhimento"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=27&data=14/08/1998
+    conferida_em: 2026-12-15
+    observacao: >-
+      Conferido na republicação da lei no DOU de 14/8/1998, a mais recente, e na publicação original
+      (p. 13 da edição de 25/7/1991 do DOU na pesquisa.in.gov.br): as duas dizem "o efetivo
+      recolhimento".
 
   - norma: previdencia
     dispositivo: art77_par1
@@ -975,6 +1096,21 @@ correcoes:
     nota: Texto conforme a Lei nº 10.099 de 19/12/2000; a fonte não tinha "porventura"
     referencia: https://www.planalto.gov.br/ccivil_03/leis/l10099.htm
     conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art138_cpt
+    texto: >-
+      Ficam extintos os regimes de Previdência Social instituídos pela Lei Complementar nº 11, de 25
+      de maio de 1971, e pela Lei nº 6.260, de 6 de novembro de 1975, sendo mantidos, com valor não
+      inferior ao do salário mínimo, os benefícios concedidos até a vigência desta Lei.
+    causa: Lei nº 8.213, de 24 de julho de 1991
+    nota: Texto conforme a Lei nº 8.213 de 24/07/1991; a fonte trazia "nº 11, 25 de maio de 1971"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=30&data=14/08/1998
+    conferida_em: 2026-12-15
+    observacao: >-
+      Conferido na republicação da lei no DOU de 14/8/1998 e na publicação original (DOU de
+      25/7/1991, p. 18 da edição na pesquisa.in.gov.br): as duas dizem "de 25 de maio" e
+      "salário mínimo", sem hífen.
 
   # Lei do FGTS (Lei 8.036/1990)
 

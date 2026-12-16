@@ -191,11 +191,12 @@ A pergunta é sempre "qual é o texto oficial?", e a resposta vem de um destes, 
 
 O Planalto compilado sozinho não basta quando as duas leituras fazem sentido: ele também erra (seção 9.4).
 
-### 10.2 Três casos em que o verificador apontou e a fonte estava certa
+### 10.2 Casos em que o verificador apontou e a fonte estava certa
 
 - **MP convertida só em parte.** A MP 1.113/2022 mudou o art. 126, I, da Lei de Benefícios e criou o art. 126-A. A Lei 14.441/2022, que converteu a MP, não repetiu nenhum dos dois. O Planalto riscou o art. 126-A, mas esqueceu a redação da MP no art. 126, I. A fonte, com o texto anterior, está certa.
 - **Retificação no DOU.** No FGTS, art. 7º, IX, a fonte diz "cotas vinculadas" e o Planalto, "contas vinculadas". A retificação da Lei 11.491/2007 no DOU de 16/8/2007 diz "cotas vinculadas" nos dois lados ("onde se lê" e "leia-se"). O texto oficial é o da fonte, mesmo que "contas" pareça o que o legislador quis dizer. Correção de fonte segue o texto oficial, e não o que a gente acha que ele deveria dizer.
 - **Redação nova que o Planalto não riscou.** No Código de Trânsito, art. 312-A, IV, a fonte já tem "sinistros de trânsito", da Lei 14.599/2023. O Planalto mostra as duas redações, e o verificador compara com a antiga.
+- **Erro de digitação do Planalto** (#95). No CDC, art. 54, § 2º, o Planalto diz "desde que **a** alternativa"; no ECA, art. 196, "vista dos autos **do** Ministério Público". A publicação original no DOU (12/9/1990 e 16/7/1990) traz o texto da fonte, "desde que alternativa" e "ao Ministério Público", e as retificações das duas leis não mexem nesses trechos. No CDC, as duas leituras fazem sentido, e é por isso que a página compilada sozinha não bastava: só o DOU diz qual é a oficial.
 
 ### 10.3 Um padrão: a fonte do Código de Trânsito é um OCR
 
@@ -208,4 +209,5 @@ O mecanismo continua o da seção 3: cada Correção traz o texto inteiro do Dis
 ### 10.5 O que ficou de fora de propósito
 
 - **Erros só de acento** ("veiculo", "Policia", "ás"): o verificador os dá como "só forma". Não mudam o sentido nem a busca, e corrigir cada um seria mais uma Correção com o texto inteiro. Ficaram, com uma exceção: o art. 126, § 1º, do Código de Trânsito, em que "e" por "é" tira o verbo da frase.
+- **Pontuação, só quando muda a leitura** (#95). Entre os "só forma" do Código de Trânsito, cinco mexem no sentido e viraram Correção: a vírgula que falta em "a ordem, incolumidade das pessoas" (art. 20, II), que separa duas coisas a preservar; a vírgula que parte a locução "de, imediato" (art. 127, parágrafo único); o traço que falta em "Medida administrativa - recolhimento" (art. 176, V); e o ponto no meio da frase em "nas ilhas. refúgios" (art. 181, VIII) e em "seus agentes. na esfera" (art. 269). Nos dois últimos, o OCR leu vírgula como ponto, e é fácil entender por quê: na imagem do DOU, os dois sinais quase não se distinguem. Vale a leitura em que a frase continua, porque a palavra seguinte vem em minúscula. Os outros "só forma" continuam de fora.
 - **Disputa de interpretação** (arts. 1.768 a 1.772 do Código Civil): continua com o Luan (seção 7).

@@ -217,4 +217,6 @@ normas:
       a ele a redação "(Revogado)." (Correção de fonte em dados/correcoes.yaml). O art. 282-A,
       § 5º, só traz "Vide Lei nº 14.440/2022", nas duas, e fica de fora. O texto da fonte parece
       um OCR do DOU de 24/9/1997, com erros como "televisão" por "legislação" no art. 20, I: os
-      que mudam palavras viraram Correção de fonte (#89); os só de acento ("veiculo") ficaram.
+      que mudam palavras viraram Correção de fonte (#89), e também os de pontuação que mudam a
+      leitura, como "a ordem incolumidade" no art. 20, II (#95); os só de acento ("veiculo")
+      ficaram.

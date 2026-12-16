@@ -26,14 +26,14 @@ Uma Divergência marcada "Correção" é de um Dispositivo que já tem Correçã
 | ECA | 1243 | 11 | 1 | 0 | 3 | 8 | 65 | 3 (1) |
 | Estatuto da Pessoa com Deficiência | 427 | 0 | 0 | 0 | 0 | 0 | 5 | 1 (0) |
 | Lei Maria da Penha | 200 | 0 | 0 | 0 | 0 | 0 | 9 | — |
-| Lei dos Planos de Saúde | 341 | 13 | 1 | 0 | 3 | 3 | 9 | 4 (0) |
-| Lei de Benefícios da Previdência | 746 | 24 | 0 | 0 | 1 | 1 | 46 | 8 (0) |
+| Lei dos Planos de Saúde | 341 | 11 | 1 | 0 | 3 | 3 | 9 | 6 (0) |
+| Lei de Benefícios da Previdência | 746 | 22 | 0 | 0 | 1 | 1 | 46 | 10 (0) |
 | Lei do FGTS | 350 | 10 | 1 | 0 | 0 | 0 | 27 | 1 (0) |
 | Lei dos Juizados Especiais | 241 | 0 | 0 | 0 | 0 | 0 | 0 | — |
 | Marco Civil da Internet | 141 | 0 | 0 | 0 | 0 | 0 | 0 | — |
 | Lei do Bem de Família | 19 | 0 | 0 | 0 | 0 | 0 | 1 | — |
 | CLT | 2728 | 345 | 16 | 0 | 27 | 7 | 410 | — |
-| Código de Trânsito | 1638 | 6 | 0 | 1 | 2 | 1 | 99 | 50 (0) |
+| Código de Trânsito | 1638 | 6 | 0 | 1 | 2 | 1 | 94 | 55 (0) |
 
 ## CDC
 
@@ -490,7 +490,7 @@ Nenhuma Divergência além das de forma.
 
 Página: <https://www.planalto.gov.br/ccivil_03/leis/l9656.htm>
 
-### Texto (13)
+### Texto (11)
 
 | Dispositivo | Rótulo | Acervo | Planalto |
 | --- | --- | --- | --- |
@@ -499,8 +499,6 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9656.htm>
 | `art19_par3_inc4` | Art. 19, § 3º, IV | … (ambulatorial, hospitalar com obstetrícia, hospitalar sem **obstetrícia,** odontológica e referência); | … (ambulatorial, hospitalar com obstetrícia, hospitalar sem **obtetrícia,** odontológica e referência); |
 | `art22_par2` | Art. 22, § 2º | … financeiras, devendo, a ANS, dar-lhes publicidade. ‸ | … financeiras, devendo, a ANS, dar-lhes publicidade. **A** |
 | `art23_par4_inc2` | Art. 23, § 4º, II | a suspensão dos **procedimento** administrativos de liquidação extrajudicial, salvo os … | a suspensão dos **procedimentos** administrativos de liquidação extrajudicial, salvo os … |
-| `art29-1_cpt` | Art. 29-A, caput | ‸ ANS poderá celebrar com as operadoras … / … celebrar com as operadoras termo de **compormisso,** quando houver interesse na implementação de … | **A** ANS poderá celebrar com as operadoras … / … celebrar com as operadoras termo de **compromisso,** quando houver interesse na implementação de … |
-| `art29-1_par2` | Art. 29-A, § 2º | … termo de que trata este artigo **será** considerados os critérios de aferição e … | … termo de que trata este artigo **serão** considerados os critérios de aferição e … |
 | `art30_par2` | Art. 30, § 2º | … artigo é extensiva, obrigatoriamente, a todo ‸ grupo familiar inscrito quando da vigência … | … artigo é extensiva, obrigatoriamente, a todo **o** grupo familiar inscrito quando da vigência … |
 | `art31_par2` | Art. 31, § 2º | … 3º, 4º, 5º e 6º do **artigo** 30. | … 3º, 4º, 5º e 6º do **art.** 30. |
 | `art32_par10` | Art. 32, § 10 | … de serviços no âmbito do SUS, **incluídos, no montante dessa conversão, os valores previstos em dívida não inscrita, em dívida ativa, em contestação judicial, em depósito judicial ou em programa de renegociação de créditos inadimplidos,** mediante celebração de termo de compromisso, … | … de serviços no âmbito do SUS, ‸ mediante celebração de termo de compromisso, … |
@@ -561,7 +559,7 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9656.htm>
 
 Página: <https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm>
 
-### Texto (24)
+### Texto (22)
 
 | Dispositivo | Rótulo | Acervo | Planalto |
 | --- | --- | --- | --- |
@@ -572,7 +570,6 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm>
 | `art11_par8_inc6` | Art. 11, § 8º, VI | **associação, exceto** em cooperativa de trabalho, conforme regulamento: / associação, exceto em cooperativa ‸ de trabalho, conforme regulamento: / associação, exceto em cooperativa de **trabalho, conforme regulamento:** | **a associação** em cooperativa agropecuária ou de crédito … / a associação em cooperativa **agropecuária ou** de crédito rural; e / … associação em cooperativa agropecuária ou de **crédito rural; e** |
 | `art23_cpt` | Art. 23, caput | Considera-se como dia do acidente, **ao** caso de doença profissional ou do … | Considera-se como dia do acidente, **no** caso de doença profissional ou do … |
 | `art31_cpt` | Art. 31, caput | … e no art. 86, § 5º. ‸ | … e no art. 86, § 5º. **(Restabelecido com nova redação pela Lei nº 9.528, de 1997)** |
-| `art36_cpt` | Art. 36, caput | … benefício requerido, não comprovar o efetivo **o** recolhimento das contribuições devidas, será concedido … | … benefício requerido, não comprovar o efetivo ‸ recolhimento das contribuições devidas, será concedido … |
 | `art57_par6` | Art. 57, § 6º | … II do art. 22 da Lei **nº** 8.212, de 24 de julho de … | … II do art. 22 da Lei **n** 8.212, de 24 de julho de … |
 | `art60_par4` | Art. 60, § 4º | … médico e o abono das faltas **correspondentes** ao período referido no § 3º, … | … médico e o abono das faltas **correpondentes** ao período referido no § 3º, … |
 | `art66_cpt_inc1` | Art. 66, caput, I | … 51.000,00 (cinquenta e um mil cruzeiros); **(Valores atualizados pela Portaria MPAS nº 4.479,** de 4/6/1998, a partir de 1º … / … pela Portaria MPAS nº 4.479, de **4/6/1998, a partir** de 1º de junho de 1998 … / … 4.479, de 4/6/1998, a partir de **1º de junho de 1998 para, respectivamente, R$ 8,6… | … 51.000,00 (cinquenta e um mil cruzeiros); **Atualizações decorrentes** de normas de hierarquia inferior / … um mil cruzeiros); Atualizações decorrentes de **normas** de hierarquia inferior / … cruzeiros); Atualizações decorrentes de normas de **hierarquia inferior** |
@@ -587,7 +584,6 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm>
 | `art126_cpt_inc1` | Art. 126, caput, I | … INSS nos processos de interesse dos **beneficiários;** | … INSS nos processos de interesse dos **beneficiários, exceto os recursos a que se refere o art. 126-A;** |
 | `art131_par1u` | Art. 131, Parágrafo único | … créditos previdenciários baseados em dispositivo declarado **inconstitucional** por decisão definitiva do Supremo Tribunal … | … créditos previdenciários baseados em dispositivo declarado **insconstitucional** por decisão definitiva do Supremo Tribunal … |
 | `art133_cpt` | Art. 133, caput | … da infração, à multa variável de **Cr$100.000,00** (cem mil cruzeiros) a Cr$10.000.000,00 (dez … / … de Cr$100.000,00 (cem mil cruzeiros) a **Cr$10.000.000,00** (dez milhões de cruzeiros). (Valor atualizado … / … a Cr$10.000.000,00 (dez milhões de cruzeiros). **(Valor atualizado pela Portaria MPA… | … da infração, à multa variável de **Cr$ 100.000,00** (cem mil cruzeiros) a Cr$ 10.000.000,00 … / … Cr$ 100.000,00 (cem mil cruzeiros) a **Cr$ 10.000.000,00** (dez milhões de cruzeiros). Atualizações decorrentes … / … Cr$ 10.000.000,00 (dez milhões de cruzeiros). **Atualizações decorrentes** de nor… |
-| `art138_cpt` | Art. 138, caput | … instituídos pela Lei Complementar nº 11, ‸ 25 de maio de 1971, e … / … com valor não inferior ao do **salário-mínimo,** os benefícios concedidos até a vigência … | … instituídos pela Lei Complementar nº 11, **de** 25 de maio de 1971, e … / … com valor não inferior ao do **salário mínimo,** os benefícios concedidos até a vigência … |
 | `art142_cpt` | Art. 142, caput | … 174 meses 2011 \| 180 meses ‸ | … 174 meses 2011 \| 180 meses **I** |
 
 ### Só no Acervo (1)
@@ -1795,14 +1791,13 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9503.htm>
 | `art312-1_cpt_inc4_dup2` | Art. 312-A, caput, IV | — | outras atividades relacionadas a resgate, atendimento e recuperação de vítimas de sinistros de trânsito. |
 
 <details>
-<summary>Só forma (99)</summary>
+<summary>Só forma (94)</summary>
 
 | Dispositivo | Rótulo | Acervo | Planalto |
 | --- | --- | --- | --- |
 | `art7_cpt_inc5` | Art. 7º, caput, V | a **Policia** Rodoviária Federal; | a **Polícia** Rodoviária Federal; |
 | `art12_cpt_inc9` | Art. 12, caput, IX | responder **ás** consultas que lhe forem formuladas, relativas … | responder **às** consultas que lhe forem formuladas, relativas … |
 | `art12_cpt_inc10` | Art. 12, caput, X | normatizar os procedimentos sobre a aprendizagem, **habilitação** expedição de documentos de condutores, e … | normatizar os procedimentos sobre a aprendizagem, **habilitação,** expedição de documentos de condutores, e … |
-| `art20_cpt_inc2` | Art. 20, caput, II | … com o objetivo de preservar a **ordem** incolumidade das pessoas, o patrimônio da … | … com o objetivo de preservar a **ordem,** incolumidade das pessoas, o patrimônio da … |
 | `art20_cpt_inc11` | Art. 20, caput, XI | … dar apoio, quando solicitado, às ações **especificas** dos órgãos ambientais. | … dar apoio, quando solicitado, às ações **específicas** dos órgãos ambientais. |
 | `art21_cpt_inc3` | Art. 21, caput, III | **Implantar,** manter e operar o sistema de … | **implantar,** manter e operar o sistema de … |
 | `art22_cpt_inc4` | Art. 22, caput, IV | estabelecer, em conjunto com as **Policias** Militares, as diretrizes para o policiamento … | estabelecer, em conjunto com as **Polícias** Militares, as diretrizes para o policiamento … |
@@ -1829,7 +1824,6 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9503.htm>
 | `art120_par1` | Art. 120, § 1º | … Estados e do Distrito Federal somente **registrarão,** veículos oficiais de propriedade da administração … / … ou entidade em cujo nome o **veiculo** será registrado, excetuando-se os veículos de … | … Estados e do Distrito Federal somente **registrarão** veículos oficiais de propriedade da administração … / … ou entidade em cujo nome o **veículo** será registrado, excetuando-se os veículos de … |
 | `art120_par2` | Art. 120, § 2º | … neste artigo não se aplica ao **veiculo** de uso bélico. | … neste artigo não se aplica ao **veículo** de uso bélico. |
 | `art124_cpt` | Art. 124, caput | Para a expedição do novo **certificado** de Registro de Veículo serão exigidos … | Para a expedição do novo **Certificado** de Registro de Veículo serão exigidos … |
-| `art127_par1u` | Art. 127, Parágrafo único | Efetuada a baixa do **registro** deverá ser esta comunicada, de, imediato, … / … do registro deverá ser esta comunicada, **de,** imediato, ao RENAVAM. | Efetuada a baixa do **registro,** deverá ser esta comunicada, de imediato, … / … do registro, deverá ser esta comunicada, **de** imediato, ao RENAVAM. |
 | `art128_cpt` | Art. 128, caput | … expedido novo Certificado de Registro de **Veiculo** enquanto houver débitos fiscais e de … / … de trânsito e ambientais, vinculadas ao **veiculo,** independentemente da responsabilidade pelas infrações cometidas. | … expedido novo Certificado de Registro de **Veículo** enquanto houver débitos fiscais e de … / … de trânsito e ambientais, vinculadas ao **veículo,** independentemente da responsabilidade pelas infrações cometidas. |
 | `art147_cpt_inc4` | Art. 147, caput, IV | … de primeiros socorros, conforme regulamentação do **CONTRAN:** | … de primeiros socorros, conforme regulamentação do **CONTRAN;** |
 | `art147_cpt_inc5` | Art. 147, caput, V | de direção veicular, realizado na via **publica,** em veículo da categoria para a … | de direção veicular, realizado na via **pública,** em veículo da categoria para a … |
@@ -1837,7 +1831,6 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9503.htm>
 | `art150_par1u` | Art. 150, Parágrafo único | … socorros e outros conforme normatização do **CONTRAN.** | … socorros e outros conforme normatização do **CONTRAN..** |
 | `art174_cpt` | Art. 174, caput | … trânsito com circunscrição sobre a via: **Infração-gravíssima.** Penalidade-multa (dez vezes), suspensão do direito … | … trânsito com circunscrição sobre a via: **Infração-gravíssima;** Penalidade-multa (dez vezes), suspensão do direito … |
 | `art176_cpt_inc1` | Art. 176, caput, I | de prestar ou providenciar socorro à **vitima,** podendo fazê-lo; | de prestar ou providenciar socorro à **vítima,** podendo fazê-lo; |
-| `art176_cpt_inc5` | Art. 176, caput, V | … identificar-se ao policial e de lhe **Prestar** informações necessárias à confecção do boletim … / … suspensão do direito de dirigir; Medida **administrativa recolhimento** do documento de habilitação. | … identificar-se ao policial e de lhe **prestar** informações necessárias à confecção do boletim … / … suspensão do direito de dirigir; Medida **administrativa-recolhimento** do documento de habilitação. |
 | `art179_cpt_inc1` | Art. 179, caput, I | … e vias de trânsito rápido: Infração-grave; **Penalidade-multa.** Medida administrativa-remoção do veículo: / … rápido: Infração-grave; Penalidade-multa. Medida administrativa-remoção do **veículo:** | … e vias de trânsito rápido: Infração-grave; **Penalidade-multa;** Medida administrativa-remoção do veículo; / … rápido: Infração-grave; Penalidade-multa; Medida administrativa-remoção do **veículo;** |
 | `art179_cpt_inc2` | Art. 179, caput, II | nas demais **vias;** Infração-leve; Penalidade-multa. | nas demais **vias:** Infração-leve; Penalidade-multa. |
 | `art181_cpt_inc1` | Art. 181, caput, I | … do alinhamento da via transversal: Infração-média; **Penalidade-multa:** Medida administrativa-remoção do veículo. / … transversal: Infração-média; Penalidade-multa: Medida administrativa-remoção do **veículo.** | … do alinhamento da via transversal: Infração-média; **Penalidade-multa;** Medida administrativa-remoção do veículo; / … transversal: Infração-média; Penalidade-multa; Medida administrativa-remoção do **veículo;** |
@@ -1847,7 +1840,6 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9503.htm>
 | `art181_cpt_inc5` | Art. 181, caput, V | … acostamento: Infração-gravíssima; Penalidade-multa; Medida administrativa-remoção do **veículo.** | … acostamento: Infração-gravíssima; Penalidade-multa; Medida administrativa-remoção do **veículo;** |
 | `art181_cpt_inc6` | Art. 181, caput, VI | … CONTRAN: Infração-média; Penalidade-multa; Medida administrativa-remoção do **veículo.** | … CONTRAN: Infração-média; Penalidade-multa; Medida administrativa-remoção do **veículo;** |
 | `art181_cpt_inc7` | Art. 181, caput, VII | … maior: Infração-leve; Penalidade-multa; Medida administrativa-remoção do **veículo.** | … maior: Infração-leve; Penalidade-multa; Medida administrativa-remoção do **veículo;** |
-| `art181_cpt_inc8` | Art. 181, caput, VIII | … ciclovia ou ciclofaixa, bem como nas **ilhas.** refúgios, ao lado ou sobre canteiros … / … público: Infração-grave; Penalidade-multa; Medida administrativa-remoção do **veículo.** | … ciclovia ou ciclofaixa, bem como nas **ilhas,** refúgios, ao lado ou sobre canteiros … / … público: Infração-grave; Penalidade-multa; Medida administrativa-remoção do **veículo;** |
 | `art181_cpt_inc9` | Art. 181, caput, IX | … veículos: Infração-média; Penalidade-multa; Medida administrativa-remoção do **veículo.** | … veículos: Infração-média; Penalidade-multa; Medida administrativa-remoção do **veículo;** |
 | `art181_cpt_inc11` | Art. 181, caput, XI | … dupla: Infração-grave; Penalidade-multa; Medida administrativa-remoção do **veículo.** | … dupla: Infração-grave; Penalidade-multa; Medida administrativa-remoção do **veículo;** |
 | `art181_cpt_inc12` | Art. 181, caput, XII | … pedestres: Infração-grave; Penalidade-multa; Medida administrativa-remoção do **veículo.** | … pedestres: Infração-grave; Penalidade-multa; Medida administrativa-remoção do **veículo;** |
@@ -1889,7 +1881,6 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9503.htm>
 | `art251_cpt_inc1` | Art. 251, caput, I | o **pisca-alerta** exceto em imobilizações ou situações de … | o **pisca-alerta,** exceto em imobilizações ou situações de … |
 | `art254_cpt_inc6` | Art. 254, caput, VI | desobedecer à sinalização de trânsito **específica:** Infração-leve; Penalidade-multa, em 50% (cinquenta por … | desobedecer à sinalização de trânsito **específica;** Infração-leve; Penalidade-multa, em 50% (cinquenta por … |
 | `art260_par4` | Art. 260, § 4º | Quando a infração for cometida com **veiculo** licenciado no exterior, em trânsito no … | Quando a infração for cometida com **veículo** licenciado no exterior, em trânsito no … |
-| `art269_cpt` | Art. 269, caput | A autoridade de trânsito ou seus **agentes.** na esfera das competências estabelecidas neste … | A autoridade de trânsito ou seus **agentes,** na esfera das competências estabelecidas neste … |
 | `art269_cpt_inc1` | Art. 269, caput, I | retenção do **veiculo;** | retenção do **veículo;** |
 | `art270_cpt` | Art. 270, caput | O **veiculo** poderá ser retido nos casos expressos … | O **veículo** poderá ser retido nos casos expressos … |
 | `art271_cpt` | Art. 271, caput | O **veiculo** será removido, nos casos previstos neste … | O **veículo** será removido, nos casos previstos neste … |
