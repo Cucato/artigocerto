@@ -257,7 +257,7 @@ Por que mínimo e máximo, e não a média? O corte é uma **fronteira**. O que 
 
 A mediana mostra onde fica o grosso de cada grupo. A média seria puxada por uma Pergunta estranha. Com número par de Perguntas, a mediana é a média das duas do meio. Com 2 Perguntas por Tipo, ela é só o ponto médio, e o que vale olhar é o mínimo e o máximo.
 
-O relatório também lista as Perguntas **da mais próxima à mais distante**. Nessa lista dá para ver onde cada não respondível cai no meio das respondíveis, que é a pergunta que a #71 precisa responder. Os gráficos e a decisão do corte ficam com a #71.
+O relatório também lista as Perguntas **da mais próxima à mais distante**. Nessa lista dá para ver onde cada não respondível cai no meio das respondíveis, que é a pergunta que a #71 precisa responder. Os gráficos e a decisão do corte ficam com a #71, em `corte-de-similaridade.md`.
 
 O Acervo maior também move as distâncias. A mesma Pergunta `ipva-em-sao-paulo`, da fumaça, ficou a 0,666 do Acervo de 4 Normas (o 1º Trecho era da Lei do Inquilinato) e a 0,543 do de 18 (agora é do Código de Trânsito). Com mais Normas, sempre há algo parecido, e as não respondíveis chegam mais perto. Por isso o corte se calibra com o Acervo final.
 
