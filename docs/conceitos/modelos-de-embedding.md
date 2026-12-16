@@ -186,7 +186,18 @@ Quando a diferença não é significativa, a escolha fica com o custo: tamanho, 
 - **O hash da identidade** continua sendo o dos arquivos baixados, e não o do grafo que roda. Para o EmbeddingGemma int8, ele não muda, e a Indexação 4 continua valendo.
 - **Trecho maior que o contexto.** O tokenizer corta no contexto do modelo (512 no e5). O `trecho.tokens` grava o número de tokens antes do corte, para que se saiba quantos Trechos perderam o fim.
 
-## 9. Para conseguir explicar numa entrevista
+## 9. O que a medição mostrou
+
+Os números completos e a decisão estão no ADR 0006; a tabela do `comparar`, com a posição do artigo esperado em cada Pergunta, em `dados/avaliacao/resultados/2026-12-16_comparacao-modelos-de-embedding.md`. Contra o que a seção 5 esperava:
+
+- **EmbeddingGemma float32: como esperado.** O mesmo recall@5 (0,88) e o mesmo MRR (0,83). Duas Perguntas trocaram de lugar com vizinhos de platô e desceram uma posição cada (`cpf-na-farmacia-para-propaganda` de 18º para 20º, `fiador-do-primo` de 4º para 5º). A quantização não é a causa da #46.
+- **multilingual-e5: bem pior que o esperado.** O base fez 0,59 de recall@5 e o small, 0,44. Contra o int8, o base perde 10 Perguntas e não ganha nenhuma (p = 0,002). Não foi o pooling nem o prefixo: os vetores do nosso pipeline são os da implementação de referência (diferença máxima de 1,4 × 10⁻⁷). Também não foi só o contexto de 512 tokens: das 10 perdidas, só 4 têm o artigo esperado num Trecho cortado, e 6 têm o artigo inteiro em menos de 400 tokens. O que se vê é a compressão da seção 6: a diferença entre o 1º e o 10º Trecho é de 0,012 no e5-base, contra 0,073 no EmbeddingGemma. Com tudo tão perto, uma palavra da história desempata para o lado errado.
+- **Arctic Embed M v2.0: a aposta não se confirmou.** 0,68 de recall@5, e 0,68 também nas Perguntas com sinônimo leigo, contra 0,89 do EmbeddingGemma. Ele perde 7 Perguntas e não ganha nenhuma (p = 0,016). O melhor resultado em benchmarks multilíngues não se transferiu para leigos perguntando sobre lei brasileira, que é o que a seção 5 advertia.
+- **Pergunta com história: nenhum resolve.** As quatro Perguntas que o EmbeddingGemma deixa fora dos 5 primeiros ficam fora em todos os outros também. `retirar-a-queixa-do-soco` e `medida-protetiva-contra-ex-namorado` não aparecem entre os 20 em nenhum modelo. Como a seção 5 previa para esse caso, a resposta da #46 está do lado da Pergunta (fase 3).
+
+O custo não chegou a decidir nada, porque a qualidade não empatou. O único empate foi entre o int8 e o float32, e aí o int8 vence pelo disco (330 MB contra 1.255 MB).
+
+## 10. Para conseguir explicar numa entrevista
 
 - O que muda entre dois modelos de embedding além do "tamanho"? Arquitetura, dimensão, quantização, prompts, contexto, pooling e tokenizer: o que cada um afeta?
 - Por que comparar o mesmo modelo em int8 e em float32? O que essa diferença isola?
@@ -197,3 +208,5 @@ Quando a diferença não é significativa, a escolha fica com o custo: tamanho, 
 - Com 34 Perguntas, por que uma diferença de 3 pontos no recall pode ser acaso? Como o teste de McNemar decide?
 - Por que um modelo melhor nos benchmarks públicos pode não ser melhor no ArtigoCerto?
 - Quando a qualidade empata, o que decide a escolha?
+- Por que o e5 perdeu mesmo com Trechos que cabem no contexto dele? O que a diferença entre o 1º e o 10º Trecho mostra?
+- Como saber se um resultado ruim é do modelo ou de um erro na implementação?
