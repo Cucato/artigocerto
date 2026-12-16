@@ -27,17 +27,57 @@ async def obter_indexacao_ativa(conexao: AsyncConnection) -> IndexacaoAtiva | No
     return IndexacaoAtiva(*linha) if linha else None
 
 
+def nome_do_indice_hnsw(indexacao_id: int) -> str:
+    return f"trecho_hnsw_indexacao_{indexacao_id}"
+
+
 # Busca exata: sem índice vetorial, o PostgreSQL calcula a distância para todo Trecho da
-# Indexação e guarda só os `limite` menores (Seq Scan + top-N heapsort). A expressão
-# `embedding::vector(N) <=> pergunta` e o filtro por Indexação são os mesmos do índice HNSW
-# parcial da fase 2; com outra expressão, ele seria ignorado em silêncio.
+# Indexação e guarda só os `limite` menores (top-N heapsort). A #72 mediu o índice HNSW e
+# decidiu ficar com ela (ADR 0007, docs/conceitos/hnsw.md).
+#
+# A consulta continua pronta para o índice: a expressão `embedding::vector(N)` e o filtro
+# `indexacao_id = X` são os mesmos do `CREATE INDEX` abaixo. O PostgreSQL só usa um índice de
+# expressão quando a consulta escreve a mesma expressão, e só usa um índice parcial quando
+# prova que o filtro da consulta é o do índice. Por isso os dois entram como literais, nunca
+# como parâmetro: num plano genérico (consulta preparada), `indexacao_id = $1` não prova nada,
+# e o índice seria ignorado em silêncio.
 _SIMILARES = sql.SQL("""
 SELECT id, embedding::vector({dimensao}) <=> %(pergunta)s AS distancia
 FROM trecho
-WHERE indexacao_id = %(indexacao)s
+WHERE indexacao_id = {indexacao}
 ORDER BY distancia
 LIMIT %(limite)s
 """)
+
+_INDICE_HNSW = sql.SQL("""
+CREATE INDEX {nome} ON trecho
+USING hnsw ((embedding::vector({dimensao})) vector_cosine_ops)
+WITH (m = {m}, ef_construction = {ef_construction})
+WHERE indexacao_id = {indexacao}
+""")
+
+
+def consulta_de_similares(indexacao: IndexacaoAtiva) -> sql.Composed:
+    """A consulta de `buscar_similares`, com os parâmetros `pergunta` e `limite`."""
+    # Inteiros da própria Indexação: o modificador de tipo não aceita parâmetro, e o filtro
+    # precisa ser literal para casar com o índice parcial (ver o comentário acima).
+    return _SIMILARES.format(
+        dimensao=sql.Literal(indexacao.dimensao), indexacao=sql.Literal(indexacao.id)
+    )
+
+
+def comando_do_indice_hnsw(indexacao: IndexacaoAtiva, m: int, ef_construction: int) -> sql.Composed:
+    """O `CREATE INDEX` do HNSW parcial de uma Indexação, com a expressão da consulta.
+
+    A API não tem esse índice (ADR 0007); o `medir-hnsw` o constrói numa transação desfeita.
+    """
+    return _INDICE_HNSW.format(
+        nome=sql.Identifier(nome_do_indice_hnsw(indexacao.id)),
+        dimensao=sql.Literal(indexacao.dimensao),
+        m=sql.Literal(m),
+        ef_construction=sql.Literal(ef_construction),
+        indexacao=sql.Literal(indexacao.id),
+    )
 
 
 async def buscar_similares(
@@ -48,14 +88,14 @@ async def buscar_similares(
 ) -> list[TrechoSimilar]:
     """Os `limite` Trechos da Indexação mais próximos da Pergunta, do mais próximo ao mais longe.
 
-    Núcleo do RAG (issue #6). Conceitos em docs/conceitos/embeddings-e-cosseno.md e
-    docs/conceitos/busca-exata.md.
+    Núcleo do RAG (issue #6). Conceitos em docs/conceitos/embeddings-e-cosseno.md,
+    docs/conceitos/busca-exata.md e docs/conceitos/hnsw.md.
 
-    - Busca exata por distância de cosseno (sem índice vetorial na fase 1).
+    - Busca exata por distância de cosseno: a #72 mediu o HNSW e ficou com ela (ADR 0007).
     - Só Trechos de `indexacao.id`.
     - A coluna `trecho.embedding` é `vector` sem dimensão (ADR 0004): a expressão de distância
-      usa o cast para `vector(indexacao.dimensao)`, a mesma expressão que o índice HNSW da
-      fase 2 vai usar.
+      usa o cast para `vector(indexacao.dimensao)`, a mesma expressão do índice HNSW parcial
+      de `comando_do_indice_hnsw`.
     - `vetor_pergunta` é um vetor numpy normalizado; a conexão já tem o adaptador do pgvector
       registrado (`register_vector_async`), então ele pode ir direto como parâmetro.
     """
@@ -66,11 +106,8 @@ async def buscar_similares(
             f"vetor da Pergunta com forma {vetor_pergunta.shape}, "
             f"mas a Indexação {indexacao.id} tem dimensão {indexacao.dimensao}"
         )
-    # A dimensão é um inteiro da própria Indexação; o modificador de tipo não aceita parâmetro.
-    consulta = _SIMILARES.format(dimensao=sql.Literal(indexacao.dimensao))
     cursor = await conexao.execute(
-        consulta,
-        {"pergunta": vetor_pergunta, "indexacao": indexacao.id, "limite": limite},
+        consulta_de_similares(indexacao), {"pergunta": vetor_pergunta, "limite": limite}
     )
     return [TrechoSimilar(*linha) for linha in await cursor.fetchall()]
 
