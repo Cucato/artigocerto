@@ -14,7 +14,14 @@ from pgvector.psycopg import register_vector, register_vector_async
 from psycopg import sql
 
 from artigocerto.busca.chunking import ArtigoParaChunking, TrechoNovo
-from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar, buscar_similares
+from artigocerto.busca.consultas import (
+    IndexacaoAtiva,
+    TrechoSimilar,
+    buscar_similares,
+    comando_do_indice_hnsw,
+    consulta_de_similares,
+    nome_do_indice_hnsw,
+)
 from artigocerto.busca.embedding import Vetores, Vetorizador
 from artigocerto.busca.indexacao import indexar
 from tests.apoio import VetorizadorFalso
@@ -135,28 +142,74 @@ async def test_cada_indexacao_e_consultada_na_sua_propria_dimensao(banco_com_ace
 
 
 @pytest.mark.anyio
-async def test_consulta_usa_a_expressao_do_indice_hnsw_da_fase_2(banco_com_acervo: str) -> None:
+async def test_a_consulta_usa_o_indice_hnsw_parcial_quando_ele_existe(
+    banco_com_acervo: str,
+) -> None:
     indexacao = _indexar(banco_com_acervo)
     async with await psycopg.AsyncConnection.connect(banco_com_acervo) as conexao:
         await register_vector_async(conexao)
         async with conexao.transaction(force_rollback=True):
-            # O índice da fase 2: parcial, por Indexação, sobre a expressão com o cast.
-            await conexao.execute(
-                sql.SQL(
-                    "CREATE INDEX ON trecho USING hnsw ((embedding::vector(4)) vector_cosine_ops)"
-                    " WHERE indexacao_id = {}"
-                ).format(sql.Literal(indexacao.id))
-            )
-            await conexao.execute("SET LOCAL enable_seqscan = off")
+            # O índice que o `medir-hnsw` constrói (ADR 0007): parcial, com o cast.
+            await conexao.execute(comando_do_indice_hnsw(indexacao, m=16, ef_construction=64))
+            # Com poucos Trechos, o planejador prefere ordenar tudo: sem o Sort, sobra o índice.
             await conexao.execute("SET LOCAL enable_sort = off")
+            cursor = await conexao.execute(
+                sql.SQL("EXPLAIN ") + consulta_de_similares(indexacao),
+                {"pergunta": PERGUNTA, "limite": 20},
+            )
+            plano = "\n".join(str(linha[0]) for linha in await cursor.fetchall())
             await conexao.execute("SET LOCAL hnsw.ef_search = 3")
             # Com a varredura iterativa (pgvector 0.8), o índice passaria de `ef_search`.
             await conexao.execute("SET LOCAL hnsw.iterative_scan = off")
             similares = await buscar_similares(conexao, indexacao, PERGUNTA, 20)
 
+    assert f"Index Scan using {nome_do_indice_hnsw(indexacao.id)}" in plano
     # Pelo HNSW, a busca devolve no máximo `ef_search` Trechos: só 3 prova que o índice serviu.
     # Se a expressão da consulta fosse outra, o PostgreSQL o ignoraria e devolveria 20.
     assert len(similares) == 3
+
+
+def _plano_generico(conexao: psycopg.Connection, consulta: str, argumentos: str) -> str:
+    """O plano genérico de uma consulta preparada, como o de uma consulta repetida na API."""
+    conexao.execute("DEALLOCATE ALL")
+    conexao.execute(f"PREPARE similares AS {consulta}")
+    conexao.execute("SET LOCAL plan_cache_mode = force_generic_plan")
+    linhas = conexao.execute(f"EXPLAIN EXECUTE similares({argumentos})").fetchall()
+    return "\n".join(str(linha[0]) for linha in linhas)
+
+
+def test_no_plano_generico_so_o_filtro_literal_casa_com_o_indice_parcial(
+    banco_com_acervo: str,
+) -> None:
+    """Por que o id da Indexação entra na consulta como literal, e não como parâmetro.
+
+    Uma consulta repetida vira consulta preparada, e o PostgreSQL pode planejá-la uma vez só,
+    sem olhar os valores (plano genérico). Aí `indexacao_id = $3` não prova que o Trecho é da
+    Indexação do índice parcial, e o índice fica de fora.
+    """
+    indexacao = _indexar(banco_com_acervo)
+    vetor = sql.Literal("[" + ",".join(str(float(x)) for x in PERGUNTA) + "]")
+    with psycopg.connect(banco_com_acervo) as conexao, conexao.transaction(force_rollback=True):
+        conexao.execute(comando_do_indice_hnsw(indexacao, m=16, ef_construction=64))
+        conexao.execute("SET LOCAL enable_sort = off")
+        da_api = (
+            consulta_de_similares(indexacao)
+            .as_string(conexao)
+            .replace("%(pergunta)s", "$1::vector")
+            .replace("%(limite)s", "$2::int")
+        )
+        com_parametro = da_api.replace(f"indexacao_id = {indexacao.id}", "indexacao_id = $3")
+        argumentos = vetor.as_string(conexao) + ", 20"
+
+        plano_da_api = _plano_generico(conexao, da_api, argumentos)
+        plano_com_parametro = _plano_generico(
+            conexao, com_parametro, f"{argumentos}, {indexacao.id}"
+        )
+
+    indice = nome_do_indice_hnsw(indexacao.id)
+    assert f"Index Scan using {indice}" in plano_da_api
+    assert indice not in plano_com_parametro
+    assert "Sort" in plano_com_parametro
 
 
 @pytest.mark.anyio

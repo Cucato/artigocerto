@@ -10,6 +10,8 @@ Para o tamanho do ArtigoCerto, isso basta: o CDC gera da ordem de 120 Trechos; o
 
 O índice **HNSW** (busca *aproximada*) entra na fase 2, como experimento medido contra a busca exata. Por isso a fase 1 começa sem índice: a busca exata é a **linha de base** e a referência de "resultado certo".
 
+**Depois da medição (#72):** a busca exata ficou. O Acervo da fase 2 tem 4.737 Trechos na Indexação 4, e não dezenas de milhares, e a busca exata leva dezenas de milissegundos. O HNSW, para devolver os mesmos 20 Trechos, precisa de parâmetros que comem boa parte do ganho. Os números estão no ADR 0007, e o HNSW, em `hnsw.md`. Com várias Indexações no banco, o plano da busca exata usa o índice comum `trecho_por_indexacao` para achar os Trechos da Indexação, em vez do `Seq Scan` da seção 3. Continua sendo busca exata: a distância é calculada para todos eles.
+
 ## 2. Peças do pgvector que você vai usar
 
 - A coluna `trecho.embedding` é do tipo `vector` **sem dimensão fixa** (ADR 0004), porque Indexações de modelos diferentes convivem na mesma tabela.

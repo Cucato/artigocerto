@@ -48,7 +48,7 @@ Uma Correção corrige um Dispositivo. O exemplo é o art. 99, § 1º, do Estatu
 
 - **`norma` e `dispositivo`:** o slug do manifesto e o id local do Dispositivo, como no snapshot. Juntos, formam o id da Correção, `estatuto-pessoa-idosa:art99_par1`, e é ele que a coluna `correcao_ref` de `dispositivo` guarda.
 - **O que muda:** `texto`, `situacao` ou `rotulo`, sozinhos ou juntos (ver a seção 4).
-- **`causa`:** a Norma que causou a mudança, ou que deu o texto certo, no caso de erro de texto.
+- **`causa`:** a Norma que causou a mudança, ou que deu o texto certo, no caso de erro de texto. Quando quem mudou o texto foi o STF, numa ação de inconstitucionalidade, a causa é a decisão (ECA, art. 254: ADI nº 2.404).
 - **`nota`:** a Nota de alteração que o cartão da Citação mostra.
 - **`referencia`:** onde a Correção foi conferida. Prefira o texto da lei que causou a mudança, e não a página compilada.
 - **`conferida_em`:** a data da conferência.
@@ -176,3 +176,38 @@ Falso positivo é esperado. Os mais comuns na primeira execução:
 - **Redações antigas não riscadas:** a Lei de Benefícios tem dois incisos VI no art. 11, § 8º, e só um é vigente.
 
 Por isso a lista é de candidatas. Uma Divergência vira Correção de fonte só depois de conferida na lei que causou a mudança, como manda a seção 3.
+
+## 10. Da candidata à Correção: a conferência
+
+Leitura para a issue #89, que triou as candidatas da primeira execução do verificador. Nenhum código de produção mudou: só os dados (`dados/correcoes.yaml`, o relatório regenerado e as observações do manifesto) e um teste. O que vale registrar é **como** cada candidata foi decidida, porque a mesma pergunta volta a cada execução.
+
+### 10.1 Onde conferir
+
+A pergunta é sempre "qual é o texto oficial?", e a resposta vem de um destes, nesta ordem:
+
+1. **A lei que causou a mudança**, no Planalto. Para "a fonte está atrás de uma lei nova", é ela que diz o texto: a Lei 15.171/2025 reescreveu o caput e o § 1º do art. 10-A da Lei dos Planos de Saúde.
+2. **O Diário Oficial (DOU)**, quando houve retificação ou quando há motivo para desconfiar da página compilada, como no Código de Trânsito (10.3). As páginas de 1990 em diante estão em `pesquisa.in.gov.br`, e o link de cada página vai na `referencia`.
+3. **A página compilada do Planalto**, para confirmar que nada mudou depois. Num erro de digitação no texto original, sem retificação, ela basta quando só uma das leituras faz sentido: "missão" por "imissão", no Inquilinato.
+
+O Planalto compilado sozinho não basta quando as duas leituras fazem sentido: ele também erra (seção 9.4).
+
+### 10.2 Casos em que o verificador apontou e a fonte estava certa
+
+- **MP convertida só em parte.** A MP 1.113/2022 mudou o art. 126, I, da Lei de Benefícios e criou o art. 126-A. A Lei 14.441/2022, que converteu a MP, não repetiu nenhum dos dois. O Planalto riscou o art. 126-A, mas esqueceu a redação da MP no art. 126, I. A fonte, com o texto anterior, está certa.
+- **Retificação no DOU.** No FGTS, art. 7º, IX, a fonte diz "cotas vinculadas" e o Planalto, "contas vinculadas". A retificação da Lei 11.491/2007 no DOU de 16/8/2007 diz "cotas vinculadas" nos dois lados ("onde se lê" e "leia-se"). O texto oficial é o da fonte, mesmo que "contas" pareça o que o legislador quis dizer. Correção de fonte segue o texto oficial, e não o que a gente acha que ele deveria dizer.
+- **Redação nova que o Planalto não riscou.** No Código de Trânsito, art. 312-A, IV, a fonte já tem "sinistros de trânsito", da Lei 14.599/2023. O Planalto mostra as duas redações, e o verificador compara com a antiga.
+- **Erro de digitação do Planalto** (#95). No CDC, art. 54, § 2º, o Planalto diz "desde que **a** alternativa"; no ECA, art. 196, "vista dos autos **do** Ministério Público". A publicação original no DOU (12/9/1990 e 16/7/1990) traz o texto da fonte, "desde que alternativa" e "ao Ministério Público", e as retificações das duas leis não mexem nesses trechos. No CDC, as duas leituras fazem sentido, e é por isso que a página compilada sozinha não bastava: só o DOU diz qual é a oficial.
+
+### 10.3 Um padrão: a fonte do Código de Trânsito é um OCR
+
+Os erros do Código de Trânsito não são aleatórios. "tornar" vira "tomar", "retorno" vira "retomo", "com" vira "corri": é o "rn" lido como "m", e o "m" lido como "rn", típicos de OCR. A camada de texto do próprio DOU de 24/9/1997, que é uma digitalização, tem os mesmos erros. Por isso cada um foi conferido na imagem da página do DOU, e não na camada de texto. O § 4º do art. 13 é o mesmo caso: a publicação de 24/9/1997 saiu com defeito e trazia os incisos I a IV dentro de um parágrafo vetado; a retificação do dia seguinte os vetou.
+
+### 10.4 Um texto por Dispositivo, mesmo com dezenas de erros
+
+O mecanismo continua o da seção 3: cada Correção traz o texto inteiro do Dispositivo, e não só a palavra trocada. Para 43 erros de digitação no Código de Trânsito, isso deixa o arquivo longo. A alternativa, uma Correção do tipo "troque X por Y", seria mais curta, mas teria dois problemas: ela não sabe dizer quando a fonte "já traz" o texto certo se a fonte mudar o Dispositivo de outro jeito, e o texto que vai para o banco deixa de estar escrito em algum lugar. Com o texto inteiro, o que a pessoa lê no cartão é exatamente o que está no arquivo.
+
+### 10.5 O que ficou de fora de propósito
+
+- **Erros só de acento** ("veiculo", "Policia", "ás"): o verificador os dá como "só forma". Não mudam o sentido nem a busca, e corrigir cada um seria mais uma Correção com o texto inteiro. Ficaram, com uma exceção: o art. 126, § 1º, do Código de Trânsito, em que "e" por "é" tira o verbo da frase.
+- **Pontuação, só quando muda a leitura** (#95). Entre os "só forma" do Código de Trânsito, cinco mexem no sentido e viraram Correção: a vírgula que falta em "a ordem, incolumidade das pessoas" (art. 20, II), que separa duas coisas a preservar; a vírgula que parte a locução "de, imediato" (art. 127, parágrafo único); o traço que falta em "Medida administrativa - recolhimento" (art. 176, V); e o ponto no meio da frase em "nas ilhas. refúgios" (art. 181, VIII) e em "seus agentes. na esfera" (art. 269). Nos dois últimos, o OCR leu vírgula como ponto, e é fácil entender por quê: na imagem do DOU, os dois sinais quase não se distinguem. Vale a leitura em que a frase continua, porque a palavra seguinte vem em minúscula. Os outros "só forma" continuam de fora.
+- **Disputa de interpretação** (arts. 1.768 a 1.772 do Código Civil): continua com o Luan (seção 7).
