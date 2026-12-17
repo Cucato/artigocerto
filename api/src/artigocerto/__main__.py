@@ -3,6 +3,8 @@
 import asyncio
 import dataclasses
 import hashlib
+import os
+import platform
 import sys
 from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
@@ -28,6 +30,15 @@ from artigocerto.avaliacao.consultas import (
     DescricaoDaIndexacao,
     descrever_indexacao,
     descrever_indexacao_ativa,
+)
+from artigocerto.avaliacao.hnsw import (
+    EF_CONSTRUCTION,
+    M,
+    MedicaoDoHnsw,
+    MedidaDoBanco,
+    gravar_medicao,
+    medir_hnsw,
+    validar_medicao,
 )
 from artigocerto.avaliacao.metricas import calcular_metricas, distancia_do_1o
 from artigocerto.avaliacao.relatorio import (
@@ -61,6 +72,7 @@ from artigocerto.busca.embedding import (
     ModeloCorrompido,
     ModeloDeEmbedding,
     TokenizerSemEnchimento,
+    Vetores,
     Vetorizador,
     baixar_modelo,
     modelo_por_hash,
@@ -82,6 +94,7 @@ from artigocerto.normas.planalto import ClientePlanalto
 from artigocerto.normas.relatorio_divergencias import escrever_relatorio
 from artigocerto.normas.snapshot import ler_snapshot
 from artigocerto.normas.verificador import TipoDivergencia, verificar_norma
+from artigocerto.resposta.fluxo import LIMITE_TRECHOS
 from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -612,6 +625,155 @@ def completar_distancias_de_resultado(
     for r in coleta.resultados:
         if not r.trechos and (distancia := distancia_do_1o(r)) is not None:
             typer.echo(f"  {r.pergunta.id}: barrada pelo corte, 1º Trecho a {distancia:.3f}")
+
+
+EFS_SEARCH_MEDIDOS = [20, 40, 100, 200, 400, 1000]
+
+
+@app.command("medir-hnsw")
+def medir_indice_hnsw(
+    conjunto: Annotated[
+        Path | None,
+        typer.Option(
+            help="Perguntas usadas como consultas (padrão: dados/avaliacao/conjunto-fase-2.yaml)"
+        ),
+    ] = None,
+    indexacao_id: Annotated[
+        int | None, typer.Option("--indexacao", help="Indexação medida (padrão: a ativa)")
+    ] = None,
+    ef_search: Annotated[
+        list[int] | None,
+        typer.Option(
+            "--ef-search",
+            help="Um valor por opção; padrão: " + ", ".join(map(str, EFS_SEARCH_MEDIDOS)),
+        ),
+    ] = None,
+    m: Annotated[
+        int, typer.Option("--m", min=2, help="Vizinhos por nó do grafo (padrão do pgvector)")
+    ] = M,
+    ef_construction: Annotated[
+        int,
+        typer.Option(
+            "--ef-construction", min=4, help="Candidatos na construção (padrão do pgvector)"
+        ),
+    ] = EF_CONSTRUCTION,
+    repeticoes: Annotated[int, typer.Option(min=1, help="Rodadas de latência por variante")] = 20,
+    resultados: Annotated[
+        Path | None,
+        typer.Option(help="Onde gravar (padrão: dados/avaliacao/resultados)"),
+    ] = None,
+) -> None:
+    """Mede o índice HNSW contra a busca exata: recall@20 e latência por `ef_search`.
+
+    Não muda o banco: o índice é construído numa transação desfeita no fim (enquanto isso,
+    escritas em `trecho` esperam). Ver docs/conceitos/hnsw.md e o ADR 0007.
+    """
+    configuracao = Configuracao()
+    caminho = conjunto or configuracao.diretorio_dados / "avaliacao" / "conjunto-fase-2.yaml"
+    efs = sorted(set(ef_search or EFS_SEARCH_MEDIDOS))
+    try:
+        perguntas = ler_conjunto(caminho)
+    except ConjuntoInvalido as erro:
+        typer.echo(f"erro no Conjunto de avaliação: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    if not perguntas:
+        typer.echo("erro: o Conjunto não tem Perguntas", err=True)
+        raise typer.Exit(1)
+    quando = datetime.now().astimezone()
+    try:
+        indexacao = _rodar(_descrever_indexacao(configuracao, indexacao_id))
+    except psycopg.OperationalError as erro:
+        _banco_fora(erro)
+    if indexacao is None:
+        alvo = "ativa" if indexacao_id is None else str(indexacao_id)
+        typer.echo(f"erro: não há Indexação {alvo}", err=True)
+        raise typer.Exit(1)
+    destino = (resultados or configuracao.diretorio_dados / "avaliacao" / "resultados") / (
+        nome_do_diretorio(
+            quando=quando,
+            conjunto=caminho_do_conjunto(caminho.resolve(), RAIZ_REPOSITORIO),
+            indexacao=indexacao,
+            corte_distancia=None,
+            so_recuperacao=False,
+            rotulo=f"hnsw-m{m}-efc{ef_construction}",
+        )
+    )
+    try:
+        destino_livre(destino.parent, destino.name)
+    except ResultadoJaExiste as erro:
+        _resultado_ja_existe(erro)
+    try:
+        validar_medicao(efs, repeticoes, LIMITE_TRECHOS, m, ef_construction, indexacao.dimensao)
+    except ValueError as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    try:
+        embedder = _embedder_da_indexacao(configuracao, indexacao)
+    except (ModeloAusente, ModeloCorrompido, TokenizerSemEnchimento, AvaliacaoImpossivel) as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    vetores = embedder.vetorizar_perguntas([p.pergunta for p in perguntas])
+    try:
+        medida, condicoes = _rodar(
+            _medir(configuracao, indexacao, vetores, efs, repeticoes, m, ef_construction)
+        )
+    except ValueError as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    except psycopg.OperationalError as erro:
+        _banco_fora(erro)
+    medicao = MedicaoDoHnsw(
+        quando=quando,
+        conjunto=caminho_do_conjunto(caminho.resolve(), RAIZ_REPOSITORIO),
+        hash_conjunto=hashlib.sha256(caminho.read_bytes()).hexdigest(),
+        perguntas=[p.id for p in perguntas],
+        indexacao=indexacao,
+        limite=LIMITE_TRECHOS,
+        repeticoes=repeticoes,
+        condicoes=condicoes,
+        medida=medida,
+    )
+    try:
+        gravar_medicao(destino, medicao)
+    except ResultadoJaExiste as erro:
+        _resultado_ja_existe(erro)
+    for linha in medida.linhas:
+        nome = linha.plano.value
+        if linha.ef_search is not None:
+            nome += f", ef_search {linha.ef_search}"
+        recall = "" if linha.recall_medio is None else f", recall@20 {linha.recall_medio:.3f}"
+        typer.echo(
+            f"{nome}{recall}, p50 {linha.latencia_p50_ms:.1f} ms,"
+            f" p95 {linha.latencia_p95_ms:.1f} ms"
+        )
+    typer.echo(f"Resultados em {destino}")
+
+
+async def _medir(
+    configuracao: Configuracao,
+    indexacao: DescricaoDaIndexacao,
+    vetores: Vetores,
+    efs: list[int],
+    repeticoes: int,
+    m: int,
+    ef_construction: int,
+) -> tuple[MedidaDoBanco, dict[str, str]]:
+    async with _conectar(configuracao) as conexao:
+        cursor = await conexao.execute(
+            "SELECT current_setting('server_version'),"
+            " (SELECT extversion FROM pg_extension WHERE extname = 'vector')"
+        )
+        versao_pg, versao_pgvector = await cursor.fetchone() or ("?", "?")
+        medida = await medir_hnsw(
+            conexao, indexacao.ativa, vetores, efs, repeticoes, LIMITE_TRECHOS, m, ef_construction
+        )
+    condicoes = {
+        "CPUs do cliente": str(os.cpu_count()),
+        "sistema do cliente": platform.platform(),
+        "PostgreSQL": str(versao_pg),
+        "pgvector": str(versao_pgvector),
+    }
+    return medida, condicoes
 
 
 @asynccontextmanager

@@ -114,10 +114,10 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
         else None,
         recusa_correta=_media([bool(r.recusa) for r in nao_respondiveis_com_llm]),
         recusa_indevida=_media([bool(r.recusa) for r in respondiveis_com_llm]),
-        latencia_busca_p50_ms=_percentil(latencias_busca, 50),
-        latencia_busca_p95_ms=_percentil(latencias_busca, 95),
-        latencia_llm_p50_ms=_percentil(latencias_llm, 50) if latencias_llm else None,
-        latencia_llm_p95_ms=_percentil(latencias_llm, 95) if latencias_llm else None,
+        latencia_busca_p50_ms=percentil(latencias_busca, 50),
+        latencia_busca_p95_ms=percentil(latencias_busca, 95),
+        latencia_llm_p50_ms=percentil(latencias_llm, 50) if latencias_llm else None,
+        latencia_llm_p95_ms=percentil(latencias_llm, 95) if latencias_llm else None,
     )
 
 
@@ -293,12 +293,12 @@ def _media(valores: Sequence[float]) -> float | None:
     return sum(valores) / len(valores) if valores else None
 
 
-def _percentil(amostras: Sequence[float], percentil: int) -> float:
-    """Posição mais próxima: o menor valor com pelo menos `percentil`% das amostras até ele.
+def percentil(amostras: Sequence[float], p: int) -> float:
+    """Posição mais próxima: o menor valor com pelo menos `p`% das amostras até ele.
 
     Devolve sempre uma latência que aconteceu. Aritmética inteira na posição, para 95% de 20
     dar exatamente a 19ª.
     """
     ordenadas = sorted(amostras)
-    posicao = -(-percentil * len(ordenadas) // 100)
+    posicao = -(-p * len(ordenadas) // 100)
     return ordenadas[max(posicao, 1) - 1]
