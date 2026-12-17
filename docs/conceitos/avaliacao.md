@@ -40,6 +40,8 @@ Algum esperado está entre os 5 primeiros, então essa Pergunta conta 1 no recal
 
 **Posição de Trecho, não de artigo.** Artigos longos viram várias janelas (chunking v1). O art. 5º da LGPD, com quase vinte incisos de definições, pode ocupar as posições 1, 2 e 3 sozinho e empurrar o artigo certo para fora dos 5 primeiros. Isso é um efeito real do chunking, e a métrica deve mostrar isso. Por isso a contagem é por posição de Trecho.
 
+**Trecho de vários artigos (#70).** O chunking ingênuo corta o texto corrido da Norma em janelas fixas de tokens, e uma janela pode levar o fim do art. 48 e o art. 49 inteiro. O Trecho é de um artigo esperado se o artigo dele **ou o artigo de algum Dispositivo que ele cobre** for esperado: a janela do exemplo acerta uma Pergunta que espera o art. 49, mesmo que o artigo dela seja o 48. No v1, todos os Dispositivos de um Trecho são do artigo dele, e os números não mudam. A regra e o porquê estão em `chunking.md`, seção 5.4. A coluna "Artigos nos 5 primeiros Trechos" da tabela de cada execução segue a mesma regra.
+
 ## 4. MRR
 
 O recall@5 só diz se o artigo veio. O **MRR** (*Mean Reciprocal Rank*) diz **quão cedo** ele veio. Para cada Pergunta respondível:
@@ -180,7 +182,7 @@ A #91 ingeriu a Lei 12.506/2011 e mudou o gabarito, sem mudar o texto da Pergunt
 
 - **O art. 487 continua entre os artigos esperados.** A Lei 12.506 só acrescenta dias ao aviso que ele regula, e trazer o art. 487 em 1º lugar continua sendo um acerto da busca.
 - **O Dispositivo esperado passou a ser só o parágrafo único da Lei 12.506.** Como basta citar um Dispositivo esperado, manter o inciso II do art. 487 na lista deixaria a Resposta de "30 dias" continuar contando como acerto. Só com o parágrafo único, o Acerto de Dispositivo separa a Resposta completa da incompleta.
-- **O efeito sobre 2026-12-15, relido com o gabarito novo:** o recall@5, o MRR e o Acerto de artigo não mudam, porque o art. 487 veio em 1º e foi citado. O Acerto de Dispositivo cai de 3 de 7 para 2 de 7 (0,29): a Resposta de "trinta dias" deixa de contar. O resultado versionado continua o de 2026-12-15, com o gabarito antigo: o novo só vale a partir da próxima Indexação, que inclui a Lei 12.506 (#74). Até lá, o `avaliar` contra o banco de dev se recusa a rodar a fumaça e o Conjunto da fase 2, porque os ids `aviso-previo:art1` e `aviso-previo:art1_par1u` ainda não estão no banco.
+- **O efeito sobre 2026-12-15, relido com o gabarito novo:** o recall@5, o MRR e o Acerto de artigo não mudam, porque o art. 487 veio em 1º e foi citado. O Acerto de Dispositivo cai de 3 de 7 para 2 de 7 (0,29): a Resposta de "trinta dias" deixa de contar. O resultado versionado continua o de 2026-12-15, com o gabarito antigo: o novo só vale a partir da próxima Indexação, que inclui a Lei 12.506 (#74). Num banco sem essa lei, o `avaliar` se recusa a rodar a fumaça e o Conjunto da fase 2, porque os ids `aviso-previo:art1` e `aviso-previo:art1_par1u` não estão nele. A #70 carregou só a Lei 12.506 no banco de dev, para medir as estratégias de chunking com as 43 Perguntas (`chunking.md`, seção 5.6).
 
 **O que a execução de 2026-12-15 mostrou** ([2026-12-15](../../dados/avaliacao/resultados/2026-12-15_indexacao-4_fumaca/resultados.md), comparada com [2026-12-10](../../dados/avaliacao/resultados/2026-12-10_indexacao-3/resultados.md)):
 
@@ -289,7 +291,7 @@ data       Indexação   modelo de embedding      chunking corte    Conjunto    
 ```
 
 - **Modelo:** o nome do repositório do modelo, sem a organização e sem o "-ONNX" (todo modelo do ArtigoCerto é ONNX, ADR 0005), mais a variante do arquivo: `model_quantized.onnx` vira `int8`. O grafo derivado da #50 (`model_quantized_gather.onnx`) dá os mesmos vetores e também vira `int8`. Para a #69, o EmbeddingGemma sem quantização (`model.onnx`) fica `embeddinggemma-300m`. O apelido também é o nome do diretório do modelo em `dados/modelos/`, e um ponto no repositório vira hífen: o Arctic Embed M v2.0 int8 fica `snowflake-arctic-embed-m-v2-0-int8` (`modelos-de-embedding.md`, seção 8).
-- **Chunking:** a estratégia da Indexação (`v1`). Os parâmetros (limite do artigo e tamanho da janela) ficam no JSON e nas tabelas.
+- **Chunking:** a estratégia da Indexação (`v1`, `v1-sem-cabecalho` ou `ingenuo`, `chunking.md`, seção 5). Os parâmetros (limite do artigo e tamanho da janela; no ingênuo, tamanho da janela e sobreposição) ficam no JSON e nas tabelas.
 - **Corte:** o `CORTE_DISTANCIA` da execução, com ponto (`0.75`), porque é um nome de diretório.
 - **Modo** (`_recuperacao`) e **rótulo** continuam como antes, no fim.
 
@@ -324,6 +326,7 @@ Casos de borda:
 - Modo só de recuperação: todas as métricas de geração None, e as de recuperação continuam valendo.
 - Artigo esperado na posição 6: conta para o MRR (1/6), mas não para o recall@5.
 - Duas janelas do mesmo artigo esperado, nas posições 2 e 4: o MRR usa a 2.
+- Janela do ingênuo cujo artigo não é o esperado, mas que cobre um Dispositivo dele: conta como Trecho do artigo esperado.
 - Citação válida de um Dispositivo que não é o esperado, mas está no artigo esperado: acerta artigo e erra Dispositivo.
 - Uma Pergunta só, para os percentis.
 - Pergunta barrada pelo corte, sem chamada ao LLM: Recusa com `latencia_llm_ms` None, fora dos percentis do LLM e dentro dos da busca.

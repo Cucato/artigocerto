@@ -45,6 +45,12 @@ from artigocerto.avaliacao.relatorio import (
     regravar_resultados,
 )
 from artigocerto.busca.cache_embeddings import VetorizadorComCache
+from artigocerto.busca.chunking import (
+    ESTRATEGIAS,
+    Chunking,
+    ChunkingIngenuo,
+    ChunkingPorArtigo,
+)
 from artigocerto.busca.embedding import (
     CATALOGO,
     MODELO_PADRAO,
@@ -100,6 +106,23 @@ def _modelo(apelido: str | None) -> ModeloDeEmbedding:
             f"{apelido!r} não está no catálogo: {', '.join(CATALOGO)}", param_hint="--modelo"
         )
     return CATALOGO[apelido]
+
+
+def _chunking(estrategia: str, configuracao: Configuracao) -> Chunking:
+    """A estratégia pelo nome; o v1 e o v1 sem cabeçalho com os limites da configuração."""
+    if estrategia not in ESTRATEGIAS:
+        raise typer.BadParameter(
+            f"{estrategia!r} não é uma estratégia: {', '.join(ESTRATEGIAS)}",
+            param_hint="--chunking",
+        )
+    chunking = ESTRATEGIAS[estrategia]
+    if isinstance(chunking, ChunkingPorArtigo):
+        return dataclasses.replace(
+            chunking,
+            limite_artigo=configuracao.limite_artigo_tokens,
+            tamanho_janela=configuracao.tamanho_janela_tokens,
+        )
+    return chunking
 
 
 def _diretorio_do_modelo(configuracao: Configuracao, modelo: ModeloDeEmbedding) -> Path:
@@ -270,10 +293,25 @@ def indexar_acervo(
             help="Grava a Indexação ao lado da ativa, sem trocá-la (para experimentos)",
         ),
     ] = False,
+    estrategia: Annotated[
+        str,
+        typer.Option(
+            "--chunking",
+            help="Estratégia de chunking: " + ", ".join(ESTRATEGIAS) + " (padrão: v1, a de"
+            " produção). As outras são da comparação da #70",
+        ),
+    ] = "v1",
 ) -> None:
     """Gera os Trechos do Acervo, calcula os embeddings e ativa a nova Indexação."""
     configuracao = Configuracao()
     escolhido = _modelo(modelo)
+    chunking = _chunking(estrategia, configuracao)
+    if isinstance(chunking, ChunkingIngenuo) and not sem_ativar:
+        # O cartão de Citação e o prompt supõem um artigo por Trecho; uma janela do ingênuo
+        # junta vários. Ele é a linha de base da #70, não um candidato a responder.
+        raise typer.BadParameter(
+            "o chunking ingênuo é só para comparação; use --sem-ativar", param_hint="--chunking"
+        )
     if escolhido is not MODELO_PADRAO and not sem_ativar:
         # A API vetoriza a Pergunta com o modelo de produção: ativada, a Indexação de outro
         # modelo deixaria toda Pergunta sem resposta (503) até uma nova `indexar`.
@@ -293,9 +331,8 @@ def indexar_acervo(
             relatorio = indexar(
                 conexao,
                 vetorizador,
-                limite_artigo=configuracao.limite_artigo_tokens,
-                tamanho_janela=configuracao.tamanho_janela_tokens,
                 ativar=not sem_ativar,
+                chunking=chunking,
             )
     except (ModeloAusente, ModeloCorrompido, TokenizerSemEnchimento, NotImplementedError) as erro:
         typer.echo(f"erro: {erro}", err=True)
@@ -306,7 +343,8 @@ def indexar_acervo(
     situacao = "criada, sem ativar" if sem_ativar else "ativa"
     typer.echo(
         f"Indexação {relatorio.indexacao_id} {situacao}: {relatorio.trechos} Trechos de"
-        f" {relatorio.artigos} artigos, com {escolhido.apelido}"
+        f" {relatorio.artigos} artigos, com {escolhido.apelido} e o chunking"
+        f" {chunking.estrategia}"
     )
     if cache is not None:
         for aviso in cache.avisos:

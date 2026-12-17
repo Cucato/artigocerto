@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -191,6 +192,10 @@ class VetorizadorFalso:
 
     def contar_tokens(self, texto: str) -> int:
         return len(texto.split())
+
+    def posicoes_dos_tokens(self, texto: str) -> list[tuple[int, int]]:
+        """Uma palavra por token, como o `contar_tokens`."""
+        return [m.span() for m in re.finditer(r"\S+", texto)]
 
     def vetorizar_perguntas(self, perguntas: list[str]) -> Vetores:
         return self._vetores(["pergunta: " + p for p in perguntas])

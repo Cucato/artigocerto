@@ -13,6 +13,7 @@ from artigocerto.avaliacao.consultas import (
     ids_fora_do_acervo,
     prompts_da_indexacao,
 )
+from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
 from artigocerto.resposta.fluxo import (
@@ -121,6 +122,13 @@ async def coletar(
         indexacao = await descrever_indexacao(conexao, indexacao_id)
         if indexacao is None:
             raise AvaliacaoImpossivel(f"a Indexação {indexacao_id} não existe neste banco")
+    if llm is not None and indexacao.estrategia_chunking == ChunkingIngenuo.estrategia:
+        # O prompt põe os Dispositivos de uma janela sob o rótulo de um artigo só: as métricas da
+        # Resposta sairiam erradas sem aviso (docs/conceitos/chunking.md, seção 5.3).
+        raise AvaliacaoImpossivel(
+            f"a Indexação {indexacao.id} é do chunking ingênuo, que só se avalia com"
+            " --so-recuperacao"
+        )
     await _conferir_modelo(conexao, indexacao, vetorizador)
     esperados = {i for p in conjunto for i in p.ids_esperados}
     if inexistentes := await ids_fora_do_acervo(conexao, esperados):

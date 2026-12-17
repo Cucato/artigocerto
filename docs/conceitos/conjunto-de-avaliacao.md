@@ -105,7 +105,7 @@ Algumas Perguntas têm resposta completa que depende de algo fora do Acervo. A c
 `api/tests/test_conjunto.py` lê o YAML e confere o que a #66 pediu:
 
 - todas as 19 Normas do manifesto com pelo menos uma Pergunta respondível;
-- as contagens exatas: 43 Perguntas, 35 respondíveis e 2 de cada Tipo não respondível (a #66 pede pelo menos 2). Mudar o Conjunto obriga a mudar o teste, de propósito: um número só se compara com outro medido sobre as mesmas Perguntas. A linha de base de 2026-12-15 (Indexação 4) foi medida com as 42 da #66, antes da Lei 12.506; a 43ª conta a partir da próxima Indexação (#74). Até o `carregar` dessa Indexação, o `avaliar` contra o banco de dev recusa o Conjunto inteiro, e não só a 43ª, porque confere antes de começar que todo id esperado existe no banco;
+- as contagens exatas: 43 Perguntas, 35 respondíveis e 2 de cada Tipo não respondível (a #66 pede pelo menos 2). Mudar o Conjunto obriga a mudar o teste, de propósito: um número só se compara com outro medido sobre as mesmas Perguntas. A linha de base de 2026-12-15 (Indexação 4) foi medida com as 42 da #66, antes da Lei 12.506; a 43ª conta a partir das Indexações com a Lei 12.506. O `avaliar` recusa o Conjunto inteiro, e não só a 43ª, num banco sem essa lei, porque confere antes de começar que todo id esperado existe no banco. A #70 carregou só a Lei 12.506 no banco de dev e mediu as três estratégias de chunking com as 43 (`chunking.md`, seção 5.6); a Indexação ativa, com a lei, é da #74;
 - pelo menos 5 com `historia` e 5 com `sinonimo_leigo`;
 - pelo menos 5 com Dispositivo decisivo;
 - ids únicos (o `ler_conjunto` já recusa repetidos) e textos únicos;

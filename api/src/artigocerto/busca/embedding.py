@@ -262,6 +262,8 @@ class Vetorizador(Protocol):
 
     def contar_tokens(self, texto: str) -> int: ...
 
+    def posicoes_dos_tokens(self, texto: str) -> list[tuple[int, int]]: ...
+
     def vetorizar_perguntas(self, perguntas: list[str]) -> Vetores: ...
 
     def vetorizar_trechos(self, trechos: list[str]) -> Vetores: ...
@@ -459,6 +461,10 @@ class Embedder:
     def contar_tokens(self, texto: str) -> int:
         """Tokens do texto no tokenizer do modelo, sem prompt nem tokens especiais."""
         return len(self._contador.encode(texto, add_special_tokens=False).ids)
+
+    def posicoes_dos_tokens(self, texto: str) -> list[tuple[int, int]]:
+        """Onde cada token do texto começa e termina, em caracteres; para o chunking ingênuo."""
+        return list(self._contador.encode(texto, add_special_tokens=False).offsets)
 
     def vetorizar_perguntas(self, perguntas: list[str]) -> Vetores:
         return self._vetorizar([self._modelo.prompt_pergunta + p for p in perguntas])

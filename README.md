@@ -175,6 +175,12 @@ uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase
 
 O `avaliar --indexacao` mede qualquer Indexação, ativa ou não, e vetoriza a Pergunta com o modelo que ela registrou. O `indexar --modelo` só aceita um modelo que não seja o de produção junto com `--sem-ativar`, porque a API vetoriza com o de produção.
 
+Para comparar estratégias de chunking ([ADR 0008](docs/adr/0008-chunking-v1-continua.md), [`docs/conceitos/chunking.md`](docs/conceitos/chunking.md), seção 5), o `indexar --chunking` escolhe a estratégia: `v1` (a de produção, o padrão), `v1-sem-cabecalho` ou `ingenuo`, janelas fixas de 200 tokens com 50 de sobreposição que ignoram os Dispositivos. O ingênuo só roda com `--sem-ativar`, porque o cartão de Citação supõe um artigo por Trecho:
+
+```sh
+uv run python -m artigocerto indexar --chunking ingenuo --sem-ativar
+```
+
 O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa e põe a tabela de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
 
 ## Desenvolvimento
