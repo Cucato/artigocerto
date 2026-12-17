@@ -17,6 +17,7 @@ from artigocerto.avaliacao.coleta import Coleta, ResultadoColetado, TrechoColeta
 from artigocerto.avaliacao.comparacao import comparar
 from artigocerto.avaliacao.conjunto import CasoDificil, PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.consultas import DescricaoDaIndexacao
+from artigocerto.avaliacao.hnsw import ARQUIVO_JSON as ARQUIVO_HNSW
 from artigocerto.avaliacao.metricas import calcular_metricas
 from artigocerto.avaliacao.relatorio import (
     Execucao,
@@ -170,8 +171,11 @@ def test_le_resultado_antigo_sem_os_campos_novos() -> None:
 
 
 def test_le_todos_os_resultados_versionados() -> None:
+    # As medições do `medir-hnsw` (#72) ficam ao lado, mas não são execuções do `avaliar`.
     diretorios = sorted(
-        d for d in (RAIZ_REPOSITORIO / "dados" / "avaliacao" / "resultados").iterdir() if d.is_dir()
+        d
+        for d in (RAIZ_REPOSITORIO / "dados" / "avaliacao" / "resultados").iterdir()
+        if d.is_dir() and not (d / ARQUIVO_HNSW).exists()
     )
 
     execucoes = [(d.name, ler_execucao(d)) for d in diretorios]

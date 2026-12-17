@@ -164,6 +164,12 @@ uv run python -m artigocerto completar-distancias ../dados/avaliacao/resultados/
 
 O `comparar` junta várias execuções numa tabela Markdown, uma coluna por execução, com a configuração e as métricas de cada uma; é a tabela dos ADRs dos experimentos. O `completar-distancias` grava as distâncias num resultado de antes delas, refazendo só a busca, sem o LLM; ele confere que o corte informado é compatível com os Trechos gravados e só acrescenta campos.
 
+```sh
+uv run python -m artigocerto medir-hnsw --m 16 --ef-construction 200
+```
+
+O `medir-hnsw` mede o índice HNSW contra a busca exata, com as Perguntas do Conjunto da fase 2 como consultas: o recall dos 20 primeiros e a latência p50 e p95 para cada `ef_search`. Ele constrói o índice numa transação desfeita no fim, sem mudar o banco, e grava `hnsw.md` e `hnsw.json` num diretório de resultados com `hnsw-m16-efc200` no nome. A API usa a busca exata (ADR 0007); o conceito está em [`docs/conceitos/hnsw.md`](docs/conceitos/hnsw.md).
+
 O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa e põe a tabela de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
 
 ## Desenvolvimento
