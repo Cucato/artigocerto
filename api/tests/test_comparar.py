@@ -291,6 +291,37 @@ def test_comparar_cada_coluna_com_a_primeira_pergunta_por_pergunta() -> None:
     assert "advogado-e-o-chuveiro" not in tabela
 
 
+def test_comparar_a_recusa_de_cada_coluna_com_a_primeira() -> None:
+    base = uma_execucao()
+    # A outra coluna troca as duas: recusa a respondível e responde a manipulação.
+    trocada = dataclasses.replace(
+        base,
+        coleta=dataclasses.replace(
+            base.coleta,
+            resultados=[
+                dataclasses.replace(r, recusa=not r.recusa) for r in base.coleta.resultados
+            ],
+        ),
+    )
+    so_recuperacao = dataclasses.replace(base, modelo_llm=None)
+
+    tabela = comparar([("base", base), ("trocada", trocada), ("sem LLM", so_recuperacao)])
+
+    assert linha(tabela, "Recusa correta contra a 1ª coluna") == (
+        "| Recusa correta contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,000) | — |"
+    )
+    assert linha(tabela, "Recusa indevida contra a 1ª coluna") == (
+        "| Recusa indevida contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,000) | — |"
+    )
+    melhorou = comparar([("trocada", trocada), ("base", base)])
+    assert linha(melhorou, "Recusa correta contra a 1ª coluna") == (
+        "| Recusa correta contra a 1ª coluna | — | ganha 1, perde 0 (p = 1,000) |"
+    )
+    assert linha(melhorou, "Recusa indevida contra a 1ª coluna") == (
+        "| Recusa indevida contra a 1ª coluna | — | ganha 1, perde 0 (p = 1,000) |"
+    )
+
+
 def test_sem_o_mesmo_conjunto_nao_ha_comparacao_pergunta_por_pergunta() -> None:
     outro = dataclasses.replace(uma_execucao(), hash_conjunto="cd" * 32)
 

@@ -15,6 +15,7 @@ import psycopg
 import typer
 from pgvector.psycopg import register_vector_async
 
+from artigocerto.avaliacao.calibracao import CalibracaoImpossivel, relatorio_de_calibracao
 from artigocerto.avaliacao.coleta import (
     AvaliacaoImpossivel,
     Coleta,
@@ -525,6 +526,41 @@ def comparar_resultados(
         typer.echo(f"erro: não consegui gravar {saida} ({erro})", err=True)
         raise typer.Exit(1) from erro
     typer.echo(f"Tabela de {len(execucoes)} execuções em {saida}")
+
+
+@app.command("calibrar-corte")
+def calibrar_corte(
+    diretorios: Annotated[
+        list[Path],
+        typer.Argument(
+            help="Diretórios de resultados do `avaliar` de uma mesma Indexação, sem corte"
+            " (CORTE_DISTANCIA=2)"
+        ),
+    ],
+    saida: Annotated[
+        Path | None, typer.Option(help="Grava o relatório neste arquivo, em vez de mostrá-lo")
+    ] = None,
+) -> None:
+    """Simula cortes de similaridade sobre as distâncias gravadas, sem o banco e sem o LLM.
+
+    Junta as Perguntas das execuções (cada uma uma vez) e mostra a distribuição por Tipo de
+    pergunta e o que cada regra barraria. Conceito em docs/conceitos/corte-de-similaridade.md.
+    """
+    try:
+        execucoes = [(d.resolve().name, ler_execucao(d)) for d in diretorios]
+        relatorio = relatorio_de_calibracao(execucoes)
+    except (ResultadoIlegivel, CalibracaoImpossivel) as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    if saida is None:
+        typer.echo(relatorio, nl=False)
+        return
+    try:
+        saida.write_text(relatorio, encoding="utf-8", newline="\n")
+    except OSError as erro:
+        typer.echo(f"erro: não consegui gravar {saida} ({erro})", err=True)
+        raise typer.Exit(1) from erro
+    typer.echo(f"Calibração de {len(execucoes)} execuções em {saida}")
 
 
 @app.command("completar-distancias")

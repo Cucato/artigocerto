@@ -43,7 +43,8 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     os Conjuntos ou os modelos de embedding são diferentes.
 
     Para a comparação de modelos (#69): recall@5 e MRR só das Perguntas com cada caso difícil
-    (#46), e cada coluna contra a primeira, Pergunta por Pergunta, com o teste de sinal. Depois
+    (#46), e cada coluna contra a primeira, Pergunta por Pergunta, com o teste de sinal; para o
+    corte (#71), também a Recusa correta e a indevida. Depois
     da tabela principal, a posição do artigo esperado em cada Pergunta respondível.
     """
     if not execucoes:
@@ -70,6 +71,14 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     primeira = todas[0]
     linha("recall@5 contra a 1ª coluna", partial(_contra, primeira=primeira, medida=acertou_em_k))
     linha("MRR contra a 1ª coluna", partial(_contra, primeira=primeira, medida=reciproca))
+    linha(
+        "Recusa correta contra a 1ª coluna",
+        partial(_contra_na_recusa, primeira=primeira, respondiveis=False),
+    )
+    linha(
+        "Recusa indevida contra a 1ª coluna",
+        partial(_contra_na_recusa, primeira=primeira, respondiveis=True),
+    )
     medidas: list[tuple[str, Medida]] = [
         ("Distância do 1º Trecho", distancia_do_1o),
         ("Diferença 1º–10º", diferenca_do_1o_ao_10o),
@@ -156,6 +165,35 @@ def _contra(execucao: Execucao, primeira: Execucao, medida: Pontuacao) -> str:
             agora, antes = medida(resultado), medida(base[id_pergunta])
             ganhos += agora > antes
             perdas += agora < antes
+    return f"ganha {ganhos}, perde {perdas} ({_formatar_p(chance_de_acaso(ganhos, perdas))})"
+
+
+def _contra_na_recusa(execucao: Execucao, primeira: Execucao, respondiveis: bool) -> str:
+    """Em quantas Perguntas a Recusa da coluna melhora e piora contra a primeira (#71).
+
+    Nas não respondíveis, ganha quem recusa onde a primeira respondeu; nas respondíveis, ganha
+    quem responde onde a primeira recusou. "—" na própria primeira, com Conjuntos diferentes e
+    quando uma das duas não rodou o LLM.
+    """
+    if (
+        execucao is primeira
+        or execucao.hash_conjunto != primeira.hash_conjunto
+        or execucao.so_recuperacao
+        or primeira.so_recuperacao
+    ):
+        return "—"
+    base = {r.pergunta.id: r for r in primeira.coleta.resultados}
+    ganhos = perdas = 0
+    for resultado in execucao.coleta.resultados:
+        antes = base.get(resultado.pergunta.id)
+        if resultado.pergunta.respondivel is not respondiveis or antes is None:
+            continue
+        if resultado.recusa is None or antes.recusa is None or resultado.recusa == antes.recusa:
+            continue
+        # Recusar é acerto na não respondível e erro na respondível.
+        melhorou = resultado.recusa is not respondiveis
+        ganhos += melhorou
+        perdas += not melhorou
     return f"ganha {ganhos}, perde {perdas} ({_formatar_p(chance_de_acaso(ganhos, perdas))})"
 
 
