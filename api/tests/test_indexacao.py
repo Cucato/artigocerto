@@ -4,6 +4,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from click import unstyle
 from typer.testing import CliRunner
 
 from artigocerto.__main__ import app
@@ -395,7 +396,8 @@ def test_cli_recusa_ativar_o_ingenuo() -> None:
     resultado = CliRunner().invoke(app, ["indexar", "--chunking", "ingenuo"])
 
     assert resultado.exit_code == 2
-    assert "--sem-ativar" in resultado.output
+    # No GitHub Actions o Typer colore a mensagem e destaca as opções `--...` com códigos ANSI.
+    assert "--sem-ativar" in unstyle(resultado.output)
 
 
 def test_cli_recusa_estrategia_desconhecida() -> None:
