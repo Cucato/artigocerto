@@ -115,6 +115,30 @@ correcoes:
     referencia: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm
     conferida_em: 2026-12-11
 
+  # Rótulos: a Lei 13.146/2015 transformou o parágrafo único em § 1º (#89)
+
+  - norma: codigo-civil
+    dispositivo: art228_par1u
+    rotulo: § 1º
+    causa: Lei nº 13.146, de 6 de julho de 2015
+    nota: Parágrafo único renumerado como § 1º pela Lei nº 13.146 de 06/07/2015
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm
+    conferida_em: 2026-12-15
+    observacao: >-
+      Art. 114 da Lei 13.146/2015: o art. 228 ganhou o § 2º, e o parágrafo único virou § 1º. A fonte
+      manteve o rótulo antigo (e o id par1u, como no art. 44).
+
+  - norma: codigo-civil
+    dispositivo: art1550_par1u
+    rotulo: § 1º
+    causa: Lei nº 13.146, de 6 de julho de 2015
+    nota: Parágrafo único renumerado como § 1º pela Lei nº 13.146 de 06/07/2015
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm
+    conferida_em: 2026-12-15
+    observacao: >-
+      Art. 114 da Lei 13.146/2015: o art. 1.550 ganhou o § 2º, e o parágrafo único virou § 1º. A
+      fonte manteve o rótulo antigo (e o id par1u, como no art. 44).
+
   # Estatuto da Pessoa Idosa (Lei 10.741/2003)
 
   - norma: estatuto-pessoa-idosa
@@ -182,6 +206,35 @@ correcoes:
     referencia: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12594.htm
     conferida_em: 2026-12-11
 
+  # Expressões declaradas inconstitucionais pelo STF (#89)
+
+  - norma: eca
+    dispositivo: art247_par2
+    texto: >-
+      Se o fato for praticado por órgão de imprensa ou emissora de rádio ou televisão, além da pena
+      prevista neste artigo, a autoridade judiciária poderá determinar a apreensão da publicação.
+    causa: ADI nº 869 (STF), decisão publicada no DOU de 3/9/2004
+    nota: Texto sem a expressão declarada inconstitucional pelo STF na ADI 869
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=1&data=03/09/2004
+    conferida_em: 2026-12-15
+    observacao: >-
+      O STF declarou inconstitucional a expressão "ou a suspensão da programação da emissora até por
+      dois dias, bem como da publicação do periódico até por dois números". A nota da própria fonte
+      registra a decisão, mas o texto continua com a expressão.
+
+  - norma: eca
+    dispositivo: art254_cpt
+    texto: |-
+      Transmitir, através de rádio ou televisão, espetáculo ou sem aviso de sua classificação:
+      Pena - multa de vinte a cem salários de referência; duplicada em caso de reincidência a autoridade judiciária poderá determinar a suspensão da programação da emissora por até dois dias.
+    causa: ADI nº 2.404 (STF), decisão publicada no DOU de 12/9/2016
+    nota: Texto sem a expressão declarada inconstitucional pelo STF na ADI 2.404
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=2&data=12/09/2016
+    conferida_em: 2026-12-15
+    observacao: >-
+      O STF declarou inconstitucional a expressão "em horário diverso do autorizado". A nota da
+      própria fonte registra a decisão, mas o texto continua com a expressão.
+
   # Código de Trânsito (Lei 9.503/1997)
 
   - norma: codigo-de-transito
@@ -194,3 +247,880 @@ correcoes:
     observacao: >-
       A Lei 14.071/2020 deu ao § 11 a redação "(Revogado)." A fonte registra a nova redação na
       nota, mas deixa o parágrafo vigente e sem texto.
+
+  # Situação e lei nova que a fonte não aplicou (#89)
+
+  - norma: codigo-de-transito
+    dispositivo: art13_par4_inc1
+    situacao: vetado
+    causa: Lei nº 9.503, de 23 de setembro de 1997 (retificação no DOU de 25/09/1997)
+    nota: >-
+      Vetado: a retificação no DOU de 25/09/1997 dá o § 4º e os incisos I a IV como vetados
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=1&data=25/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      A publicação de 24/9/1997 trazia o § 4º vetado com os incisos de dentro dele vigentes; a
+      retificação do dia seguinte vetou os quatro incisos.
+
+  - norma: codigo-de-transito
+    dispositivo: art13_par4_inc2
+    situacao: vetado
+    causa: Lei nº 9.503, de 23 de setembro de 1997 (retificação no DOU de 25/09/1997)
+    nota: >-
+      Vetado: a retificação no DOU de 25/09/1997 dá o § 4º e os incisos I a IV como vetados
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=1&data=25/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art13_par4_inc3
+    situacao: vetado
+    causa: Lei nº 9.503, de 23 de setembro de 1997 (retificação no DOU de 25/09/1997)
+    nota: >-
+      Vetado: a retificação no DOU de 25/09/1997 dá o § 4º e os incisos I a IV como vetados
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=1&data=25/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art13_par4_inc4
+    situacao: vetado
+    causa: Lei nº 9.503, de 23 de setembro de 1997 (retificação no DOU de 25/09/1997)
+    nota: >-
+      Vetado: a retificação no DOU de 25/09/1997 dá o § 4º e os incisos I a IV como vetados
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=1&data=25/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art40_par1
+    texto: >-
+      Os veículos de transporte coletivo de passageiros, quando circularem em faixas ou pistas a
+      eles destinadas, e as motocicletas, motonetas e ciclomotores deverão utilizar-se de farol de
+      luz baixa durante o dia e à noite.
+    causa: Lei nº 14.071, de 13 de outubro de 2020
+    nota: Redação dada pela Lei nº 14.071 de 13/10/2020
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2020/lei/l14071.htm
+    conferida_em: 2026-12-15
+    observacao: >-
+      A nota da fonte já diz "com redação dada pela Lei nº 14.071", mas o texto é o parágrafo único
+      de 1997.
+
+  - norma: codigo-de-transito
+    dispositivo: art144_par1u
+    texto: >-
+      O trator de roda e os equipamentos automotores destinados a executar trabalhos agrícolas
+      poderão ser conduzidos em via pública também por condutor habilitado na categoria B.
+    causa: Lei nº 13.097, de 19 de janeiro de 2015
+    nota: Redação dada pela Lei nº 13.097 de 19/01/2015
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13097.htm
+    conferida_em: 2026-12-15
+    observacao: >-
+      A fonte dá o parágrafo como revogado porque a MP 646/2014, que o incluiu, caducou. Só que o
+      art. 125 da Lei 13.097/2015 deu a ele a mesma redação, e ele está vigente.
+
+  # Erros de texto (#89). O texto da fonte parece um OCR do DOU de 24/9/1997: "tomar" por
+  # "tornar", "corri" por "com". Cada um foi conferido na página compilada do Planalto e na
+  # página do DOU da referência.
+
+  - norma: codigo-de-transito
+    dispositivo: art1_par5
+    texto: >-
+      Os órgãos e entidades de trânsito pertencentes ao Sistema Nacional de Trânsito darão
+      prioridade em suas ações à defesa da vida, nela incluída a preservação da saúde e do
+      meio-ambiente.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "pertencentes no"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=1&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art8_cpt
+    texto: >-
+      Os Estados, o Distrito Federal e os Municípios organizarão os respectivos órgãos e entidades
+      executivos de trânsito e executivos rodoviários, estabelecendo os limites circunscricionais de
+      suas atuações.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "organização"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=2&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art9_cpt
+    texto: >-
+      O Presidente da República designará o ministério ou órgão da Presidência responsável pela
+      coordenação máxima do Sistema Nacional de Trânsito, ao qual estará vinculado o CONTRAN e
+      subordinado o órgão máximo executivo de trânsito da União.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "o subordinado"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=2&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art19_cpt_inc26
+    texto: >-
+      estabelecer procedimentos para a concessão do código marca-modelo dos veículos para efeito de
+      registro, emplacamento e licenciamento;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "financiamento"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=4&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art19_cpt_inc29
+    texto: prestar suporte técnico, jurídico, administrativo e financeiro ao CONTRAN.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "financeira"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=4&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art19_par3
+    texto: >-
+      Os órgãos e entidades executivos de trânsito e executivos rodoviários da União, dos Estados,
+      do Distrito Federal e dos Municípios fornecerão, obrigatoriamente, mês a mês, os dados
+      estatísticos para os fins previstos no inciso X.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: >-
+      Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "os dados para os fins previstos
+      no X"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=4&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art20_cpt
+    texto: >-
+      Compete à Polícia Rodoviária Federal, no âmbito das rodovias e estradas federais:
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "Policia Rodovia Federal"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=4&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art20_cpt_inc1
+    texto: >-
+      cumprir e fazer cumprir a legislação e as normas de trânsito, no âmbito de suas atribuições;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "televisão"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=4&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art22_cpt_inc12
+    texto: >-
+      promover e participar de projetos e programas de educação e segurança de trânsito de acordo
+      com as diretrizes estabelecidas pelo CONTRAN;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "corri"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=5&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art24_cpt_inc1
+    texto: >-
+      cumprir e fazer cumprir a legislação e as normas de trânsito, no âmbito de suas atribuições;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "normas trânsito"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=5&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art24_cpt_inc5
+    texto: >-
+      estabelecer, em conjunto com os órgãos de polícia ostensiva de trânsito, as diretrizes para o
+      policiamento ostensivo de trânsito;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "os órgão"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=5&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art24_cpt_inc9
+    texto: >-
+      fiscalizar o cumprimento da norma contida no art. 95, aplicando as penalidades e arrecadando
+      as multas nele previstas;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "penalidades arrecadando"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=5&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art24_par1
+    texto: >-
+      As competências relativas a órgão ou entidade municipal serão exercidas no Distrito Federal
+      por seu órgão ou entidade executivos de trânsito.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "exercidos"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=5&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art27_cpt
+    texto: >-
+      Antes de colocar o veículo em circulação nas vias públicas, o condutor deverá verificar a
+      existência e as boas condições de funcionamento dos equipamentos de uso obrigatório, bem como
+      assegurar-se da existência de combustível suficiente para chegar ao local de destino.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "chegar no local"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=5&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art28_cpt
+    texto: >-
+      O condutor deverá, a todo momento, ter domínio de seu veículo, dirigindo-o com atenção e
+      cuidados indispensáveis à segurança do trânsito.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "ser veículo, dirigindo"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=5&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art29_cpt_inc7_ali4
+    texto: >-
+      a prioridade de passagem na via e no cruzamento deverá se dar com velocidade reduzida e com os
+      devidos cuidados de segurança, obedecidas as demais normas deste Código;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "se dá"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=6&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art29_cpt_inc11
+    texto: >-
+      todo condutor ao efetuar a ultrapassagem deverá:
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "no efetuar"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=6&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art37_cpt
+    texto: >-
+      Nas vias providas de acostamento, a conversão à esquerda e a operação de retorno deverão ser
+      feitas nos locais apropriados e, onde estes não existirem, o condutor deverá aguardar no
+      acostamento, à direita, para cruzar a pista com segurança.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "retomo"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=6&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art38_cpt_inc1
+    texto: >-
+      ao sair da via pelo lado direito, aproximar-se o máximo possível do bordo direito da pista e
+      executar sua manobra no menor espaço possível;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "pela lado"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=6&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art40_cpt
+    texto: >-
+      O uso de luzes em veículo obedecerá às seguintes determinações:
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "ás seguintes determinação"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=6&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art65_cpt
+    texto: >-
+      É obrigatório o uso do cinto de segurança para condutor e passageiros em todas as vias do
+      território nacional, salvo em situações regulamentadas pelo CONTRAN.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "situação regulamentadas"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=8&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art67_cpt
+    texto: >-
+      As provas ou competições desportivas, inclusive seus ensaios, em via aberta à circulação, só
+      poderão ser realizadas mediante prévia permissão da autoridade de trânsito com circunscrição
+      sobre a via e dependerão de:
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "mediante a permissão"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=8&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art114_par3
+    texto: >-
+      Nenhum proprietário poderá, sem prévia permissão da autoridade executiva de trânsito, fazer,
+      ou ordenar que se faça, modificações da identificação de seu veículo.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "ordenar que faça"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=11&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art115_par3
+    texto: >-
+      Os veículos de representação dos Presidentes dos Tribunais Federais, dos Governadores,
+      Prefeitos, Secretários Estaduais e Municipais, dos Presidentes das Assembléias Legislativas,
+      das Câmaras Municipais, dos Presidentes dos Tribunais Estaduais e do Distrito Federal, e do
+      respectivo chefe do Ministério Público e ainda dos Oficiais Generais das Forças Armadas terão
+      placas especiais, de acordo com os modelos estabelecidos pelo CONTRAN.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "representações"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=11&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art117_cpt
+    texto: >-
+      Os veículos de transporte de carga e os coletivos de passageiros deverão conter, em local
+      facilmente visível, a inscrição indicativa de sua tara, do peso bruto total (PBT), do peso
+      bruto total combinado (PBTC) ou capacidade máxima de tração (CMT) e de sua lotação, vedado o
+      uso em desacordo com sua classificação.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "inscrição indicativo"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=11&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art124_cpt_inc3
+    texto: >-
+      comprovante de transferência de propriedade, quando for o caso, conforme modelo e normas
+      estabelecidas pelo CONTRAN;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "normas estabelecidos"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=12&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art125_cpt_inc1
+    texto: pelo fabricante ou montadora, antes da comercialização, no caso de veículo nacional;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "no e de"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=12&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art125_par1u
+    texto: >-
+      As informações recebidas pelo RENAVAM serão repassadas ao órgão executivo de trânsito
+      responsável pelo registro, devendo este comunicar ao RENAVAM, tão logo seja o veículo
+      registrado.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "comunicar no RENAVAM"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=12&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art126_par1
+    texto: >-
+      A obrigação de que trata este artigo é da companhia seguradora ou do adquirente do veículo
+      destinado à desmontagem, quando estes sucederem ao proprietário.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "e" no lugar de "é"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=12&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      O texto é o do antigo parágrafo único, de 1997; a Lei 14.440/2022 só o transformou em § 1º.
+
+  - norma: codigo-de-transito
+    dispositivo: art130_par2
+    texto: >-
+      No caso de transferência de residência ou domicílio, é válido, durante o exercício, o
+      licenciamento de origem.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "ou a domicílio"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=12&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art181_cpt_inc10
+    texto: |-
+      impedindo a movimentação de outro veículo:
+      Infração - média;
+      Penalidade - multa;
+      Medida administrativa - remoção do veículo;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "outros veículo" e "multas"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=16&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art181_cpt_inc17
+    texto: |-
+      em desacordo com as condições regulamentadas especificamente pela sinalização (placa - Estacionamento Regulamentado):
+      Infração - grave;
+      Penalidade - multa;
+      Medida administrativa - remoção do veículo;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "multas"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=16&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art194_cpt
+    texto: |-
+      Transitar em marcha à ré, salvo na distância necessária a pequenas manobras e de forma a não causar riscos à segurança:
+      Infração - grave;
+      Penalidade - multa.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "salvo da distância"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=17&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art205_cpt
+    texto: |-
+      Ultrapassar veículo em movimento que integre cortejo, préstito, desfile e formações militares, salvo com autorização da autoridade de trânsito ou de seus agentes:
+      Infração - leve;
+      Penalidade - multa.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "interesse"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=18&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art206_cpt_inc3
+    texto: >-
+      passando por cima de calçada, passeio, ilhas, ajardinamento ou canteiros de divisões de pista
+      de rolamento, refúgios e faixas de pedestres e nas de veículos não motorizados;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "ajardinamentos"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=18&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art211_cpt
+    texto: |-
+      Ultrapassar veículos em fila, parados em razão de sinal luminoso, cancela, bloqueio viário parcial ou qualquer outro obstáculo, com exceção dos veículos não motorizados:
+      Infração - grave;
+      Penalidade - multa.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "não motorizado"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=18&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art214_cpt
+    texto: >-
+      Deixar de dar preferência de passagem a pedestre e a veículo não motorizado:
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "passarem"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=18&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art225_cpt
+    texto: >-
+      Deixar de sinalizar a via, de forma a prevenir os demais condutores e, à noite, não manter
+      acesas as luzes externas ou omitir-se quanto a providências necessárias para tornar visível o
+      local, quando:
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "tomar visível"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=19&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art231_cpt_inc5
+    texto: |-
+      com excesso de peso, admitido percentual de tolerância quando aferido por equipamento, na forma a ser estabelecida pelo CONTRAN:
+      Infração - média;
+      Penalidade - multa acrescida a cada duzentos quilogramas ou fração de excesso de peso apurado, constante na seguinte tabela:
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "estabeleci a"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=20&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art269_par1
+    texto: >-
+      A ordem, o consentimento, a fiscalização, as medidas administrativas e coercitivas adotadas
+      pelas autoridades de trânsito e seus agentes terão por objetivo prioritário a proteção à vida
+      e à incolumidade física da pessoa.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "sem agentes"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=24&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art272_cpt
+    texto: >-
+      O recolhimento da Carteira Nacional de Habilitação e da Permissão para Dirigir dar-se-á
+      mediante recibo, além dos casos previstos neste Código, quando houver suspeita de sua
+      inautenticidade ou adulteração.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "inautencidade"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=24&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art275_par1u
+    texto: >-
+      Não sendo possível desde logo atender ao disposto neste artigo, o veículo será recolhido ao
+      depósito, sendo liberado após sanada a irregularidade e pagas as despesas de remoção e estada.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "recolhida"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=24&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  - norma: codigo-de-transito
+    dispositivo: art341_cpt
+    texto: >-
+      Ficam revogadas as Leis nºs 5.108, de 21 de setembro de 1966, 5.693, de 16 de agosto de 1971,
+      5.820, de 10 de novembro de 1972, 6.124, de 25 de outubro de 1974, 6.308, de 15 de dezembro de
+      1975, 6.369, de 27 de outubro de 1976, 6.731, de 4 de dezembro de 1979, 7.031, de 20 de
+      setembro de 1982, 7.052, de 02 de dezembro de 1982, 8.102, de 10 de dezembro de 1990, os arts.
+      1º a 6º e 11 do Decreto-lei nº 237, de 28 de fevereiro de 1967, e os Decretos-leis nºs 584, de
+      16 de maio de 1969, 912, de 2 de outubro de 1969, e 2.448, de 21 de julho de 1988.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "Decretos-lei"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=27&data=24/09/1997
+    conferida_em: 2026-12-15
+
+  # Pontuação que muda a leitura (#95). O verificador dá estes casos como "só forma", mas a vírgula,
+  # o ponto ou o traço errado muda a frase. Na imagem do DOU, vírgula e ponto quase não se
+  # distinguem, e o OCR da fonte leu vírgulas como pontos em "ilhas. refúgios" e "agentes. na
+  # esfera": vale a leitura em que a frase continua, porque a palavra seguinte vem em minúscula.
+
+  - norma: codigo-de-transito
+    dispositivo: art20_cpt_inc2
+    texto: >-
+      realizar o patrulhamento ostensivo, executando operações relacionadas com a segurança pública,
+      com o objetivo de preservar a ordem, incolumidade das pessoas, o patrimônio da União e o de
+      terceiros;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "a ordem incolumidade"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=4&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      Sem a vírgula, a frase fala da "ordem incolumidade das pessoas"; com ela, são duas coisas a
+      preservar, a ordem e a incolumidade. A vírgula se vê com clareza na imagem do DOU.
+
+  - norma: codigo-de-transito
+    dispositivo: art127_par1u
+    texto: Efetuada a baixa do registro, deverá ser esta comunicada, de imediato, ao RENAVAM.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: >-
+      Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "do registro deverá" e "de,
+      imediato"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=12&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      No DOU, "de" fecha uma linha e "imediato" abre a seguinte, sem nada entre eles: a vírgula de
+      "de, imediato" é do OCR, e ela partia a locução "de imediato".
+
+  - norma: codigo-de-transito
+    dispositivo: art176_cpt_inc5
+    texto: |-
+      de identificar-se ao policial e de lhe prestar informações necessárias à confecção do boletim de ocorrência:
+      Infração - gravíssima;
+      Penalidade - multa (cinco vezes) e suspensão do direito de dirigir;
+      Medida administrativa - recolhimento do documento de habilitação.
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: >-
+      Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "Prestar" e "Medida administrativa
+      recolhimento"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=15&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      Sem o traço, "Medida administrativa recolhimento" perde a forma "Medida administrativa - ..."
+      que o Código usa em todas as infrações. O DOU traz o traço e "prestar" em minúscula.
+
+  - norma: codigo-de-transito
+    dispositivo: art181_cpt_inc8
+    texto: |-
+      no passeio ou sobre faixa destinada a pedestre, sobre ciclovia ou ciclofaixa, bem como nas ilhas, refúgios, ao lado ou sobre canteiros centrais, divisores de pista de rolamento, marcas de canalização, gramados ou jardim público:
+      Infração - grave;
+      Penalidade - multa;
+      Medida administrativa - remoção do veículo;
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: >-
+      Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "nas ilhas. refúgios" e terminava
+      em ponto
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=15&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      O ponto depois de "ilhas" cortava a lista de lugares no meio, e "refúgios" seguia em
+      minúscula. No fim, o DOU traz dois sinais empilhados, e não um ponto: é o ";" com a cauda
+      apagada pelo scan, como em "grave;" e "multa;" logo acima. O Planalto traz ";", como nos
+      incisos X e XVII, já corrigidos.
+
+  - norma: codigo-de-transito
+    dispositivo: art269_cpt
+    texto: >-
+      A autoridade de trânsito ou seus agentes, na esfera das competências estabelecidas neste
+      Código e dentro de sua circunscrição, deverá adotar as seguintes medidas administrativas:
+    causa: Lei nº 9.503, de 23 de setembro de 1997
+    nota: Texto conforme a Lei nº 9.503 de 23/09/1997; a fonte trazia "seus agentes. na esfera"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=23&data=24/09/1997
+    conferida_em: 2026-12-15
+    observacao: >-
+      O ponto depois de "agentes" fechava a frase no sujeito, e "na esfera" seguia em minúscula.
+
+  # CDC (Lei 8.078/1990)
+
+  - norma: cdc
+    dispositivo: art90_cpt
+    texto: >-
+      Aplicam-se às ações previstas neste título as normas do Código de Processo Civil e da Lei nº
+      7.347, de 24 de julho de 1985, inclusive no que respeita ao inquérito civil, naquilo que não
+      contrariar suas disposições.
+    causa: Lei nº 8.078, de 11 de setembro de 1990
+    nota: Texto conforme a Lei nº 8.078 de 11/09/1990; a fonte repetia o fim do artigo
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm
+    conferida_em: 2026-12-15
+
+  - norma: cdc
+    dispositivo: art115_cpt
+    texto: |-
+      Suprima-se o caput do art. 17 da Lei nº 7.347, de 24 de julho de 1985, passando o parágrafo único a constituir o caput , com a seguinte redação:
+      "Art. 17. Em caso de litigância de má-fé, a associação autora e os diretores responsáveis pela propositura da ação serão solidariamente condenados em honorários advocatícios e ao décuplo das custas, sem prejuízo da responsabilidade por perdas e danos."
+    causa: Lei nº 8.078, de 11 de setembro de 1990 (retificação no DOU de 10/1/2007)
+    nota: >-
+      Texto conforme a retificação da Lei nº 8.078 no DOU de 10/01/2007; a fonte trazia "a a
+      associação"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=1&data=10/01/2007
+    conferida_em: 2026-12-15
+    observacao: >-
+      A publicação de 1990 dizia "a danos"; a retificação de 2007 trocou por "a associação autora
+      ... perdas e danos". O "a" repetido parece sobra da emenda.
+
+  # Lei do Inquilinato (Lei 8.245/1991)
+
+  - norma: inquilinato
+    dispositivo: art5_par1u
+    texto: >-
+      O disposto neste artigo não se aplica se a locação termina em decorrência de desapropriação,
+      com a imissão do expropriante na posse do imóvel.
+    causa: Lei nº 8.245, de 18 de outubro de 1991
+    nota: Texto conforme a Lei nº 8.245 de 18/10/1991; a fonte trazia "missão"
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l8245.htm
+    conferida_em: 2026-12-15
+
+  # LGPD (Lei 13.709/2018)
+
+  - norma: lgpd
+    dispositivo: art23_cpt_inc2
+    situacao: vetado
+    causa: Lei nº 13.709, de 14 de agosto de 2018 (Mensagem de veto nº 451)
+    nota: Vetado (Mensagem nº 451, de 14/08/2018)
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/msg/vep/vep-451.htm
+    conferida_em: 2026-12-15
+    observacao: >-
+      A fonte traz "(VETADO); e" como texto de um inciso vigente. O inciso II do art. 23 foi vetado
+      inteiro.
+
+  # Estatuto da Pessoa com Deficiência (Lei 13.146/2015)
+
+  - norma: estatuto-pessoa-deficiencia
+    dispositivo: art18_par4_inc5
+    texto: >-
+      atendimento psicológico, inclusive para seus familiares e atendentes pessoais, especialmente
+      em caso de vitimização em crime contra a dignidade sexual;
+    causa: Lei nº 15.280, de 5 de dezembro de 2025
+    nota: Redação dada pela Lei nº 15.280 de 05/12/2025
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15280.htm
+    conferida_em: 2026-12-15
+    observacao: Art. 5º da Lei 15.280/2025, em vigor na publicação (DOU de 8/12/2025).
+
+  # Lei dos Planos de Saúde (Lei 9.656/1998)
+
+  - norma: planos-de-saude
+    dispositivo: art10-1_cpt
+    texto: >-
+      Cabe à operadora definida no inciso II do caput do art. 1º desta Lei, por meio de sua rede de
+      unidades conveniadas, prestar serviço de cirurgia plástica reconstrutiva de mama,
+      utilizando-se de todos os meios e técnicas necessárias, para o tratamento de mutilação total
+      ou parcial do órgão.
+    causa: Lei nº 15.171, de 17 de julho de 2025
+    nota: Redação dada pela Lei nº 15.171 de 17/07/2025
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15171.htm
+    conferida_em: 2026-12-15
+    observacao: >-
+      Art. 4º da Lei 15.171/2025, em vigor 120 dias depois da publicação (DOU de 18/7/2025). A fonte
+      só tem a nota "Vide Lei nº 15.171".
+
+  - norma: planos-de-saude
+    dispositivo: art10-1_par1
+    texto: >-
+      Em caso de mutilação decorrente de tratamento cirúrgico, será utilizada, salvo contraindicação
+      médica, a técnica cirúrgica de reconstrução simultânea ou imediata da mama, realizada em
+      continuidade à intervenção cirúrgica que provocou a mutilação, respeitada a autonomia da
+      mulher para, plenamente esclarecida, decidir livremente pela execução do procedimento.
+    causa: Lei nº 15.171, de 17 de julho de 2025
+    nota: Redação dada pela Lei nº 15.171 de 17/07/2025
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15171.htm
+    conferida_em: 2026-12-15
+
+  - norma: planos-de-saude
+    dispositivo: art15_par1u
+    texto: >-
+      É vedada a variação a que alude o caput para consumidores com mais de sessenta anos de idade,
+      que participarem dos produtos de que tratam o inciso I e o § 1º do art. 1º, ou sucessores, há
+      mais de dez anos.
+    causa: Medida Provisória nº 2.177-44, de 24 de agosto de 2001
+    nota: >-
+      Texto conforme a Medida Provisória nº 2.177-44 de 24/08/2001; a fonte trazia "com sessenta
+      anos"
+    referencia: https://www.planalto.gov.br/ccivil_03/mpv/2177-44.htm
+    conferida_em: 2026-12-15
+
+  - norma: planos-de-saude
+    dispositivo: art23_par3
+    texto: >-
+      À vista do relatório do liquidante extrajudicial, e em se verificando qualquer uma das
+      hipóteses previstas nos incisos I, II ou III do § 1º deste artigo, a ANS poderá autorizá-lo a
+      requerer a falência ou insolvência civil da operadora.
+    causa: Medida Provisória nº 2.177-44, de 24 de agosto de 2001
+    nota: Texto conforme a Medida Provisória nº 2.177-44 de 24/08/2001; a fonte trazia "I, II e II"
+    referencia: https://www.planalto.gov.br/ccivil_03/mpv/2177-44.htm
+    conferida_em: 2026-12-15
+
+  - norma: planos-de-saude
+    dispositivo: art29-1_cpt
+    texto: >-
+      A ANS poderá celebrar com as operadoras termo de compromisso, quando houver interesse na
+      implementação de práticas que consistam em vantagens para os consumidores, com vistas a
+      assegurar a manutenção da qualidade dos serviços de assistência à saúde.
+    causa: Medida Provisória nº 2.177-44, de 24 de agosto de 2001
+    nota: >-
+      Texto conforme a Medida Provisória nº 2.177-44 de 24/08/2001; a fonte trazia "ANS poderá" e
+      "compormisso"
+    referencia: https://www.planalto.gov.br/ccivil_03/mpv/2177-44.htm
+    conferida_em: 2026-12-15
+
+  - norma: planos-de-saude
+    dispositivo: art29-1_par2
+    texto: >-
+      Na definição do termo de que trata este artigo serão considerados os critérios de aferição e
+      controle da qualidade dos serviços a serem oferecidos pelas operadoras.
+    causa: Medida Provisória nº 2.177-44, de 24 de agosto de 2001
+    nota: >-
+      Texto conforme a Medida Provisória nº 2.177-44 de 24/08/2001; a fonte trazia "será
+      considerados"
+    referencia: https://www.planalto.gov.br/ccivil_03/mpv/2177-44.htm
+    conferida_em: 2026-12-15
+
+  # Lei de Benefícios da Previdência (Lei 8.213/1991)
+
+  - norma: previdencia
+    dispositivo: art11_cpt_inc1_ali5
+    texto: >-
+      o brasileiro civil que trabalha para a União, no exterior, em organismos oficiais brasileiros
+      ou internacionais dos quais o Brasil seja membro efetivo, ainda que lá domiciliado e
+      contratado, salvo se segurado na forma da legislação vigente do país do domicílio;
+    causa: Lei nº 8.213, de 24 de julho de 1991
+    nota: Texto conforme a Lei nº 8.213 de 24/07/1991; a fonte trazia "eu" no lugar de "ou"
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm
+    conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art36_cpt
+    texto: >-
+      Para o segurado empregado doméstico que, tendo satisfeito as condições exigidas para a
+      concessão do benefício requerido, não comprovar o efetivo recolhimento das contribuições
+      devidas, será concedido o benefício de valor mínimo, devendo sua renda ser recalculada quando
+      da apresentação da prova do recolhimento das contribuições.
+    causa: Lei nº 8.213, de 24 de julho de 1991
+    nota: Texto conforme a Lei nº 8.213 de 24/07/1991; a fonte trazia "o efetivo o recolhimento"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=27&data=14/08/1998
+    conferida_em: 2026-12-15
+    observacao: >-
+      Conferido na republicação da lei no DOU de 14/8/1998, a mais recente, e na publicação original
+      (p. 13 da edição de 25/7/1991 do DOU na pesquisa.in.gov.br): as duas dizem "o efetivo
+      recolhimento".
+
+  - norma: previdencia
+    dispositivo: art77_par1
+    texto: Reverterá em favor dos demais a parte daquele cujo direito à pensão cessar.
+    causa: Lei nº 9.032, de 28 de abril de 1995
+    nota: Texto conforme a Lei nº 9.032 de 28/04/1995; a fonte trazia "direto"
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l9032.htm
+    conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art124_par1u
+    texto: >-
+      É vedado o recebimento conjunto do seguro-desemprego com qualquer benefício de prestação
+      continuada da Previdência Social, exceto pensão por morte ou auxílio-acidente.
+    causa: Lei nº 9.032, de 28 de abril de 1995
+    nota: Texto conforme a Lei nº 9.032 de 28/04/1995; a fonte trazia "É vetado"
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l9032.htm
+    conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art128_cpt
+    texto: >-
+      As demandas judiciais que tiverem por objeto o reajuste ou a concessão de benefícios regulados
+      nesta Lei cujos valores de execução não forem superiores a R$ 5.180,25 (cinco mil, cento e
+      oitenta reais e vinte e cinco centavos) por autor poderão, por opção de cada um dos
+      exeqüentes, ser quitadas no prazo de até sessenta dias após a intimação do trânsito em julgado
+      da decisão, sem necessidade da expedição de precatório.
+    causa: Lei nº 10.099, de 19 de dezembro de 2000
+    nota: Texto conforme a Lei nº 10.099 de 19/12/2000; a fonte trazia "prezo" e não tinha "forem"
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l10099.htm
+    conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art128_par2
+    texto: >-
+      É vedada a expedição de precatório complementar ou suplementar do valor pago na forma do
+      caput.
+    causa: Lei nº 10.099, de 19 de dezembro de 2000
+    nota: Texto conforme a Lei nº 10.099 de 19/12/2000; a fonte trazia "predicatório"
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l10099.htm
+    conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art128_par3
+    texto: >-
+      Se o valor da execução ultrapassar o estabelecido no caput, o pagamento far-se-á sempre por
+      meio de precatório.
+    causa: Lei nº 10.099, de 19 de dezembro de 2000
+    nota: Texto conforme a Lei nº 10.099 de 19/12/2000; a fonte trazia "o estabelecimento no caput"
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l10099.htm
+    conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art128_par4
+    texto: >-
+      É facultada à parte exequente a renúncia ao crédito, no que exceder ao valor estabelecido no
+      caput, para que possa optar pelo pagamento do saldo sem o precatório, na forma ali prevista.
+    causa: Lei nº 10.099, de 19 de dezembro de 2000
+    nota: Texto conforme a Lei nº 10.099 de 19/12/2000; a fonte não tinha "que" em "no que exceder"
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l10099.htm
+    conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art128_par5
+    texto: >-
+      A opção exercida pela parte para receber os seus créditos na forma prevista no caput implica a
+      renúncia do restante dos créditos porventura existentes e que sejam oriundos do mesmo
+      processo.
+    causa: Lei nº 10.099, de 19 de dezembro de 2000
+    nota: Texto conforme a Lei nº 10.099 de 19/12/2000; a fonte não tinha "porventura"
+    referencia: https://www.planalto.gov.br/ccivil_03/leis/l10099.htm
+    conferida_em: 2026-12-15
+
+  - norma: previdencia
+    dispositivo: art138_cpt
+    texto: >-
+      Ficam extintos os regimes de Previdência Social instituídos pela Lei Complementar nº 11, de 25
+      de maio de 1971, e pela Lei nº 6.260, de 6 de novembro de 1975, sendo mantidos, com valor não
+      inferior ao do salário mínimo, os benefícios concedidos até a vigência desta Lei.
+    causa: Lei nº 8.213, de 24 de julho de 1991
+    nota: Texto conforme a Lei nº 8.213 de 24/07/1991; a fonte trazia "nº 11, 25 de maio de 1971"
+    referencia: https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?jornal=1&pagina=30&data=14/08/1998
+    conferida_em: 2026-12-15
+    observacao: >-
+      Conferido na republicação da lei no DOU de 14/8/1998 e na publicação original (DOU de
+      25/7/1991, p. 18 da edição na pesquisa.in.gov.br): as duas dizem "de 25 de maio" e
+      "salário mínimo", sem hífen.
+
+  # Lei do FGTS (Lei 8.036/1990)
+
+  - norma: fgts
+    dispositivo: art20_par8
+    texto: >-
+      As aplicações em Fundos Mútuos de Privatização e no FI-FGTS são nominativas, impenhoráveis e,
+      salvo as hipóteses previstas nos incisos I a XI e XIII a XVI do caput deste artigo,
+      indisponíveis por seus titulares.
+    causa: Lei nº 11.491, de 20 de junho de 2007
+    nota: Texto conforme a Lei nº 11.491 de 20/06/2007; a fonte trazia "XIII a XV"
+    referencia: https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2007/lei/l11491.htm
+    conferida_em: 2026-12-15
