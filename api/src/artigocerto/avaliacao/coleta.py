@@ -11,7 +11,9 @@ from artigocerto.avaliacao.consultas import (
     descrever_indexacao,
     descrever_indexacao_ativa,
     ids_fora_do_acervo,
+    prompts_da_indexacao,
 )
+from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
 from artigocerto.resposta.fluxo import (
@@ -73,6 +75,30 @@ TOLERANCIA_DISTANCIA = 1e-6
 """Quanto a distância de um Trecho pode mudar entre a busca gravada e a de hoje."""
 
 
+async def _conferir_modelo(
+    conexao: AsyncConnection, indexacao: DescricaoDaIndexacao, vetorizador: Vetorizador
+) -> None:
+    """A Pergunta tem de ser vetorizada como os Trechos da Indexação foram (ADR 0005)."""
+    identidade = vetorizador.identidade
+    if indexacao.hash_modelo != identidade.hash:
+        raise AvaliacaoImpossivel(
+            f"a Indexação {indexacao.id} foi feita com outro modelo de embedding"
+        )
+    # O hash cobre só os arquivos do modelo. Um prompt trocado no catálogo, com os mesmos
+    # arquivos, vetorizaria a Pergunta de um jeito e os Trechos de outro, sem erro nenhum.
+    prompts = (identidade.prompt_pergunta, identidade.prompt_trecho)
+    if await prompts_da_indexacao(conexao, indexacao.id) != prompts:
+        raise AvaliacaoImpossivel(
+            f"a Indexação {indexacao.id} foi feita com outros prompts de tarefa; o catálogo"
+            " mudou depois dela, e é preciso uma nova Indexação"
+        )
+    if indexacao.dimensao != identidade.dimensao:
+        raise AvaliacaoImpossivel(
+            f"a Indexação {indexacao.id} tem vetores de {indexacao.dimensao} dimensões, e o"
+            f" modelo, de {identidade.dimensao}"
+        )
+
+
 async def coletar(
     conexao: AsyncConnection,
     conjunto: Sequence[PerguntaDeAvaliacao],
@@ -81,15 +107,29 @@ async def coletar(
     buscar: Buscador = buscar_similares,
     montar: Montador = montar_prompt,
     corte_distancia: float = CORTE_DISTANCIA,
+    indexacao_id: int | None = None,
 ) -> Coleta:
-    """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno)."""
-    indexacao = await descrever_indexacao_ativa(conexao)
-    if indexacao is None:
-        raise AvaliacaoImpossivel("não há Indexação ativa; rode `indexar`")
-    if indexacao.hash_modelo != vetorizador.identidade.hash:
+    """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno).
+
+    Mede a Indexação ativa ou, com `indexacao_id`, qualquer outra, ativa ou não: a comparação de
+    modelos (#69) mede Indexações lado a lado sem trocar a que responde na API.
+    """
+    if indexacao_id is None:
+        indexacao = await descrever_indexacao_ativa(conexao)
+        if indexacao is None:
+            raise AvaliacaoImpossivel("não há Indexação ativa; rode `indexar`")
+    else:
+        indexacao = await descrever_indexacao(conexao, indexacao_id)
+        if indexacao is None:
+            raise AvaliacaoImpossivel(f"a Indexação {indexacao_id} não existe neste banco")
+    if llm is not None and indexacao.estrategia_chunking == ChunkingIngenuo.estrategia:
+        # O prompt põe os Dispositivos de uma janela sob o rótulo de um artigo só: as métricas da
+        # Resposta sairiam erradas sem aviso (docs/conceitos/chunking.md, seção 5.3).
         raise AvaliacaoImpossivel(
-            f"a Indexação ativa ({indexacao.id}) foi feita com outro modelo de embedding"
+            f"a Indexação {indexacao.id} é do chunking ingênuo, que só se avalia com"
+            " --so-recuperacao"
         )
+    await _conferir_modelo(conexao, indexacao, vetorizador)
     esperados = {i for p in conjunto for i in p.ids_esperados}
     if inexistentes := await ids_fora_do_acervo(conexao, esperados):
         raise AvaliacaoImpossivel(
@@ -160,10 +200,7 @@ async def completar_distancias(
         raise AvaliacaoImpossivel(
             f"a Indexação {indexacao.id} deste banco não é a do resultado (outro modelo)"
         )
-    if indexacao.hash_modelo != vetorizador.identidade.hash:
-        raise AvaliacaoImpossivel(
-            f"a Indexação {indexacao.id} foi feita com outro modelo de embedding"
-        )
+    await _conferir_modelo(conexao, indexacao, vetorizador)
 
     resultados = []
     for resultado in coleta.resultados:

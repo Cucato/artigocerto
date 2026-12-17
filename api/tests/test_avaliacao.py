@@ -25,6 +25,7 @@ from artigocerto.avaliacao.coleta import (
     completar_distancias,
 )
 from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
+from artigocerto.avaliacao.consultas import DescricaoDaIndexacao
 from artigocerto.avaliacao.metricas import Metricas, calcular_metricas
 from artigocerto.avaliacao.relatorio import (
     Execucao,
@@ -32,6 +33,7 @@ from artigocerto.avaliacao.relatorio import (
     caminho_do_conjunto,
     gravar_resultados,
 )
+from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
@@ -244,11 +246,91 @@ async def test_indexacao_de_outro_modelo_impede_a_avaliacao(banco_indexado: str)
             await coletar(conexao, [BOLO], OutroModelo(), None, buscar=BuscaFalsa())
 
 
+async def test_indexacao_com_outros_prompts_impede_a_avaliacao(banco_indexado: str) -> None:
+    # Mesmo hash, prompt trocado no catálogo: os Trechos foram vetorizados com o prompt antigo.
+    class OutroPrompt(VetorizadorFalso):
+        identidade = dataclasses.replace(VetorizadorFalso.identidade, prompt_pergunta="query: ")
+
+    async with await conectar(banco_indexado) as conexao:
+        with pytest.raises(AvaliacaoImpossivel, match="outros prompts"):
+            await coletar(conexao, [BOLO], OutroPrompt(), None, buscar=BuscaFalsa())
+
+
+async def test_indexacao_com_outra_dimensao_impede_a_avaliacao(banco_indexado: str) -> None:
+    class OutraDimensao(VetorizadorFalso):
+        identidade = dataclasses.replace(VetorizadorFalso.identidade, dimensao=8)
+
+    async with await conectar(banco_indexado) as conexao:
+        with pytest.raises(AvaliacaoImpossivel, match="4 dimensões"):
+            await coletar(conexao, [BOLO], OutraDimensao(), None, buscar=BuscaFalsa())
+
+
 async def test_sem_indexacao_ativa_impede_a_avaliacao(banco_indexado: str) -> None:
     async with await conectar(banco_indexado) as conexao:
         await conexao.execute("UPDATE indexacao SET ativa = false")
         with pytest.raises(AvaliacaoImpossivel, match="rode `indexar`"):
             await coletar(conexao, [BOLO], VetorizadorFalso(), None, buscar=BuscaFalsa())
+
+
+async def test_avalia_uma_indexacao_que_nao_e_a_ativa(banco_indexado: str) -> None:
+    # A comparação de modelos (#69) mede Indexações lado a lado sem trocar a ativa.
+    with psycopg.connect(banco_indexado, autocommit=True) as conexao:
+        experimento = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo, ativar=False)
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao,
+            [ARREPENDIMENTO],
+            VetorizadorFalso(),
+            None,
+            buscar=BuscaFalsa("art49"),
+            indexacao_id=experimento.indexacao_id,
+        )
+        ativa = await (await conexao.execute("SELECT id FROM indexacao WHERE ativa")).fetchone()
+
+    assert coleta.indexacao.id == experimento.indexacao_id
+    (trecho,) = coleta.resultados[0].trechos
+    async with await conectar(banco_indexado) as conexao:
+        cursor = await conexao.execute(
+            "SELECT indexacao_id FROM trecho WHERE id = %s", (trecho.trecho_id,)
+        )
+        assert await cursor.fetchone() == (experimento.indexacao_id,)
+    assert ativa != (experimento.indexacao_id,)
+
+
+async def test_ingenuo_so_se_avalia_sem_o_llm(banco_indexado: str) -> None:
+    # O prompt poria Dispositivos de vários artigos sob o rótulo de um só (chunking.md, 5.3).
+    with psycopg.connect(banco_indexado, autocommit=True) as conexao:
+        ingenuo = indexar(conexao, VetorizadorFalso(), ativar=False, chunking=ChunkingIngenuo())
+    llm = LLMRoteirizado([{"encontrou": False, "resposta": "", "citacoes": []}])
+    async with await conectar(banco_indexado) as conexao:
+        with pytest.raises(AvaliacaoImpossivel, match="--so-recuperacao"):
+            await coletar(
+                conexao,
+                [BOLO],
+                VetorizadorFalso(),
+                llm,
+                buscar=BuscaFalsa(),
+                indexacao_id=ingenuo.indexacao_id,
+            )
+        coleta = await coletar(
+            conexao,
+            [BOLO],
+            VetorizadorFalso(),
+            None,
+            buscar=BuscaFalsa(),
+            indexacao_id=ingenuo.indexacao_id,
+        )
+
+    assert coleta.indexacao.estrategia_chunking == "ingenuo"
+    assert llm.pedidos == []
+
+
+async def test_indexacao_que_nao_existe_impede_a_avaliacao(banco_indexado: str) -> None:
+    async with await conectar(banco_indexado) as conexao:
+        with pytest.raises(AvaliacaoImpossivel, match="Indexação 9999 não existe"):
+            await coletar(
+                conexao, [BOLO], VetorizadorFalso(), None, buscar=BuscaFalsa(), indexacao_id=9999
+            )
 
 
 async def coleta_completa(url: str) -> Coleta:
@@ -481,7 +563,9 @@ def test_avaliar_sem_conjunto_grava_o_padrao_relativo_a_raiz(
 ) -> None:
     monkeypatch.delenv("DIRETORIO_DADOS", raising=False)
     monkeypatch.setenv("DATABASE_URL", banco_indexado)
-    monkeypatch.setattr("artigocerto.__main__.Embedder", lambda _: VetorizadorFalso())
+    monkeypatch.setattr(
+        "artigocerto.__main__._embedder_da_indexacao", lambda *_: VetorizadorFalso()
+    )
     # O Conjunto versionado espera artigos fora do Acervo de teste: lido, mas trocado pelo BOLO.
     monkeypatch.setattr("artigocerto.__main__.ler_conjunto", lambda _: [BOLO])
     resultados = tmp_path / "resultados"
@@ -512,7 +596,9 @@ def test_avaliar_grava_o_conjunto_sem_o_caminho_local(
         encoding="utf-8",
     )
     monkeypatch.setenv("DATABASE_URL", banco_indexado)
-    monkeypatch.setattr("artigocerto.__main__.Embedder", lambda _: VetorizadorFalso())
+    monkeypatch.setattr(
+        "artigocerto.__main__._embedder_da_indexacao", lambda *_: VetorizadorFalso()
+    )
     resultados = tmp_path / "resultados"
 
     resultado = CliRunner().invoke(
@@ -538,8 +624,13 @@ def test_avaliar_grava_o_conjunto_sem_o_caminho_local(
 
 
 def avaliar_bolo(
-    url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *extras: str
+    url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *extras: str,
+    recebidas: list[int | None] | None = None,
 ) -> tuple[int, str]:
+    """Roda o `avaliar` com o Conjunto do bolo; `recebidas` guarda a Indexação de cada Embedder."""
     conjunto = tmp_path / "bolo.yaml"
     conjunto.write_text(
         "perguntas:\n"
@@ -549,7 +640,15 @@ def avaliar_bolo(
         encoding="utf-8",
     )
     monkeypatch.setenv("DATABASE_URL", url)
-    monkeypatch.setattr("artigocerto.__main__.Embedder", lambda _: VetorizadorFalso())
+
+    def embedder_falso(
+        _configuracao: object, indexacao: DescricaoDaIndexacao | None
+    ) -> VetorizadorFalso:
+        if recebidas is not None:
+            recebidas.append(None if indexacao is None else indexacao.id)
+        return VetorizadorFalso()
+
+    monkeypatch.setattr("artigocerto.__main__._embedder_da_indexacao", embedder_falso)
     argumentos = ["avaliar", "--so-recuperacao", "--conjunto", str(conjunto)]
     argumentos += ["--resultados", str(tmp_path / "resultados"), *extras]
     resultado = CliRunner().invoke(app, argumentos)
@@ -571,6 +670,41 @@ def test_avaliar_repetido_no_mesmo_dia_pede_um_rotulo(
     nomes = sorted(d.name for d in (tmp_path / "resultados").iterdir())
     assert len(nomes) == 2
     assert nomes[1] == f"{nomes[0]}_de-novo"
+
+
+def test_avaliar_com_indexacao_grava_o_nome_dela_e_nao_muda_a_ativa(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with psycopg.connect(banco_indexado, autocommit=True) as conexao:
+        experimento = indexar(conexao, VetorizadorFalso(), um_trecho_por_artigo, ativar=False)
+        (ativa,) = conexao.execute("SELECT id FROM indexacao WHERE ativa").fetchone()  # type: ignore[misc]
+
+    recebidas: list[int | None] = []
+    codigo, saida = avaliar_bolo(
+        banco_indexado,
+        tmp_path,
+        monkeypatch,
+        "--indexacao",
+        str(experimento.indexacao_id),
+        recebidas=recebidas,
+    )
+
+    assert codigo == 0, saida
+    # O modelo sai da Indexação medida, não da ativa (#69).
+    assert recebidas == [experimento.indexacao_id]
+    (destino,) = (tmp_path / "resultados").iterdir()
+    assert f"_indexacao-{experimento.indexacao_id}_" in destino.name
+    with psycopg.connect(banco_indexado, autocommit=True) as conexao:
+        assert conexao.execute("SELECT id FROM indexacao WHERE ativa").fetchone() == (ativa,)
+
+
+def test_avaliar_com_indexacao_que_nao_existe_para_logo(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    codigo, saida = avaliar_bolo(banco_indexado, tmp_path, monkeypatch, "--indexacao", "9999")
+
+    assert codigo == 1
+    assert "Indexação 9999 não existe" in saida
 
 
 def test_avaliar_recusa_rotulo_que_nao_serve_de_nome(

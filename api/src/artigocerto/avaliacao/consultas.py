@@ -77,6 +77,17 @@ async def descrever_indexacao(
     return DescricaoDaIndexacao(*linha) if linha else None
 
 
+async def prompts_da_indexacao(conexao: AsyncConnection, indexacao_id: int) -> tuple[str, str]:
+    """Os prompts de Pergunta e de Trecho que a Indexação registrou (ADR 0005)."""
+    cursor = await conexao.execute(
+        "SELECT prompt_pergunta, prompt_trecho FROM indexacao WHERE id = %s", (indexacao_id,)
+    )
+    linha = await cursor.fetchone()
+    if linha is None:
+        raise LookupError(f"a Indexação {indexacao_id} não existe")
+    return linha[0], linha[1]
+
+
 async def ids_fora_do_acervo(conexao: AsyncConnection, ids: Iterable[str]) -> set[str]:
     """Os ids citáveis ("cdc:art49_cpt") que não são Dispositivos vigentes do Acervo."""
     procurados = set(ids)

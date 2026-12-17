@@ -75,6 +75,7 @@ O que a avaliação já mostrou, registrado para a fase 2:
 | [0003](docs/adr/0003-normas-leg-br-com-correcoes-de-fonte.md) | normas.leg.br como fonte, com Correções de fonte manuais |
 | [0004](docs/adr/0004-indexacoes-lado-a-lado.md) | Indexações lado a lado numa coluna `vector` sem dimensão |
 | [0005](docs/adr/0005-embedding-em-processo-com-onnx.md) | Embedding dentro do processo com ONNX Runtime, não no Ollama |
+| [0006](docs/adr/0006-embeddinggemma-int8-continua.md) | O EmbeddingGemma 300M int8 continua como modelo de embedding, medido contra o float32, o multilingual-e5 e o Arctic Embed |
 
 ## Como rodar
 
@@ -162,7 +163,23 @@ uv run python -m artigocerto comparar ../dados/avaliacao/resultados/<execução>
 uv run python -m artigocerto completar-distancias ../dados/avaliacao/resultados/<execução antiga> --corte 0.75
 ```
 
-O `comparar` junta várias execuções numa tabela Markdown, uma coluna por execução, com a configuração e as métricas de cada uma; é a tabela dos ADRs dos experimentos. O `completar-distancias` grava as distâncias num resultado de antes delas, refazendo só a busca, sem o LLM; ele confere que o corte informado é compatível com os Trechos gravados e só acrescenta campos.
+O `comparar` junta várias execuções numa tabela Markdown, uma coluna por execução, com a configuração e as métricas de cada uma; é a tabela dos ADRs dos experimentos. Além das métricas, ela mostra o recall@5 e o MRR das Perguntas com história e com sinônimo leigo, quantas Perguntas cada coluna ganha e perde da primeira (com a chance de ser acaso) e a posição do artigo esperado em cada Pergunta. O `completar-distancias` grava as distâncias num resultado de antes delas, refazendo só a busca, sem o LLM; ele confere que o corte informado é compatível com os Trechos gravados e só acrescenta campos.
+
+Para comparar modelos de embedding ([ADR 0006](docs/adr/0006-embeddinggemma-int8-continua.md), [`docs/conceitos/modelos-de-embedding.md`](docs/conceitos/modelos-de-embedding.md)), cada modelo do catálogo ganha uma Indexação ao lado da ativa, sem trocá-la:
+
+```sh
+uv run python -m artigocerto baixar-modelo --modelo multilingual-e5-base
+uv run python -m artigocerto indexar --modelo multilingual-e5-base --sem-ativar
+uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase-2.yaml --so-recuperacao --indexacao <N>
+```
+
+O `avaliar --indexacao` mede qualquer Indexação, ativa ou não, e vetoriza a Pergunta com o modelo que ela registrou. O `indexar --modelo` só aceita um modelo que não seja o de produção junto com `--sem-ativar`, porque a API vetoriza com o de produção.
+
+Para comparar estratégias de chunking ([ADR 0008](docs/adr/0008-chunking-v1-continua.md), [`docs/conceitos/chunking.md`](docs/conceitos/chunking.md), seção 5), o `indexar --chunking` escolhe a estratégia: `v1` (a de produção, o padrão), `v1-sem-cabecalho` ou `ingenuo`, janelas fixas de 200 tokens com 50 de sobreposição que ignoram os Dispositivos. O ingênuo só roda com `--sem-ativar`, porque o cartão de Citação supõe um artigo por Trecho:
+
+```sh
+uv run python -m artigocerto indexar --chunking ingenuo --sem-ativar
+```
 
 ```sh
 uv run python -m artigocerto medir-hnsw --m 16 --ef-construction 200

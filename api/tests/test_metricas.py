@@ -10,10 +10,12 @@ from artigocerto.avaliacao.metricas import (
     NAO_RESPONDIVEIS,
     ProblemaDeFormato,
     Resumo,
+    artigos_do_trecho,
     calcular_metricas,
     diferenca_do_1o_ao_10o,
     distancia_do_1o,
     distancias_por_tipo,
+    posicao_do_esperado,
     problemas_da_resposta,
     problemas_de_formato,
 )
@@ -141,6 +143,48 @@ def test_janelas_de_um_artigo_longo_empurram_o_esperado_para_fora_dos_5() -> Non
 
     assert metricas.recall_em_5 == 0.0
     assert metricas.mrr == pytest.approx(1 / 6)
+
+
+def janela(trecho_id: int, artigo: str, *dispositivos: str) -> TrechoColetado:
+    """Um Trecho do chunking ingênuo: o artigo dele e os Dispositivos, de um ou mais artigos."""
+    return TrechoColetado(trecho_id, artigo, dispositivos, 0.1 * trecho_id)
+
+
+def test_janela_que_cobre_um_dispositivo_do_esperado_conta_mesmo_com_outro_artigo() -> None:
+    # A janela é "do art. 48" (mostra mais texto dele), mas pega o caput do 49 (chunking.md, 5.4).
+    fim_do_48 = janela(2, "cdc:art48", "cdc:art48_cpt", "cdc:art49_cpt")
+    r = dataclasses.replace(
+        resultado(ARREPENDIMENTO), trechos=(janela(1, "cdc:art6", "cdc:art6_cpt"), fim_do_48)
+    )
+
+    assert posicao_do_esperado(r) == 2
+    assert calcular_metricas([r]).mrr == 0.5
+
+
+def test_artigos_do_trecho_no_v1_e_so_o_artigo_dele() -> None:
+    trecho = janela(1, "cdc:art49", "cdc:art49_cpt", "cdc:art49_par1u")
+
+    assert artigos_do_trecho(trecho) == ("cdc:art49",)
+
+
+def test_artigos_do_trecho_na_janela_vem_em_ordem_sem_repetir() -> None:
+    trecho = janela(
+        1, "cdc:art49", "cdc:art48_cpt", "cdc:art49_cpt", "cdc:art49_par1u", "cdc:art50_cpt"
+    )
+
+    assert artigos_do_trecho(trecho) == ("cdc:art49", "cdc:art48", "cdc:art50")
+
+
+def test_artigo_com_prefixo_de_outro_nao_se_confunde() -> None:
+    # "cdc:art4" não é o artigo de "cdc:art49_cpt".
+    r = dataclasses.replace(
+        resultado(ARREPENDIMENTO), trechos=(janela(1, "cdc:art4", "cdc:art4_cpt"),)
+    )
+    r = dataclasses.replace(r, pergunta=dataclasses.replace(ARREPENDIMENTO, artigos=("cdc:art4",)))
+    errado = dataclasses.replace(r, trechos=(janela(1, "cdc:art49", "cdc:art49_cpt"),))
+
+    assert posicao_do_esperado(r) == 1
+    assert posicao_do_esperado(errado) is None
 
 
 def test_nao_respondiveis_ficam_fora_do_recall_e_do_mrr() -> None:

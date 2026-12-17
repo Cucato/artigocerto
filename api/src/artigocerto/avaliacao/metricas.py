@@ -3,13 +3,14 @@
 Núcleo do RAG (CLAUDE.md, "Regra de aprendizado"); o conceito está em docs/conceitos/avaliacao.md.
 """
 
+import math
 import re
 import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from artigocerto.avaliacao.coleta import ResultadoColetado
+from artigocerto.avaliacao.coleta import ResultadoColetado, TrechoColetado
 from artigocerto.avaliacao.conjunto import TipoDePergunta, pertence_ao_artigo
 from artigocerto.resposta.fluxo import Citacao
 
@@ -71,7 +72,8 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     - Uma métrica sem nenhuma Pergunta no denominador fica None, nunca 0 nem divisão por zero
       (ex.: um Conjunto sem Perguntas não respondíveis não tem Recusa correta).
     - Na posição do MRR e no recall@5 conta a posição do Trecho; várias janelas do mesmo artigo
-      ocupam várias posições.
+      ocupam várias posições. Um Trecho é de um artigo esperado se cobre algum Dispositivo
+      dele (`trecho_do_artigo`), mesmo que o artigo do Trecho seja outro (#70).
     - Acerto de artigo e de Dispositivo dividem por todas as respondíveis (com Dispositivos
       esperados, no segundo caso): uma Recusa conta como erro, mesmo que traga Citações.
     - Acerto de Dispositivo exige o id exato de um Dispositivo esperado.
@@ -85,7 +87,7 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     """
     if not resultados:
         raise ValueError("nenhum resultado para medir")
-    posicoes = [posicao_do_esperado(r) for r in resultados if r.pergunta.respondivel]
+    respondiveis = [r for r in resultados if r.pergunta.respondivel]
     com_llm = [r for r in resultados if r.recusa is not None]
     respondiveis_com_llm = [r for r in com_llm if r.pergunta.respondivel]
     nao_respondiveis_com_llm = [r for r in com_llm if not r.pergunta.respondivel]
@@ -93,8 +95,8 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     latencias_llm = [r.latencia_llm_ms for r in com_llm if r.latencia_llm_ms is not None]
 
     return Metricas(
-        recall_em_5=_media([p is not None and p <= K_RECALL for p in posicoes]),
-        mrr=_media([0.0 if p is None else 1 / p for p in posicoes]),
+        recall_em_5=_media([acertou_em_k(r) for r in respondiveis]),
+        mrr=_media([reciproca(r) for r in respondiveis]),
         acerto_de_artigo=_media([_citou_artigo_esperado(r) for r in respondiveis_com_llm]),
         acerto_de_dispositivo=_media(
             [
@@ -211,12 +213,61 @@ def problemas_de_formato(resposta: str, citacoes: Sequence[Citacao]) -> list[Pro
     return problemas
 
 
+def trecho_do_artigo(trecho: TrechoColetado, artigo: str) -> bool:
+    """O Trecho é do artigo se o artigo dele for esse, ou se cobrir algum Dispositivo dele (#70).
+
+    No v1, todos os Dispositivos são do artigo do Trecho, e as duas condições coincidem. Uma
+    janela do chunking ingênuo pode cobrir Dispositivos de vários artigos
+    (docs/conceitos/chunking.md, seção 5.4). Usa `pertence_ao_artigo`, como o Acerto de artigo.
+    """
+    return trecho.artigo == artigo or any(
+        pertence_ao_artigo(d, artigo) for d in trecho.dispositivos
+    )
+
+
+def artigos_do_trecho(trecho: TrechoColetado) -> tuple[str, ...]:
+    """O artigo do Trecho e os dos Dispositivos que ele cobre, sem repetir: para as tabelas.
+
+    O artigo de um Dispositivo é o id dele até o primeiro "_" ("cdc:art49_cpt" → "cdc:art49").
+    As métricas não dependem disto: usam `trecho_do_artigo`.
+    """
+    return tuple(dict.fromkeys([trecho.artigo, *(d.split("_", 1)[0] for d in trecho.dispositivos)]))
+
+
 def posicao_do_esperado(resultado: ResultadoColetado) -> int | None:
     """Posição (a partir de 1) do primeiro Trecho de um artigo esperado; None se nenhum veio."""
     for posicao, trecho in enumerate(resultado.trechos, start=1):
-        if trecho.artigo in resultado.pergunta.artigos:
+        if any(trecho_do_artigo(trecho, artigo) for artigo in resultado.pergunta.artigos):
             return posicao
     return None
+
+
+def acertou_em_k(resultado: ResultadoColetado) -> float:
+    """1 se o artigo esperado veio nos 5 primeiros Trechos: o recall@5 de uma Pergunta."""
+    posicao = posicao_do_esperado(resultado)
+    return float(posicao is not None and posicao <= K_RECALL)
+
+
+def reciproca(resultado: ResultadoColetado) -> float:
+    """1/posição do artigo esperado, 0 se não veio: o MRR de uma Pergunta."""
+    posicao = posicao_do_esperado(resultado)
+    return 0.0 if posicao is None else 1 / posicao
+
+
+def chance_de_acaso(ganhos: int, perdas: int) -> float:
+    """Chance de acaso de um desequilíbrio tão grande quanto `ganhos` contra `perdas` (#69).
+
+    Teste exato bicaudal (o de McNemar, quando o que se compara é acerto e erro): se duas
+    execuções fossem igualmente boas, cada Pergunta em que elas discordam iria para um lado ou
+    para o outro com 50% de chance, como uma moeda. As Perguntas em que concordam não contam. Ver
+    docs/conceitos/modelos-de-embedding.md, seção 7.
+    """
+    lances = ganhos + perdas
+    if lances == 0:
+        return 1.0
+    casos = sum(math.comb(lances, k) for k in range(min(ganhos, perdas) + 1))
+    cauda = casos / (1 << lances)
+    return min(1.0, 2 * cauda)
 
 
 def _ids_citados(resultado: ResultadoColetado) -> set[str]:

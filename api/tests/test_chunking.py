@@ -1,8 +1,19 @@
-"""Chunking v1: artigos do Acervo → Trechos, com `contar_tokens` contando palavras."""
+"""Chunking: artigos do Acervo → Trechos, com `contar_tokens` contando palavras (v1, #70)."""
 
+import re
 from itertools import count
 
-from artigocerto.busca.chunking import ArtigoParaChunking, TrechoNovo, dividir_em_trechos
+import pytest
+
+from artigocerto.busca.chunking import (
+    ESTRATEGIAS,
+    ArtigoParaChunking,
+    ChunkingIngenuo,
+    ChunkingPorArtigo,
+    TrechoNovo,
+    dividir_em_janelas,
+    dividir_em_trechos,
+)
 from artigocerto.normas.modelos import Dispositivo, Situacao, TipoDispositivo
 
 NOME_OFICIAL = "Lei nº 8.078, de 11 de setembro de 1990"
@@ -354,3 +365,187 @@ def test_limites_padrao_mantem_um_artigo_do_tamanho_do_cdc_num_trecho_so() -> No
     m = art39()
 
     assert len(dividir_em_trechos(m.pronto(), palavras)) == 1
+
+
+# v1 sem cabeçalho (#70): o mesmo chunking, sem a primeira linha
+
+
+def test_sem_cabecalho_o_texto_comeca_pelo_caput_e_o_resto_e_o_do_v1() -> None:
+    com = dividir_em_trechos(art39().pronto(), palavras)
+    sem = dividir_em_trechos(art39().pronto(), palavras, cabecalho=False)
+
+    assert [t.dispositivos for t in sem] == [t.dispositivos for t in com]
+    assert sem[0].texto.splitlines()[0] == CAPUT_39
+    assert sem[0].texto.splitlines() == com[0].texto.splitlines()[1:]
+
+
+def test_sem_cabecalho_os_limites_contam_so_o_texto_que_o_modelo_le() -> None:
+    # O texto do art. 39 tem 134 palavras; com as 28 do cabeçalho, passa de 150.
+    com = dividir_em_trechos(art39().pronto(), palavras, limite_artigo=150, tamanho_janela=80)
+    sem = dividir_em_trechos(
+        art39().pronto(), palavras, limite_artigo=150, tamanho_janela=80, cabecalho=False
+    )
+
+    assert len(com) > 1
+    assert len(sem) == 1
+
+
+def test_sem_cabecalho_as_janelas_continuam_comecando_pelo_caput() -> None:
+    trechos = dividir_em_trechos(
+        art39().pronto(), palavras, limite_artigo=40, tamanho_janela=40, cabecalho=False
+    )
+
+    assert len(trechos) > 1
+    assert all(t.texto.startswith(CAPUT_39) for t in trechos)
+    assert all(t.artigo is None for t in trechos)
+
+
+# Ingênuo (#70): janelas fixas de tokens sobre o texto corrido da Norma
+
+
+def por_palavra(texto: str) -> list[tuple[int, int]]:
+    """Uma palavra por token, com onde ela começa e termina, como o `palavras` conta."""
+    return [m.span() for m in re.finditer(r"\S+", texto)]
+
+
+def norma_curta() -> list[ArtigoParaChunking]:
+    """18 palavras: art. 1º (5), art. 2º (4 do caput e 5 do parágrafo) e art. 3º (4)."""
+    art1 = Montador("art1", "Art. 1º")
+    art1.caput("alfa beta gama")
+    art2 = Montador("art2", "Art. 2º")
+    art2.caput("delta épsilon")
+    art2.add("par1u", TipoDispositivo.PARAGRAFO, "Parágrafo único.", "zeta eta teta", "art2")
+    art3 = Montador("art3", "Art. 3º")
+    art3.caput("iota capa")
+    return [art1.pronto(), art2.pronto(), art3.pronto()]
+
+
+def test_texto_corrido_tem_o_rotulo_do_artigo_e_um_dispositivo_por_linha() -> None:
+    (janela,) = dividir_em_janelas(norma_curta(), por_palavra, tamanho_janela=100)
+
+    assert janela.texto == (
+        "Art. 1º alfa beta gama\n"
+        "Art. 2º delta épsilon\n"
+        "Parágrafo único. zeta eta teta\n"
+        "Art. 3º iota capa"
+    )
+    assert janela.dispositivos == ("art1_cpt", "art2_cpt", "art2_par1u", "art3_cpt")
+    assert janela.artigo == "art2"
+
+
+def test_janelas_andam_o_tamanho_menos_a_sobreposicao_e_cortam_dispositivos() -> None:
+    janelas = dividir_em_janelas(norma_curta(), por_palavra, tamanho_janela=6, sobreposicao=2)
+
+    assert [j.texto for j in janelas] == [
+        "Art. 1º alfa beta gama\nArt.",
+        "gama\nArt. 2º delta épsilon\nParágrafo",
+        "épsilon\nParágrafo único. zeta eta teta",
+        "eta teta\nArt. 3º iota capa",
+    ]
+    # A 1ª termina no rótulo "Art." do 2º: o rótulo não é do caput, e ela não cobre o art. 2º.
+    assert [j.dispositivos for j in janelas] == [
+        ("art1_cpt",),
+        ("art1_cpt", "art2_cpt", "art2_par1u"),
+        ("art2_cpt", "art2_par1u"),
+        ("art2_par1u", "art3_cpt"),
+    ]
+
+
+def test_artigo_da_janela_e_o_de_que_ela_mostra_mais_texto() -> None:
+    janelas = dividir_em_janelas(norma_curta(), por_palavra, tamanho_janela=6, sobreposicao=2)
+
+    # A 2ª mostra "gama" do 1º e 22 letras do 2º; a última, "eta teta" do 2º e "iota capa".
+    assert [j.artigo for j in janelas] == ["art1", "art2", "art2", "art3"]
+
+
+def test_no_empate_o_artigo_da_janela_e_o_primeiro() -> None:
+    art1 = Montador("art1", "A")
+    art1.caput("bb")
+    art2 = Montador("art2", "C")
+    art2.caput("dd")
+
+    (janela,) = dividir_em_janelas([art1.pronto(), art2.pronto()], por_palavra, 10, 0)
+
+    assert janela.texto == "A bb\nC dd"
+    assert janela.artigo == "art1"
+
+
+def test_ultima_janela_termina_no_fim_e_nao_cabe_na_anterior() -> None:
+    janelas = dividir_em_janelas(norma_curta(), por_palavra, tamanho_janela=8, sobreposicao=3)
+
+    # Começos nas palavras 0, 5 e 10; a de 10 já chega ao fim (18 palavras) e é a última.
+    assert len(janelas) == 3
+    assert janelas[-1].texto.endswith("iota capa")
+    assert palavras(janelas[-1].texto) == 8
+    assert palavras(janelas[-2].texto) == 8
+
+
+def test_sem_sobreposicao_cada_palavra_fica_em_uma_janela_so() -> None:
+    janelas = dividir_em_janelas(norma_curta(), por_palavra, tamanho_janela=5, sobreposicao=0)
+
+    assert sum(palavras(j.texto) for j in janelas) == 18
+    assert palavras(janelas[-1].texto) == 3
+
+
+def test_norma_menor_que_uma_janela_vira_uma_janela_so() -> None:
+    (art1, *_) = norma_curta()
+
+    (janela,) = dividir_em_janelas([art1], por_palavra)
+
+    assert janela.texto == "Art. 1º alfa beta gama"
+    assert janela.dispositivos == ("art1_cpt",)
+    assert janela.artigo == "art1"
+
+
+def test_toda_janela_cobre_dispositivos_em_ordem_e_juntas_cobrem_todos() -> None:
+    artigos = [art39().pronto()]
+
+    janelas = dividir_em_janelas(artigos, por_palavra, tamanho_janela=20, sobreposicao=5)
+
+    ordem = [d.id_local for d in artigos[0].dispositivos]
+    for j in janelas:
+        assert list(j.dispositivos) == sorted(j.dispositivos, key=ordem.index)
+    assert {d for j in janelas for d in j.dispositivos} == set(ordem)
+    assert not any(CONTEXTO in j.texto or NOME_OFICIAL in j.texto for j in janelas)
+
+
+def test_janela_so_com_a_quebra_de_linha_ou_o_rotulo_do_artigo_nao_vira_trecho() -> None:
+    def com_quebras(texto: str) -> list[tuple[int, int]]:
+        """Como o tokenizer do EmbeddingGemma: a quebra de linha é um token próprio."""
+        return [m.span() for m in re.finditer(r"\S+|\n", texto)]
+
+    art1 = Montador("art1", "A")
+    art1.caput("bb")
+    art2 = Montador("art2", "C")
+    art2.caput("dd")
+
+    janelas = dividir_em_janelas([art1.pronto(), art2.pronto()], com_quebras, 1, 0)
+
+    # As janelas "A" e "C" (rótulos) e a da quebra de linha não têm texto de Dispositivo.
+    assert [j.texto for j in janelas] == ["bb", "dd"]
+    assert [j.dispositivos for j in janelas] == [("art1_cpt",), ("art2_cpt",)]
+
+
+def test_artigo_sem_caput_leva_o_rotulo_na_primeira_linha() -> None:
+    m = Montador("art5", "Art. 5º")
+    m.add("par1", TipoDispositivo.PARAGRAFO, "§ 1º", "texto do parágrafo", "art5")
+
+    (janela,) = dividir_em_janelas([m.pronto()], por_palavra)
+
+    assert janela.texto == "Art. 5º § 1º texto do parágrafo"
+
+
+@pytest.mark.parametrize(("tamanho", "sobreposicao"), [(10, 10), (10, 12), (0, 0), (10, -1)])
+def test_sobreposicao_que_nao_deixa_a_janela_andar_e_erro(tamanho: int, sobreposicao: int) -> None:
+    with pytest.raises(ValueError, match="sobreposição"):
+        dividir_em_janelas(norma_curta(), por_palavra, tamanho, sobreposicao)
+
+
+def test_estrategias_registram_nome_e_parametros() -> None:
+    assert {nome: c.parametros for nome, c in ESTRATEGIAS.items()} == {
+        "v1": {"limite_artigo": 800, "tamanho_janela": 400},
+        "v1-sem-cabecalho": {"limite_artigo": 800, "tamanho_janela": 400},
+        "ingenuo": {"tamanho_janela": 200, "sobreposicao": 50},
+    }
+    assert ChunkingPorArtigo(cabecalho=False).estrategia == "v1-sem-cabecalho"
+    assert ChunkingIngenuo(100, 20).estrategia == "ingenuo"

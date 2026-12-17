@@ -18,6 +18,7 @@ from artigocerto.avaliacao.metricas import (
     DistanciasDoGrupo,
     Metricas,
     Resumo,
+    artigos_do_trecho,
     diferenca_do_1o_ao_10o,
     distancia_do_1o,
     distancias_por_tipo,
@@ -432,7 +433,8 @@ def _recusa(r: ResultadoColetado) -> str:
 
 
 def _linha(r: ResultadoColetado) -> str:
-    primeiros = ", ".join(dict.fromkeys(t.artigo for t in r.trechos[:K_RECALL])) or "—"
+    artigos = (a for t in r.trechos[:K_RECALL] for a in artigos_do_trecho(t))
+    primeiros = ", ".join(dict.fromkeys(artigos)) or "—"
     citadas = ", ".join(i for c in r.citacoes for i in c.dispositivos) or "—"
     invalidas = ", ".join(r.citacoes_invalidas) or "—"
     problemas = problemas_da_resposta(r)
