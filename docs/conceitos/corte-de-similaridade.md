@@ -137,7 +137,17 @@ O LLM também varia de uma execução para outra, mesmo com temperatura 0. Entre
 - **Menos de 10 Trechos:** a diferença 1º–10º fica `None`, e a Pergunta não é barrada pela regra da diferença. O relatório diz quantas ficaram sem a medida.
 - **Respondível sem o artigo esperado nos 20 Trechos** (`retirar-a-queixa-do-soco`): não conta como "perdeu o artigo esperado" para nenhum corte, porque ele já não estava lá.
 
-## 9. Para conseguir explicar numa entrevista
+## 9. O que a medição mostrou
+
+Os números completos e a decisão estão no ADR 0009; a simulação, em `dados/avaliacao/resultados/2026-12-17_calibracao-do-corte.md`, e as tabelas do `comparar`, em `2026-12-17_comparacao-corte-conjunto.md` e `2026-12-17_comparacao-corte-fumaca.md`, na mesma pasta.
+
+- **Simulação.** Só os cortes de 0,65 para cima não barram nenhuma respondível, e 0,65, 0,70 e 0,75 barram as mesmas 3 Perguntas, os `fora_do_assunto`. Com 0,60, `celular-parado-na-assistencia` é barrada, como a seção 5.1 previa. A diferença 1º–10º e a regra combinada barram respondíveis em todos os limites que pegam algum `fora_do_assunto`, e `sair-do-aluguel-antes` cai em todas.
+- **`avaliar` com o LLM.** Sem corte, o LLM recusou as 11 não respondíveis, inclusive as três de fora do assunto, que levaram de 11 a 14 segundos cada. A Recusa correta e a indevida são as mesmas com o corte de 0,75 e sem corte, no Conjunto e na fumaça, Pergunta por Pergunta.
+- **Ruído.** Das 51 Perguntas que têm o mesmo prompt nas duas execuções, uma (`geladeira-com-defeito-e-o-fabricante`) mudou as Citações. Nenhuma mudou a Recusa.
+
+Pela regra da seção 6, o corte fica em 0,75. Pela seção 5.3, ele é economia de tempo, e não defesa: hoje, o LLM sozinho recusaria o mesmo. Ele continua valendo como segunda trava, porque o que o LLM recusa depende do modelo e do prompt, e os dois podem mudar.
+
+## 10. Para conseguir explicar numa entrevista
 
 - O que o corte de similaridade faz além de barrar a Pergunta? Por que um corte apertado pode piorar uma Resposta que ele não barrou?
 - Quais são as três camadas de Recusa, e o que cada uma consegue e não consegue pegar?

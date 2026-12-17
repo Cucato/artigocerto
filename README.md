@@ -187,6 +187,13 @@ uv run python -m artigocerto medir-hnsw --m 16 --ef-construction 200
 
 O `medir-hnsw` mede o índice HNSW contra a busca exata, com as Perguntas do Conjunto da fase 2 como consultas: o recall dos 20 primeiros e a latência p50 e p95 para cada `ef_search`. Ele constrói o índice numa transação desfeita no fim, sem mudar o banco, e grava `hnsw.md` e `hnsw.json` num diretório de resultados com `hnsw-m16-efc200` no nome. A API usa a busca exata (ADR 0007); o conceito está em [`docs/conceitos/hnsw.md`](docs/conceitos/hnsw.md).
 
+```sh
+CORTE_DISTANCIA=2 uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase-2.yaml --so-recuperacao --indexacao <N>
+uv run python -m artigocerto calibrar-corte ../dados/avaliacao/resultados/<execução sem corte> ../dados/avaliacao/resultados/<outra> --saida calibracao.md
+```
+
+O `calibrar-corte` simula regras de Recusa sobre as distâncias gravadas, sem o banco e sem o LLM: o corte pela distância do 1º Trecho, o limite da diferença entre o 1º e o 10º e os dois juntos. Para cada regra, conta as não respondíveis e as respondíveis barradas e as respondíveis que passam sem o artigo esperado; também mostra a distribuição das duas medidas por Tipo de pergunta. Ele junta execuções da mesma Indexação, cada Pergunta uma vez, e só aceita execuções sem corte (`CORTE_DISTANCIA=2`). O corte continua em 0,75 (ADR 0009); o conceito está em [`docs/conceitos/corte-de-similaridade.md`](docs/conceitos/corte-de-similaridade.md).
+
 O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa e põe a tabela de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
 
 ## Desenvolvimento
