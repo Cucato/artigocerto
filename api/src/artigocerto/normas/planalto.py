@@ -123,7 +123,7 @@ def _riscado(elemento: Tag) -> bool:
 
 
 def _ordinal_em_s(elemento: Tag) -> bool:
-    """ "§ 1<s>º</s>": nas 18 páginas, todo `<s>` envolve só o "º" de um ordinal (conferido em
+    """ "§ 1<s>º</s>": nas 19 páginas, todo `<s>` envolve só o "º" de um ordinal (conferido em
     15/12/2026)."""
     return elemento.name == "s" and elemento.get_text().strip() in ("º", "°", "o")
 

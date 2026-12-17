@@ -8,6 +8,7 @@ from psycopg import AsyncConnection
 from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao
 from artigocerto.avaliacao.consultas import (
     DescricaoDaIndexacao,
+    descrever_indexacao,
     descrever_indexacao_ativa,
     ids_fora_do_acervo,
 )
@@ -53,12 +54,23 @@ class ResultadoColetado:
     citacoes_invalidas: tuple[str, ...] = ()
     latencia_llm_ms: float | None = None
     """None também quando o corte de similaridade recusou sem chamar o LLM."""
+    distancias: tuple[float, ...] = ()
+    """Distâncias de tudo o que a busca devolveu, na ordem dela e antes do corte (#68).
+
+    `trechos` só tem os que passaram do corte; daqui saem a distância do 1º Trecho e a diferença
+    entre o 1º e o 10º, mesmo quando o corte barrou a Pergunta. Vazio nos resultados antigos."""
 
 
 @dataclass(frozen=True)
 class Coleta:
     indexacao: DescricaoDaIndexacao
     resultados: list[ResultadoColetado]
+    corte_distancia: float | None = None
+    """O corte de similaridade da execução; None nos resultados de antes da #68."""
+
+
+TOLERANCIA_DISTANCIA = 1e-6
+"""Quanto a distância de um Trecho pode mudar entre a busca gravada e a de hoje."""
 
 
 async def coletar(
@@ -107,6 +119,7 @@ async def coletar(
                 for t in recuperacao.trechos
             ),
             latencia_busca_ms=recuperacao.segundos * 1000,
+            distancias=recuperacao.distancias,
         )
         if llm is not None:
             geracao = await gerar(llm, pergunta.pergunta, recuperacao.trechos, montar)
@@ -119,4 +132,67 @@ async def coletar(
                 latencia_llm_ms=None if geracao.segundos is None else geracao.segundos * 1000,
             )
         resultados.append(resultado)
-    return Coleta(indexacao, resultados)
+    return Coleta(indexacao, resultados, corte_distancia)
+
+
+async def completar_distancias(
+    conexao: AsyncConnection,
+    coleta: Coleta,
+    vetorizador: Vetorizador,
+    corte_distancia: float,
+    buscar: Buscador = buscar_similares,
+) -> Coleta:
+    """Grava as distâncias numa coleta antiga refazendo só a busca, sem o LLM (#68).
+
+    Confere, antes de devolver, que a busca de hoje é a mesma da execução: a Indexação existe
+    com o mesmo modelo, e os Trechos gravados de cada Pergunta são exatamente os que a busca
+    devolve dentro de `corte_distancia`, na mesma ordem e com a mesma distância. Senão, levanta
+    `AvaliacaoImpossivel`. Só acrescenta: `distancias`, o corte e o arquivo do modelo.
+    """
+    if coleta.corte_distancia is not None and coleta.corte_distancia != corte_distancia:
+        raise AvaliacaoImpossivel(
+            f"a execução usou o corte {coleta.corte_distancia}, não {corte_distancia}"
+        )
+    indexacao = await descrever_indexacao(conexao, coleta.indexacao.id)
+    if indexacao is None:
+        raise AvaliacaoImpossivel(f"a Indexação {coleta.indexacao.id} não existe neste banco")
+    if indexacao.hash_modelo != coleta.indexacao.hash_modelo:
+        raise AvaliacaoImpossivel(
+            f"a Indexação {indexacao.id} deste banco não é a do resultado (outro modelo)"
+        )
+    if indexacao.hash_modelo != vetorizador.identidade.hash:
+        raise AvaliacaoImpossivel(
+            f"a Indexação {indexacao.id} foi feita com outro modelo de embedding"
+        )
+
+    resultados = []
+    for resultado in coleta.resultados:
+        recuperacao = await recuperar(
+            conexao,
+            vetorizador,
+            indexacao.ativa,
+            resultado.pergunta.pergunta,
+            buscar=buscar,
+            corte_distancia=corte_distancia,
+        )
+        hoje = [(t.trecho_id, t.distancia) for t in recuperacao.trechos]
+        gravados = [(t.trecho_id, t.distancia) for t in resultado.trechos]
+        if not _mesmos_trechos(hoje, gravados):
+            raise AvaliacaoImpossivel(
+                f"{resultado.pergunta.id}: a busca de hoje, com corte {corte_distancia}, não"
+                " devolve os Trechos gravados; nada foi completado"
+            )
+        resultados.append(replace(resultado, distancias=recuperacao.distancias))
+    return replace(
+        coleta,
+        indexacao=replace(coleta.indexacao, arquivo_modelo=indexacao.arquivo_modelo),
+        resultados=resultados,
+        corte_distancia=corte_distancia,
+    )
+
+
+def _mesmos_trechos(hoje: list[tuple[int, float]], gravados: list[tuple[int, float]]) -> bool:
+    return len(hoje) == len(gravados) and all(
+        id_hoje == id_gravado and abs(d_hoje - d_gravado) <= TOLERANCIA_DISTANCIA
+        for (id_hoje, d_hoje), (id_gravado, d_gravado) in zip(hoje, gravados, strict=True)
+    )

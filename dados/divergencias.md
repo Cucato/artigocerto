@@ -1,6 +1,6 @@
 # Divergências entre o Acervo e o Planalto
 
-Gerado pelo `verificar` em 15/12/2026. O Acervo é o snapshot com as Correções de fonte aplicadas (`dados/correcoes.yaml`), o mesmo que o `carregar` põe no banco; o Planalto é a página compilada de cada Norma (`planalto_url` do manifesto), sem o texto riscado.
+Gerado pelo `verificar` em 17/12/2026. O Acervo é o snapshot com as Correções de fonte aplicadas (`dados/correcoes.yaml`), o mesmo que o `carregar` põe no banco; o Planalto é a página compilada de cada Norma (`planalto_url` do manifesto), sem o texto riscado.
 
 Cada linha é uma **candidata** a Correção de fonte, não um erro confirmado: o HTML do Planalto é heterogêneo (ADR 0003) e gera falsos positivos, e o Planalto também erra. Nada aqui foi corrigido. Antes de comparar, o texto é normalizado: espaços, aspas, traços, "nº", ordinais, trema e linhas só com Notas de alteração. Os tipos:
 
@@ -34,6 +34,7 @@ Uma Divergência marcada "Correção" é de um Dispositivo que já tem Correçã
 | Lei do Bem de Família | 19 | 0 | 0 | 0 | 0 | 0 | 1 | — |
 | CLT | 2728 | 345 | 16 | 0 | 27 | 7 | 410 | — |
 | Código de Trânsito | 1638 | 6 | 0 | 1 | 2 | 1 | 94 | 55 (0) |
+| Lei do Aviso Prévio | 3 | 0 | 0 | 0 | 0 | 0 | 0 | — |
 
 ## CDC
 
@@ -1906,3 +1907,9 @@ Página: <https://www.planalto.gov.br/ccivil_03/leis/l9503.htm>
 - § 5º (art282-1_par5) vigente e sem texto na fonte
 
 </details>
+
+## Lei do Aviso Prévio
+
+Página: <https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12506.htm>
+
+Nenhuma Divergência além das de forma.

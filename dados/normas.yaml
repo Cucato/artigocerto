@@ -220,3 +220,16 @@ normas:
       que mudam palavras viraram Correção de fonte (#89), e também os de pontuação que mudam a
       leitura, como "a ordem incolumidade" no art. 20, II (#95); os só de acento ("veiculo")
       ficaram.
+
+  - slug: aviso-previo
+    urn: urn:lex:br:federal:lei:2011-10-11;12506
+    apelido: Lei do Aviso Prévio
+    assunto: trabalho-e-previdencia
+    fase: 2
+    planalto_url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12506.htm
+    texto: original
+    observacao: >-
+      URN conferida no normas.leg.br em 15/12/2026. A fonte só tem o texto original e não informa
+      o idioma dele. Conferido no Planalto em 15/12/2026: a lei nunca foi alterada, então o
+      original é o texto vigente. Os 3 dias por ano de serviço (art. 1º, parágrafo único)
+      completam o aviso prévio do art. 487 da CLT. Entrou depois das 18 Normas da spec (#91).

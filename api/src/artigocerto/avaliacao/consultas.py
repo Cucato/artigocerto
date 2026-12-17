@@ -1,8 +1,10 @@
 """Consultas da avaliação: a Indexação que está sendo medida e a conferência dos ids esperados."""
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import PurePosixPath
 from typing import Any
 
 from psycopg import AsyncConnection
@@ -21,17 +23,56 @@ class DescricaoDaIndexacao:
     estrategia_chunking: str
     parametros: dict[str, Any]
     criada_em: datetime
+    arquivo_modelo: str | None = None
+    """O arquivo ONNX (`onnx/model_quantized.onnx`); None nos resultados de antes da #68."""
 
     @property
     def ativa(self) -> IndexacaoAtiva:
         return IndexacaoAtiva(self.id, self.dimensao)
 
+    @property
+    def apelido_do_modelo(self) -> str:
+        """Nome curto do modelo para o nome do diretório e o `comparar`: `embeddinggemma-300m-int8`.
+
+        O repositório sem a organização e sem o "-ONNX" (todo modelo é ONNX, ADR 0005), mais a
+        variante do arquivo: `model_quantized` vira `int8`; `gather`, o grafo derivado da #50,
+        dá os mesmos vetores e não entra. Ver docs/conceitos/avaliacao.md, seção 11.1.
+        """
+        repositorio = self.modelo.split("@")[0].rsplit("/", 1)[-1]
+        nome = re.sub(r"[-_]onnx$", "", repositorio, flags=re.IGNORECASE)
+        partes = []
+        if self.arquivo_modelo:
+            stem = PurePosixPath(self.arquivo_modelo).stem
+            partes = [p for p in stem.split("_") if p not in {"model", "gather"}]
+        return para_nome([nome, *(_VARIANTES.get(p, p) for p in partes)])
+
+
+_VARIANTES = {"quantized": "int8"}
+"""Convenção dos exports ONNX do Hugging Face: `model_quantized.onnx` é a quantização int8."""
+
+
+def para_nome(partes: Iterable[str]) -> str:
+    """Minúsculas, números e hífens: o que pode ir num nome de diretório."""
+    return re.sub(r"[^a-z0-9]+", "-", "-".join(partes).lower()).strip("-")
+
+
+_DESCRICAO = (
+    "SELECT id, modelo, hash_modelo, dimensao, estrategia_chunking, parametros, criada_em,"
+    " arquivo_modelo FROM indexacao"
+)
+
 
 async def descrever_indexacao_ativa(conexao: AsyncConnection) -> DescricaoDaIndexacao | None:
-    cursor = await conexao.execute(
-        "SELECT id, modelo, hash_modelo, dimensao, estrategia_chunking, parametros, criada_em"
-        " FROM indexacao WHERE ativa"
-    )
+    cursor = await conexao.execute(f"{_DESCRICAO} WHERE ativa")
+    linha = await cursor.fetchone()
+    return DescricaoDaIndexacao(*linha) if linha else None
+
+
+async def descrever_indexacao(
+    conexao: AsyncConnection, indexacao_id: int
+) -> DescricaoDaIndexacao | None:
+    """Qualquer Indexação, ativa ou não: para completar um resultado antigo."""
+    cursor = await conexao.execute(f"{_DESCRICAO} WHERE id = %s", (indexacao_id,))
     linha = await cursor.fetchone()
     return DescricaoDaIndexacao(*linha) if linha else None
 
