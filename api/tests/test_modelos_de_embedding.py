@@ -15,6 +15,7 @@ import httpx2
 import numpy as np
 import onnx
 import pytest
+from click import unstyle
 from onnx import TensorProto, helper, numpy_helper
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
@@ -367,7 +368,8 @@ def test_indexar_outro_modelo_so_sem_ativar() -> None:
     resultado = CliRunner().invoke(app, ["indexar", "--modelo", "multilingual-e5-small"])
 
     assert resultado.exit_code == 2
-    assert "--sem-ativar" in resultado.output
+    # No GitHub Actions o Typer colore a mensagem e destaca as opções `--...` com códigos ANSI.
+    assert "--sem-ativar" in unstyle(resultado.output)
 
 
 def test_avaliar_vetoriza_com_o_modelo_que_a_indexacao_registrou(
