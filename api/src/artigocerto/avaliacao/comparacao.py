@@ -44,8 +44,8 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
 
     Para a comparação de modelos (#69): recall@5 e MRR só das Perguntas com cada caso difícil
     (#46), e cada coluna contra a primeira, Pergunta por Pergunta, com o teste de sinal; para o
-    corte (#71), também a Recusa correta e a indevida. Depois
-    da tabela principal, a posição do artigo esperado em cada Pergunta respondível.
+    corte (#71), também a Recusa correta e a indevida. Depois da tabela principal, a posição
+    do artigo esperado em cada Pergunta respondível.
     """
     if not execucoes:
         raise ValueError("nenhuma execução para comparar")
@@ -165,7 +165,7 @@ def _contra(execucao: Execucao, primeira: Execucao, medida: Pontuacao) -> str:
             agora, antes = medida(resultado), medida(base[id_pergunta])
             ganhos += agora > antes
             perdas += agora < antes
-    return f"ganha {ganhos}, perde {perdas} ({_formatar_p(chance_de_acaso(ganhos, perdas))})"
+    return _placar(ganhos, perdas)
 
 
 def _contra_na_recusa(execucao: Execucao, primeira: Execucao, respondiveis: bool) -> str:
@@ -194,6 +194,10 @@ def _contra_na_recusa(execucao: Execucao, primeira: Execucao, respondiveis: bool
         melhorou = resultado.recusa is not respondiveis
         ganhos += melhorou
         perdas += not melhorou
+    return _placar(ganhos, perdas)
+
+
+def _placar(ganhos: int, perdas: int) -> str:
     return f"ganha {ganhos}, perde {perdas} ({_formatar_p(chance_de_acaso(ganhos, perdas))})"
 
 

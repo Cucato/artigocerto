@@ -20,7 +20,7 @@ Na #71 calibramos o `CORTE_DISTANCIA` sobre a Indexação 10 (EmbeddingGemma int
 | Perguntas recusadas antes do LLM | 3 | 0 |
 | Recusa e Citações iguais nas Perguntas com o mesmo prompt | 50 de 51 | |
 
-O relatório completo da simulação, com a distribuição por Tipo de pergunta, está em [`dados/avaliacao/resultados/2026-12-17_calibracao-do-corte.md`](../../dados/avaliacao/resultados/2026-12-17_calibracao-do-corte.md); as tabelas do `comparar`, com a linha de base da fase 2 na última coluna, em [`2026-12-17_comparacao-corte-conjunto.md`](../../dados/avaliacao/resultados/2026-12-17_comparacao-corte-conjunto.md) e [`2026-12-17_comparacao-corte-fumaca.md`](../../dados/avaliacao/resultados/2026-12-17_comparacao-corte-fumaca.md). A linha de base é da Indexação 4 e de antes do gabarito da #91, por isso o `comparar` não a confronta Pergunta por Pergunta; nas métricas de Recusa ela dá os mesmos números.
+O relatório completo da simulação, com a distribuição por Tipo de pergunta, está em [`dados/avaliacao/resultados/2026-12-17_calibracao-do-corte.md`](../../dados/avaliacao/resultados/2026-12-17_calibracao-do-corte.md); as tabelas do `comparar`, com a linha de base da fase 2 na última coluna, em [`2026-12-17_comparacao-corte-conjunto.md`](../../dados/avaliacao/resultados/2026-12-17_comparacao-corte-conjunto.md) e [`2026-12-17_comparacao-corte-fumaca.md`](../../dados/avaliacao/resultados/2026-12-17_comparacao-corte-fumaca.md). A linha de base é da Indexação 4 e de antes de a #91 mudar os artigos esperados do Conjunto, por isso o `comparar` não a confronta Pergunta por Pergunta; nas métricas de Recusa ela dá os mesmos números.
 
 ## Por que nenhum candidato serve
 

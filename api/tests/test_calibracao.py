@@ -150,7 +150,7 @@ def test_regra_combinada_exige_as_duas_condicoes() -> None:
     assert regra.barra(BOLO)
     assert not regra.barra(CHUVEIRO)  # num platô, mas perto
     assert not regra.barra(IPVA)  # longe, mas sem platô
-    assert not regra.poda
+    assert not regra.poda_o_contexto
     assert regra.descrever() == "distância do 1º > 0,5 e diferença 1º–10º < 0,04"
 
 
@@ -174,6 +174,15 @@ def test_juntar_conta_a_mesma_pergunta_uma_vez() -> None:
 
 def test_juntar_recusa_a_mesma_pergunta_com_outras_distancias() -> None:
     outra = dataclasses.replace(BOLO, distancias=(0.7, *BOLO.distancias[1:]))
+
+    with pytest.raises(CalibracaoImpossivel, match="bolo-de-cenoura"):
+        juntar([execucao([BOLO]), execucao([outra])], maior_corte=0.75)
+
+
+def test_juntar_recusa_a_mesma_pergunta_com_outro_texto() -> None:
+    outra = dataclasses.replace(
+        BOLO, pergunta=dataclasses.replace(BOLO.pergunta, pergunta="Receita de bolo de fubá?")
+    )
 
     with pytest.raises(CalibracaoImpossivel, match="bolo-de-cenoura"):
         juntar([execucao([BOLO]), execucao([outra])], maior_corte=0.75)
@@ -217,6 +226,14 @@ def test_relatorio_tem_pontas_faixas_e_regras() -> None:
     ) in relatorio
     assert "| distância do 1º > 0,75 | 1 de 3: `bolo-de-cenoura` | 0 de 5 | 0 de 5 |" in relatorio
     assert "| diferença 1º–10º < 0,02 | 1 de 3: `bolo-de-cenoura` | 1 de 5:" in relatorio
+
+
+def test_relatorio_conta_as_perguntas_sem_a_diferenca() -> None:
+    curta = resultado("curta", TipoDePergunta.FORA_DO_ASSUNTO, 0.793, 0.799, trechos=5)
+
+    relatorio = relatorio_de_calibracao([("conjunto", execucao([*TODAS, curta]))])
+
+    assert "1 Perguntas sem a medida (menos de 10 Trechos) ficam de fora." in relatorio
 
 
 def test_calibrar_corte_grava_o_relatorio(tmp_path: Path) -> None:

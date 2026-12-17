@@ -6,17 +6,23 @@ estão nos resultados do `avaliar`, gravadas antes do corte (#68).
 """
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from artigocerto.avaliacao.coleta import TOLERANCIA_DISTANCIA, ResultadoColetado
+from artigocerto.avaliacao.comparacao import Medida
 from artigocerto.avaliacao.conjunto import TipoDePergunta
 from artigocerto.avaliacao.metricas import (
     diferenca_do_1o_ao_10o,
     distancia_do_1o,
     posicao_do_esperado,
 )
-from artigocerto.avaliacao.relatorio import Execucao, formatar_corte, formatar_distancia
+from artigocerto.avaliacao.relatorio import (
+    Execucao,
+    formatar_corte,
+    formatar_distancia,
+    formatar_numero,
+)
 
 CORTES = (0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75)
 """Candidatos de corte pela distância do 1º Trecho: da mediana das respondíveis ao corte de hoje."""
@@ -30,9 +36,6 @@ FAIXA_DISTANCIA = 0.05
 FAIXA_DIFERENCA = 0.02
 LISTAR_ATE = 6
 """Acima disto, a tabela mostra só quantas Perguntas a regra barra, sem os ids."""
-
-
-Medida = Callable[[ResultadoColetado], float | None]
 
 
 class CalibracaoImpossivel(Exception):
@@ -56,7 +59,7 @@ class Regra:
             raise ValueError("a regra precisa de um corte, de uma diferença ou dos dois")
 
     @property
-    def poda(self) -> bool:
+    def poda_o_contexto(self) -> bool:
         """Só o corte sozinho é o de produção, que também tira do prompt os Trechos acima dele.
 
         A diferença e a regra combinada seriam só uma porta: a Pergunta passa inteira ou não.
@@ -92,7 +95,7 @@ class Simulacao:
     """A Recusa indevida que a regra cria sozinha."""
     esperado_podado: tuple[str, ...]
     """Respondíveis que passam, mas cujo 1º Trecho de artigo esperado fica acima do corte: o LLM
-    não vê o artigo. Só com `regra.poda`; vazio nas outras regras."""
+    não vê o artigo. Só com `regra.poda_o_contexto`; vazio nas outras regras."""
 
 
 def simular(resultados: Sequence[ResultadoColetado], regra: Regra) -> Simulacao:
@@ -103,7 +106,7 @@ def simular(resultados: Sequence[ResultadoColetado], regra: Regra) -> Simulacao:
     """
     barradas = [r for r in resultados if regra.barra(r)]
     podadas = []
-    if regra.poda:
+    if regra.poda_o_contexto:
         assert regra.corte is not None
         for r in resultados:
             if not r.pergunta.respondivel or regra.barra(r):
@@ -244,18 +247,20 @@ def _pontas(
     """As duas pontas que decidem se um corte separa os grupos (avaliacao.md, seção 10.3)."""
     if not respondiveis or not nao_respondiveis:
         return []
-    mais_distante = max(respondiveis, key=_distancia)
-    mais_proxima = min(nao_respondiveis, key=_distancia)
+    mais_distante = max(respondiveis, key=_distancia_do_1o)
+    mais_proxima = min(nao_respondiveis, key=_distancia_do_1o)
     acima = sorted(
-        (r for r in nao_respondiveis if _distancia(r) > _distancia(mais_distante)), key=_distancia
+        (r for r in nao_respondiveis if _distancia_do_1o(r) > _distancia_do_1o(mais_distante)),
+        key=_distancia_do_1o,
     )
     return [
         "## As pontas",
         "",
         f"- Respondível mais distante: `{mais_distante.pergunta.id}`, a"
-        f" {formatar_distancia(_distancia(mais_distante))}.",
+        f" {formatar_distancia(_distancia_do_1o(mais_distante))}.",
         f"- Não respondível mais próxima: `{mais_proxima.pergunta.id}`"
-        f" ({mais_proxima.pergunta.tipo.value}), a {formatar_distancia(_distancia(mais_proxima))}.",
+        f" ({mais_proxima.pergunta.tipo.value}),"
+        f" a {formatar_distancia(_distancia_do_1o(mais_proxima))}.",
         f"- Não respondíveis acima da respondível mais distante: {len(acima)} de"
         f" {len(nao_respondiveis)}"
         + (": " + ", ".join(_com_distancia(r) for r in acima) if acima else "")
@@ -264,14 +269,14 @@ def _pontas(
     ]
 
 
-def _distancia(resultado: ResultadoColetado) -> float:
+def _distancia_do_1o(resultado: ResultadoColetado) -> float:
     distancia = distancia_do_1o(resultado)
     assert distancia is not None  # `juntar` só deixa passar Perguntas com distâncias
     return distancia
 
 
 def _com_distancia(resultado: ResultadoColetado) -> str:
-    return f"`{resultado.pergunta.id}` ({formatar_distancia(_distancia(resultado))})"
+    return f"`{resultado.pergunta.id}` ({formatar_distancia(_distancia_do_1o(resultado))})"
 
 
 def _histograma(
@@ -299,16 +304,12 @@ def _histograma(
         for tipo in tipos:
             quantas = sum(1 for _, r in medidos if r.pergunta.tipo is tipo and faixa[id(r)] == n)
             celulas.append(f"{'•' * quantas} {quantas}" if quantas else "")
-        rotulo = f"{_duas_casas(n * largura)}–{_duas_casas((n + 1) * largura)}"
+        rotulo = f"{formatar_numero(n * largura)}–{formatar_numero((n + 1) * largura)}"
         linhas.append(f"| {rotulo} | " + " | ".join(celulas) + " |")
     sem_medida = len(resultados) - len(medidos)
     if sem_medida:
         linhas += ["", f"{sem_medida} Perguntas sem a medida (menos de 10 Trechos) ficam de fora."]
     return [*linhas, ""]
-
-
-def _duas_casas(valor: float) -> str:
-    return f"{valor:.2f}".replace(".", ",")
 
 
 def _tabela(
@@ -324,17 +325,19 @@ def _tabela(
     ]
     for regra in regras:
         simulacao = simular(resultados, regra)
-        podadas = _ids(simulacao.esperado_podado, respondiveis) if regra.poda else "—"
+        podadas = (
+            _contagem(simulacao.esperado_podado, respondiveis) if regra.poda_o_contexto else "—"
+        )
         linhas.append(
             f"| {regra.descrever()}"
-            f" | {_ids(simulacao.nao_respondiveis_barradas, nao_respondiveis)}"
-            f" | {_ids(simulacao.respondiveis_barradas, respondiveis)}"
+            f" | {_contagem(simulacao.nao_respondiveis_barradas, nao_respondiveis)}"
+            f" | {_contagem(simulacao.respondiveis_barradas, respondiveis)}"
             f" | {podadas} |"
         )
     return [*linhas, ""]
 
 
-def _ids(ids: Sequence[str], total: int) -> str:
+def _contagem(ids: Sequence[str], total: int) -> str:
     contagem = f"{len(ids)} de {total}"
     if not ids or len(ids) > LISTAR_ATE:
         return contagem
