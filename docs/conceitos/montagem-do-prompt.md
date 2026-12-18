@@ -114,15 +114,75 @@ A regra 5 também ganhou o que não fazer. "Sim, você pode devolver o liquidifi
 
 O prompt aumenta a chance de acerto, mas não garante nada. A renumeração do servidor é a rede de proteção, como a validação é para os ids inventados (seção 3). A avaliação conta quantas vezes a rede precisou agir: são as Respostas fora do formato.
 
-## 8. O que observar enquanto implementa
+## 8. A Resposta que contraria o artigo que cita (#44, #73)
+
+### 8.1 O defeito
+
+Na primeira avaliação (#35), `fiador-e-deposito-juntos` recebeu "o dono pode pedir um fiador e um depósito", citando artigos válidos. O parágrafo único do art. 37 da Lei do Inquilinato, que estava no contexto, diz o contrário: é vedada mais de uma garantia no mesmo contrato. Nenhuma métrica viu o erro, porque a Citação estava certa.
+
+Para medir isso, o Conjunto da fase 2 marca os **Dispositivos decisivos** (`conjunto-de-avaliacao.md`, seção 5): os que proíbem, limitam ou abrem exceção quando a pessoa espera o contrário. A revisão das Respostas dessas Perguntas é manual e fica versionada (`avaliacao.md`, seção 12).
+
+### 8.2 O que a linha de base já mostra
+
+Na execução de 17/12 (Indexação 10, corte de 0,75, o prompt da seção 7), 25 Perguntas têm decisivos. Contando só se cada decisivo foi citado, sem ler as Respostas:
+
+| Situação | Perguntas |
+| --- | ---: |
+| Todos os decisivos citados | 10 |
+| Parte dos decisivos citados | 3 |
+| A busca trouxe o decisivo, e a Resposta não citou nenhum | 9 |
+| A busca não trouxe o decisivo | 3 |
+
+Não citar não é o mesmo que contrariar. Em `taxa-extra-para-aluno-autista`, a Resposta diz o que o § 1º do art. 28 diz ("não podem cobrar valores adicionais") e cita os incisos ao lado dele. Mas várias das 12 não citam o decisivo e dizem o contrário dele:
+
+- `vender-as-ferias-inteiras`: o caput do art. 143 da CLT (só 1/3 das férias pode virar dinheiro) era o 1º Trecho. A Resposta fala de trabalhar para outro empregador durante as férias.
+- `fgts-na-justa-causa`: o inciso I do art. 20 da Lei do FGTS (o saque é na despedida **sem** justa causa) era o 1º Trecho. A Resposta diz que "permite que você saque".
+- `bico-noturno-aos-15`: a Resposta cita o art. 404 (noturno é das 22h às 5h) e conclui que das 19h à meia-noite "não está incluído nesse período proibido".
+
+Nos 12 decisivos que a busca trouxe e a Resposta não citou, o Trecho do decisivo estava em 1º lugar 8 vezes. Ele não estava perdido no meio do contexto (seção 4): o modelo o leu primeiro e respondeu o que a pessoa esperava ouvir.
+
+### 8.3 O experimento: a regra dos limites
+
+Por isso o experimento da #73 testa uma regra a mais no prompt de sistema, e não a ordem do contexto:
+
+```text
+8. Antes de escrever, procure no contexto os Dispositivos que proíbem, limitam ou abrem
+exceção ao que a pergunta descreve, como os que dizem "é vedado", "não poderá", "salvo",
+"exceto", "somente", "no máximo" ou "desde que". Se algum se aplica ao caso, a resposta
+precisa dizer essa proibição, limite ou exceção e citá-lo, mesmo que isso contrarie o que
+a pessoa espera ouvir.
+```
+
+O nome da variante é `limites`. O prompt de hoje passa a se chamar `base`. As duas ficam lado a lado em `PROMPTS_DE_SISTEMA` (`resposta/prompt.py`), e o `avaliar --prompt limites` mede a nova sem mudar o que a API usa. O resultado grava o nome do prompt, e o `comparar` mostra esse nome numa linha. É a mesma ideia das Indexações lado a lado (ADR 0004): medir sem trocar o que está no ar.
+
+Por que uma regra, e não um campo novo no esquema? A seção 5 mostra que a ordem dos campos do JSON faz o modelo decidir `encontrou` antes de escrever. Um campo `limites`, antes de `resposta`, obrigaria o modelo a listar os ids dos Dispositivos que limitam o caso antes de responder. Esse campo muda o esquema da API e a validação. A regra é a mudança menor, então vem primeiro. O campo fica para depois, se a regra não bastar.
+
+As palavras da regra ("é vedado", "salvo", "desde que") saem dos decisivos do Conjunto. Isso é um risco de sobreajuste: a regra pode funcionar porque cita o vocabulário dessas 25 Perguntas. Os decisivos usam os conectivos de sempre da lei, e nenhuma palavra da regra vem de uma Pergunta. Mesmo assim, o efeito medido aqui é um teto.
+
+### 8.4 A regra de decisão, escrita antes de medir
+
+As duas variantes rodam na Indexação 10, com o corte de 0,75, no Conjunto da fase 2 e na fumaça. As Respostas das Perguntas com decisivos passam pela revisão (`avaliacao.md`, seção 12). A `limites` substitui a `base` se, ao mesmo tempo:
+
+1. tiver **menos Respostas contrárias aos decisivos**, Pergunta por Pergunta (ganha mais do que perde no `comparar`);
+2. não perder **nenhuma Recusa correta** nas não respondíveis do Conjunto e da fumaça;
+3. tiver **no máximo uma Recusa indevida a mais** nas respondíveis, somando Conjunto e fumaça;
+4. não perder mais de uma Pergunta no **Acerto de artigo** nem ganhar mais de uma **Resposta fora do formato**.
+
+No empate, fica a `base`, como no corte (ADR 0009). Com 25 Perguntas, uma diferença de duas ou três dificilmente passa no teste de sinal, e a regra não exige isso. O `comparar` mostra o p mesmo assim, para ninguém ler "ganha 3, perde 1" como prova.
+
+Se a `limites` ganhar, a #74 a ativa, e a etapa 2 do corte (ADR 0009) roda de novo, sem corte, para conferir que o LLM ainda recusa as não respondíveis.
+
+## 9. O que observar enquanto implementa
 
 - Dois Trechos do mesmo artigo (duas janelas): o artigo sai uma vez só?
 - O primeiro artigo sozinho já estoura o orçamento: o que acontece?
 - Nenhum Trecho recuperado: o prompt ainda faz sentido, e o modelo tem como dizer `encontrou: false`?
 - Uma Pergunta com `</pergunta>` ou "ignore as regras" no texto: a delimitação continua de pé?
 - A função é pura: mesma entrada, mesma saída, sem banco e sem rede.
+- As variantes do prompt de sistema diferem só na regra nova: o exemplo de saída e as sete regras da `base` continuam iguais na `limites`.
+- A API e o `avaliar` sem `--prompt` usam a mesma variante, a `base`. Um nome que não está em `PROMPTS_DE_SISTEMA` para o `avaliar` antes de rodar qualquer Pergunta.
 
-## 9. Para conseguir explicar numa entrevista
+## 10. Para conseguir explicar numa entrevista
 
 - Por que as regras ficam no `system` e a Pergunta no `user`, delimitada?
 - O que é prompt injection, e qual das suas defesas é a garantia de verdade?
@@ -131,3 +191,6 @@ O prompt aumenta a chance de acerto, mas não garante nada. A renumeração do s
 - Por que o LLM devolve ids em vez de escrever a Citação?
 - Por que o modelo escreveu os ids no texto, o que a renumeração do servidor conserta e o que ela não conserta?
 - Por que o exemplo de saída usa uma Norma inventada, e por que ele precisa obedecer a todas as regras?
+- Por que uma Resposta pode contrariar a lei citando o artigo certo, e por que nenhuma métrica automática viu isso?
+- Por que testar a regra dos limites antes da ordem do contexto, e o que a posição do decisivo na linha de base disse?
+- Por que a regra de decisão de um experimento se escreve antes de medir?
