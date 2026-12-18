@@ -5,6 +5,7 @@ roteirizado recebe; as reais têm testes próprios (test_busca_exata.py e test_p
 """
 
 import dataclasses
+import functools
 import hashlib
 import json
 from collections.abc import Sequence
@@ -32,7 +33,9 @@ from artigocerto.avaliacao.relatorio import (
     ResultadoJaExiste,
     caminho_do_conjunto,
     gravar_resultados,
+    ler_execucao,
 )
+from artigocerto.avaliacao.revisao import ARQUIVO_LISTA, ARQUIVO_VEREDITOS, Revisao, Veredito
 from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
@@ -41,6 +44,7 @@ from artigocerto.busca.modelos import TrechoRecuperado
 from artigocerto.config import RAIZ_REPOSITORIO
 from artigocerto.resposta.fluxo import Citacao, gerar
 from artigocerto.resposta.llm import LLMRoteirizado, Mensagem
+from artigocerto.resposta.prompt import REGRA_DOS_LIMITES, montar_prompt
 from tests.apoio import VetorizadorFalso, um_trecho_por_artigo
 
 pytestmark = pytest.mark.anyio
@@ -917,3 +921,191 @@ def test_comando_completar_distancias_so_acrescenta(
     saida = CliRunner().invoke(app, ["completar-distancias", str(destino), "--corte", "0.75"])
     assert saida.exit_code == 0
     assert "já tem as distâncias" in saida.output
+
+
+# Revisão das Respostas com decisivos e variantes do prompt (#73)
+
+ARREPENDIMENTO_COM_DECISIVO = dataclasses.replace(ARREPENDIMENTO, decisivos=("cdc:art49_par1u",))
+
+
+async def test_coleta_grava_o_que_entrou_no_prompt_e_o_texto_dos_decisivos(
+    banco_indexado: str,
+) -> None:
+    llm = LLMRoteirizado([saida_do_llm(True, ["cdc:art49_cpt"])])
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao,
+            [ARREPENDIMENTO_COM_DECISIVO],
+            VetorizadorFalso(),
+            llm,
+            buscar=BuscaFalsa("art49", "art6"),
+            montar=functools.partial(montar_prompt, prompt="limites"),
+        )
+
+    (resultado,) = coleta.resultados
+    # Na ordem do prompt: o art. 49 primeiro, com os seus Dispositivos, e depois o art. 6º.
+    assert resultado.dispositivos_no_prompt[:3] == (
+        "cdc:art49_cpt",
+        "cdc:art49_par1u",
+        "cdc:art6_cpt",
+    )
+    assert REGRA_DOS_LIMITES in llm.pedidos[0].mensagens[0].conteudo
+    assert list(coleta.textos_dos_decisivos) == ["cdc:art49_par1u"]
+    assert coleta.textos_dos_decisivos["cdc:art49_par1u"].startswith("Parágrafo único. ")
+
+
+async def test_sem_llm_ou_sem_trechos_nada_entra_no_prompt(banco_indexado: str) -> None:
+    async with await conectar(banco_indexado) as conexao:
+        so_recuperacao = await coletar(
+            conexao,
+            [ARREPENDIMENTO_COM_DECISIVO],
+            VetorizadorFalso(),
+            None,
+            buscar=BuscaFalsa("art49"),
+        )
+        barrada = await coletar(
+            conexao,
+            [ARREPENDIMENTO_COM_DECISIVO],
+            VetorizadorFalso(),
+            LLMRoteirizado([]),
+            buscar=BuscaFalsa("art49"),
+            corte_distancia=0.05,
+        )
+
+    assert so_recuperacao.textos_dos_decisivos == {}
+    assert so_recuperacao.resultados[0].dispositivos_no_prompt == ()
+    # O corte barrou: Recusa sem prompt, mas o texto do decisivo continua gravado para a lista.
+    assert barrada.resultados[0].recusa is True
+    assert barrada.resultados[0].dispositivos_no_prompt == ()
+    assert list(barrada.textos_dos_decisivos) == ["cdc:art49_par1u"]
+
+
+async def test_grava_a_lista_de_revisao_e_le_os_vereditos_pendentes(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao,
+            [ARREPENDIMENTO_COM_DECISIVO, BOLO],
+            VetorizadorFalso(),
+            LLMRoteirizado([saida_do_llm(True, ["cdc:art49_cpt"]), saida_do_llm(False)]),
+            buscar=BuscaFalsa("art49"),
+        )
+    base = execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
+
+    destino = gravar_resultados(tmp_path, dataclasses.replace(base, prompt="limites"))
+
+    lista = (destino / ARQUIVO_LISTA).read_text(encoding="utf-8")
+    assert "prompt limites" in lista
+    assert "## 1. `arrependimento`" in lista
+    assert "| `cdc:art49_par1u` | 1 | artigo 1 de 1 | não |" in lista
+    assert "bolo" not in lista
+    lida = ler_execucao(destino)
+    assert lida.prompt == "limites"
+    assert lida.revisao is not None
+    assert lida.revisao.vereditos == {"arrependimento": Veredito.PENDENTE}
+    assert lida.coleta.textos_dos_decisivos == coleta.textos_dos_decisivos
+    assert lida.coleta.resultados[0].dispositivos_no_prompt == (
+        "cdc:art49_cpt",
+        "cdc:art49_par1u",
+    )
+    assert "- Prompt: limites" in (destino / "resultados.md").read_text(encoding="utf-8")
+
+
+async def test_sem_decisivos_ou_sem_llm_nao_ha_lista(banco_indexado: str, tmp_path: Path) -> None:
+    coleta = await coleta_completa(banco_indexado)
+    com_llm = execucao(coleta, calcular_metricas(coleta.resultados), "x")
+    async with await conectar(banco_indexado) as conexao:
+        so_recuperacao = await coletar(
+            conexao,
+            [ARREPENDIMENTO_COM_DECISIVO],
+            VetorizadorFalso(),
+            None,
+            buscar=BuscaFalsa("art49"),
+        )
+    sem_llm = execucao(so_recuperacao, calcular_metricas(so_recuperacao.resultados), None)
+
+    for gravada in (com_llm, dataclasses.replace(sem_llm, conjunto="outro.yaml")):
+        destino = gravar_resultados(tmp_path, gravada)
+        assert not (destino / ARQUIVO_LISTA).exists()
+        assert not (destino / ARQUIVO_VEREDITOS).exists()
+        assert ler_execucao(destino).revisao is None
+
+
+class LLMDoComando(LLMRoteirizado):
+    async def fechar(self) -> None:
+        pass
+
+
+def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conjunto = tmp_path / "arrependimento.yaml"
+    conjunto.write_text(
+        "perguntas:\n"
+        "  - id: arrependimento\n"
+        "    pergunta: Comprei pela internet e me arrependi, posso devolver?\n"
+        "    tipo: respondivel\n"
+        "    artigos: [cdc:art49]\n"
+        "    decisivos: [cdc:art49_par1u]\n",
+        encoding="utf-8",
+    )
+    llm = LLMDoComando([saida_do_llm(False)])
+    monkeypatch.setenv("DATABASE_URL", banco_indexado)
+    # Com os vetores falsos, nenhum corte de verdade garante que algum Trecho chegue ao LLM.
+    monkeypatch.setenv("CORTE_DISTANCIA", "2.0")
+    monkeypatch.setattr(
+        "artigocerto.__main__._embedder_da_indexacao", lambda *_: VetorizadorFalso()
+    )
+    monkeypatch.setattr("artigocerto.__main__.criar_llm", lambda _configuracao: llm)
+    argumentos = ["avaliar", "--conjunto", str(conjunto), "--prompt", "limites"]
+    argumentos += ["--resultados", str(tmp_path / "resultados"), "--rotulo", "prompt-limites"]
+
+    resultado = CliRunner().invoke(app, argumentos)
+
+    assert resultado.exit_code == 0, resultado.output
+    assert REGRA_DOS_LIMITES in llm.pedidos[0].mensagens[0].conteudo
+    (destino,) = (tmp_path / "resultados").iterdir()
+    assert destino.name.endswith("_prompt-limites")
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["prompt"] == "limites"
+    # O LLM recusou: a Pergunta aparece na lista, como Recusa, e não há o que revisar.
+    assert "**Recusa**, fora da revisão." in (destino / ARQUIVO_LISTA).read_text(encoding="utf-8")
+    assert ler_execucao(destino).revisao == Revisao(None, {}, {})
+
+
+@pytest.mark.parametrize(
+    ("extras", "mensagem"),
+    [
+        (["--prompt", "nao-existe"], "use uma de: base, limites"),
+        (["--prompt", "limites"], "sem o LLM"),
+    ],
+    ids=["variante-que-nao-existe", "sem-llm"],
+)
+def test_avaliar_recusa_prompt_que_nao_serve(
+    banco_indexado: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    extras: list[str],
+    mensagem: str,
+) -> None:
+    # `avaliar_bolo` roda no modo só de recuperação.
+    codigo, saida = avaliar_bolo(banco_indexado, tmp_path, monkeypatch, *extras)
+
+    assert codigo == 2
+    assert mensagem in saida
+    assert not (tmp_path / "resultados").exists()
+
+
+def test_completar_distancias_nao_toca_nos_vereditos(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert avaliar_bolo(banco_indexado, tmp_path, monkeypatch)[0] == 0
+    (destino,) = (tmp_path / "resultados").iterdir()
+    vereditos = destino / ARQUIVO_VEREDITOS
+    vereditos.write_text("revisor: Luan\nrespostas: {}\n", encoding="utf-8")
+
+    saida = CliRunner().invoke(app, ["completar-distancias", str(destino), "--corte", "0.75"])
+
+    assert saida.exit_code == 0, saida.output
+    assert vereditos.read_text(encoding="utf-8") == "revisor: Luan\nrespostas: {}\n"

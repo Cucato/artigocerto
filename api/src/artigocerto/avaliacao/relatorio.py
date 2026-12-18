@@ -25,6 +25,16 @@ from artigocerto.avaliacao.metricas import (
     posicao_do_esperado,
     problemas_da_resposta,
 )
+from artigocerto.avaliacao.revisao import (
+    ARQUIVO_LISTA,
+    ARQUIVO_VEREDITOS,
+    Revisao,
+    RevisaoInvalida,
+    com_decisivos,
+    ler_vereditos,
+    lista_de_revisao,
+    modelo_de_vereditos,
+)
 from artigocerto.resposta.fluxo import Citacao
 
 ROTULOS = {
@@ -59,6 +69,10 @@ class Execucao:
     metricas: Metricas
     rotulo: str | None = None
     """Sufixo opcional do diretório, para gravar ao lado de outra execução do mesmo dia."""
+    prompt: str | None = None
+    """A variante do prompt de sistema (#73); None no modo só de recuperação e antes da #73."""
+    revisao: Revisao | None = None
+    """Os vereditos do `revisao.yaml`, lidos por `ler_execucao`; None se não há o arquivo."""
 
     @property
     def so_recuperacao(self) -> bool:
@@ -150,7 +164,8 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
     """Grava `resultados.json` e `resultados.md` num diretório novo.
 
     Se o diretório já existe, levanta `ResultadoJaExiste` sem tocar nele: um resultado versionado
-    não pode ser trocado em silêncio por outra execução do mesmo dia.
+    não pode ser trocado em silêncio por outra execução do mesmo dia. Com o LLM e Perguntas com
+    decisivos, grava também a lista de revisão e o modelo dos vereditos (#73).
     """
     destino = diretorio_resultados / nome_do_diretorio(
         quando=execucao.quando,
@@ -166,6 +181,20 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
     except FileExistsError as erro:
         raise ResultadoJaExiste(str(destino)) from erro
     _escrever(destino, execucao)
+    # Só aqui, e não em `_escrever`: regravar (completar-distancias) não pode apagar vereditos.
+    resultados = execucao.coleta.resultados
+    if com_decisivos(resultados):
+        corte = formatar_corte(execucao.coleta.corte_distancia)
+        origem = (
+            f"Execução de {execucao.quando:%Y-%m-%d %H:%M}, LLM {execucao.modelo_llm},"
+            f" prompt {execucao.prompt or 'não registrado'},"
+            f" Indexação {execucao.coleta.indexacao.id}, corte {corte}"
+        )
+        lista = lista_de_revisao(resultados, execucao.coleta.textos_dos_decisivos, origem)
+        (destino / ARQUIVO_LISTA).write_text(lista, encoding="utf-8", newline="\n")
+        (destino / ARQUIVO_VEREDITOS).write_text(
+            modelo_de_vereditos(resultados), encoding="utf-8", newline="\n"
+        )
     return destino
 
 
@@ -189,15 +218,21 @@ def ler_execucao(diretorio: Path) -> Execucao:
 
     Campos que não existiam quando a execução rodou ficam None ou vazios: as Respostas fora do
     formato (antes da #41), o rótulo (antes da #65), as distâncias, o corte e o arquivo do
-    modelo (antes da #68).
+    modelo (antes da #68), o prompt e o que entrou nele (antes da #73). Os vereditos vêm do
+    `revisao.yaml`, quando há.
     """
     dados = _ler_json(diretorio)
     try:
-        return _execucao_do_json(dados)
+        execucao = _execucao_do_json(dados)
     except (KeyError, TypeError, ValueError) as erro:
         raise ResultadoIlegivel(
             f"{diretorio}: {ARQUIVO_JSON} não é de uma execução do `avaliar` ({erro!r})"
         ) from erro
+    try:
+        revisao = ler_vereditos(diretorio / ARQUIVO_VEREDITOS, execucao.coleta.resultados)
+    except RevisaoInvalida as erro:
+        raise ResultadoIlegivel(str(erro)) from erro
+    return dataclasses.replace(execucao, revisao=revisao)
 
 
 def _ler_json(diretorio: Path) -> Any:
@@ -248,6 +283,7 @@ def _para_json(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> dic
         "modo": "so_recuperacao" if execucao.so_recuperacao else "completo",
         "modelo_llm": execucao.modelo_llm,
         "rotulo": execucao.rotulo,
+        "prompt": execucao.prompt,
         "corte_distancia": execucao.coleta.corte_distancia,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
         "metricas": dataclasses.asdict(execucao.metricas),
@@ -260,6 +296,7 @@ def _para_json(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> dic
             }
             for r in execucao.coleta.resultados
         ],
+        "textos_dos_decisivos": execucao.coleta.textos_dos_decisivos,
     }
 
 
@@ -285,9 +322,11 @@ def _execucao_do_json(dados: dict[str, Any]) -> Execucao:
             descricao,
             [_resultado_do_json(r) for r in dados["resultados"]],
             dados.get("corte_distancia"),
+            dados.get("textos_dos_decisivos", {}),
         ),
         metricas=Metricas(**{c.name: metricas.get(c.name) for c in dataclasses.fields(Metricas)}),
         rotulo=dados.get("rotulo"),
+        prompt=dados.get("prompt"),
     )
 
 
@@ -314,6 +353,7 @@ def _resultado_do_json(dados: dict[str, Any]) -> ResultadoColetado:
         citacoes_invalidas=tuple(dados["citacoes_invalidas"]),
         latencia_llm_ms=dados["latencia_llm_ms"],
         distancias=tuple(dados.get("distancias", ())),
+        dispositivos_no_prompt=tuple(dados.get("dispositivos_no_prompt", ())),
     )
 
 
@@ -332,6 +372,7 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
         f", criada em {indexacao.criada_em:%Y-%m-%d}",
         f"- Corte de similaridade: {formatar_corte(corte)}",
         f"- LLM: {execucao.modelo_llm or 'nenhum (modo só de recuperação)'}",
+        *([f"- Prompt: {execucao.prompt}"] if execucao.prompt else []),
         f"- Conjunto: `{execucao.conjunto}` ({len(execucao.coleta.resultados)} Perguntas,"
         f" sha256 {execucao.hash_conjunto[:12]})",
         "",

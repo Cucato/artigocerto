@@ -88,6 +88,24 @@ async def prompts_da_indexacao(conexao: AsyncConnection, indexacao_id: int) -> t
     return linha[0], linha[1]
 
 
+async def textos_de_dispositivos(conexao: AsyncConnection, ids: Iterable[str]) -> dict[str, str]:
+    """O Texto vigente de cada Dispositivo, com o rótulo na frente, como no prompt.
+
+    O caput vem sem rótulo ("caput" não diz nada a quem lê); os outros, com ("§ 2º A caução...").
+    Ids que não existem ficam de fora: quem chama confere antes, com `ids_fora_do_acervo`.
+    """
+    cursor = await conexao.execute(
+        "SELECT n.slug || ':' || d.id_local, d.tipo, d.rotulo, d.texto_vigente"
+        " FROM dispositivo d JOIN norma n ON n.id = d.norma_id"
+        " WHERE n.slug || ':' || d.id_local = ANY(%s)",
+        (sorted(set(ids)),),
+    )
+    return {
+        id_citavel: texto if tipo == "caput" else f"{rotulo} {texto}"
+        for id_citavel, tipo, rotulo, texto in await cursor.fetchall()
+    }
+
+
 async def ids_fora_do_acervo(conexao: AsyncConnection, ids: Iterable[str]) -> set[str]:
     """Os ids citáveis ("cdc:art49_cpt") que não são Dispositivos vigentes do Acervo."""
     procurados = set(ids)

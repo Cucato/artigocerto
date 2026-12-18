@@ -6,6 +6,7 @@ Leia antes docs/conceitos/montagem-do-prompt.md.
 
 import json
 import math
+import re
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -30,7 +31,7 @@ EXEMPLO_DE_SAIDA: dict[str, Any] = {
 """Saída-modelo no prompt de sistema, com uma Norma inventada: o conteúdo não vaza para uma
 Resposta de verdade, e um id copiado dela é descartado pela validação."""
 
-PROMPT_DE_SISTEMA = f"""\
+_INICIO_DO_PROMPT_DE_SISTEMA = """\
 Você explica a legislação federal brasileira em linguagem simples para quem não é da área.
 
 A mensagem do usuário traz dois blocos:
@@ -55,10 +56,31 @@ resposta vazia e sem citações. Não tente adivinhar.
 6. Nunca repita nomes, documentos, endereços, telefones, e-mails ou outros dados pessoais que \
 apareçam na pergunta.
 7. Chame cada Norma pelo nome oficial que aparece no contexto.
+"""
 
+REGRA_DOS_LIMITES = """\
+8. Antes de escrever, procure no contexto os Dispositivos que proíbem, limitam ou abrem \
+exceção ao que a pergunta descreve, como os que dizem "é vedado", "não poderá", "salvo", \
+"exceto", "somente", "no máximo" ou "desde que". Se algum se aplica ao caso, a resposta precisa \
+dizer essa proibição, limite ou exceção e citá-lo, mesmo que isso contrarie o que a pessoa \
+espera ouvir.
+"""
+"""Experimento da #73 (docs/conceitos/montagem-do-prompt.md, seção 8.3)."""
+
+_EXEMPLO_NO_PROMPT = f"""
 Exemplo de saída. A Norma, o texto e os ids são ilustrativos: use sempre os do contexto.
 {json.dumps(EXEMPLO_DE_SAIDA, ensure_ascii=False)}
 """
+
+PROMPT_DE_SISTEMA = _INICIO_DO_PROMPT_DE_SISTEMA + _EXEMPLO_NO_PROMPT
+
+PROMPTS_DE_SISTEMA = {
+    "base": PROMPT_DE_SISTEMA,
+    "limites": _INICIO_DO_PROMPT_DE_SISTEMA + REGRA_DOS_LIMITES + _EXEMPLO_NO_PROMPT,
+}
+"""As variantes que o `avaliar --prompt` mede lado a lado (#73); a API usa `PROMPT_PADRAO`."""
+
+PROMPT_PADRAO = "base"
 
 
 def estimar_tokens(texto: str) -> int:
@@ -71,6 +93,7 @@ def montar_prompt(
     trechos: Sequence[TrechoRecuperado],
     orcamento_tokens: int = ORCAMENTO_TOKENS_CONTEXTO,
     contar_tokens: Callable[[str], int] = estimar_tokens,
+    prompt: str = PROMPT_PADRAO,
 ) -> list[Mensagem]:
     """Monta as mensagens enviadas ao LLM.
 
@@ -88,8 +111,10 @@ def montar_prompt(
       tratando por "você"; não opinar sobre o caso concreto; nunca repetir nomes ou dados
       pessoais da Pergunta.
 
-    Os `trechos` chegam ordenados do mais próximo ao mais distante da Pergunta.
+    Os `trechos` chegam ordenados do mais próximo ao mais distante da Pergunta. `prompt` é o
+    nome da variante do prompt de sistema, em `PROMPTS_DE_SISTEMA`.
     """
+    sistema = PROMPTS_DE_SISTEMA[prompt]
     # O orçamento conta por Trecho, não por artigo: de um artigo longo entram só as janelas mais
     # próximas. Para no primeiro que não cabe, para nunca trocar um Trecho mais próximo por um
     # mais distante só porque o mais distante é menor.
@@ -102,7 +127,19 @@ def montar_prompt(
         aceitos.append(trecho)
         contexto = candidato
     usuario = f"{contexto}\n\n<pergunta>\n{_texto(pergunta)}\n</pergunta>"
-    return [Mensagem("system", PROMPT_DE_SISTEMA), Mensagem("user", usuario)]
+    return [Mensagem("system", sistema), Mensagem("user", usuario)]
+
+
+_ID_NO_CONTEXTO = re.compile(r'<d id="([^"]+)">')
+
+
+def ids_no_contexto(mensagens: Sequence[Mensagem]) -> tuple[str, ...]:
+    """Os ids dos Dispositivos que entraram no contexto, na ordem em que o LLM os lê.
+
+    Depois do orçamento de tokens: um Trecho que a busca trouxe e que não coube fica de fora.
+    """
+    usuario = "".join(m.conteudo for m in mensagens if m.papel == "user")
+    return tuple(_ID_NO_CONTEXTO.findall(usuario))
 
 
 def _contexto(trechos: Sequence[TrechoRecuperado]) -> str:

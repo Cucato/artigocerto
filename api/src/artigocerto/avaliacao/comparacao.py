@@ -27,6 +27,7 @@ from artigocerto.avaliacao.relatorio import (
     formatar_metrica,
     formatar_numero,
 )
+from artigocerto.avaliacao.revisao import Veredito, contrarias_por_pergunta
 
 Medida = Callable[[ResultadoColetado], float | None]
 Pontuacao = Callable[[ResultadoColetado], float]
@@ -44,7 +45,8 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
 
     Para a comparação de modelos (#69): recall@5 e MRR só das Perguntas com cada caso difícil
     (#46), e cada coluna contra a primeira, Pergunta por Pergunta, com o teste de sinal; para o
-    corte (#71), também a Recusa correta e a indevida. Depois da tabela principal, a posição
+    corte (#71), também a Recusa correta e a indevida; para o prompt (#73), a variante e os
+    vereditos da revisão dos decisivos. Depois da tabela principal, a posição
     do artigo esperado em cada Pergunta respondível.
     """
     if not execucoes:
@@ -62,6 +64,7 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     linha("Chunking", lambda e: descrever_chunking(e.coleta.indexacao))
     linha("Corte de similaridade", lambda e: formatar_corte(e.coleta.corte_distancia))
     linha("LLM", lambda e: e.modelo_llm or "nenhum (só recuperação)")
+    linha("Prompt", _prompt)
     linha("Conjunto", lambda e: f"`{e.conjunto}` ({len(e.coleta.resultados)} Perguntas)")
     for campo, rotulo in ROTULOS.items():
         linha(rotulo, partial(_metrica, campo))
@@ -78,6 +81,12 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     linha(
         "Recusa indevida contra a 1ª coluna",
         partial(_contra_na_recusa, primeira=primeira, respondiveis=True),
+    )
+    linha("Contrárias aos decisivos (revisão)", _contrarias)
+    linha("Vereditos: respeita / contraria / não responde", _vereditos)
+    linha(
+        "Contrárias aos decisivos contra a 1ª coluna",
+        partial(_contra_na_revisao, primeira=primeira),
     )
     medidas: list[tuple[str, Medida]] = [
         ("Distância do 1º Trecho", distancia_do_1o),
@@ -194,6 +203,56 @@ def _contra_na_recusa(execucao: Execucao, primeira: Execucao, respondiveis: bool
         melhorou = resultado.recusa is not respondiveis
         ganhos += melhorou
         perdas += not melhorou
+    return _placar(ganhos, perdas)
+
+
+def _prompt(execucao: Execucao) -> str:
+    if execucao.so_recuperacao:
+        return "—"
+    return execucao.prompt or "não registrado"
+
+
+def _contrarias(execucao: Execucao) -> str:
+    """ "3 de 20", das Respostas já revisadas, e quantas faltam; "—" sem `revisao.yaml`."""
+    revisao = execucao.revisao
+    if revisao is None:
+        return "—"
+    pendentes = revisao.contar(Veredito.PENDENTE)
+    texto = f"{revisao.contar(Veredito.CONTRARIA)} de {len(revisao.vereditos) - pendentes}"
+    return f"{texto} ({pendentes} pendentes)" if pendentes else texto
+
+
+def _vereditos(execucao: Execucao) -> str:
+    revisao = execucao.revisao
+    if revisao is None:
+        return "—"
+    vereditos = (Veredito.RESPEITA, Veredito.CONTRARIA, Veredito.NAO_RESPONDE)
+    return " / ".join(str(revisao.contar(v)) for v in vereditos)
+
+
+def _contra_na_revisao(execucao: Execucao, primeira: Execucao) -> str:
+    """Em quantas Perguntas a coluna deixa de contrariar um decisivo, e em quantas passa a (#73).
+
+    Ganha também quem troca a Resposta contrária por uma Recusa: a Recusa já é perda na linha da
+    Recusa indevida. Pendentes ficam de fora. "—" na própria primeira, com Conjuntos diferentes
+    e quando uma das duas não tem revisão.
+    """
+    if (
+        execucao is primeira
+        or execucao.hash_conjunto != primeira.hash_conjunto
+        or execucao.revisao is None
+        or primeira.revisao is None
+    ):
+        return "—"
+    antes = contrarias_por_pergunta(primeira.coleta.resultados, primeira.revisao)
+    agora = contrarias_por_pergunta(execucao.coleta.resultados, execucao.revisao)
+    ganhos = perdas = 0
+    for id_pergunta, contraria in agora.items():
+        anterior = antes.get(id_pergunta)
+        if contraria is None or anterior is None:
+            continue
+        ganhos += anterior and not contraria
+        perdas += contraria and not anterior
     return _placar(ganhos, perdas)
 
 
