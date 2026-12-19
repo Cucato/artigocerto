@@ -145,6 +145,11 @@ def pertence_ao_artigo(dispositivo: str, artigo: str) -> bool:
     return dispositivo.startswith(f"{artigo}_")
 
 
+def artigo_do_dispositivo(dispositivo: str) -> str:
+    """O artigo de um id de Dispositivo, pela mesma regra: o id do artigo não tem "_"."""
+    return dispositivo.split("_", 1)[0]
+
+
 def _casos(nome: str, item: dict[str, Any]) -> tuple[CasoDificil, ...]:
     try:
         return tuple(CasoDificil(caso) for caso in _lista_de_ids(nome, item, "casos"))

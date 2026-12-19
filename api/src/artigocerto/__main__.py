@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import functools
 import hashlib
 import os
 import platform
@@ -96,6 +97,7 @@ from artigocerto.normas.snapshot import ler_snapshot
 from artigocerto.normas.verificador import TipoDivergencia, verificar_norma
 from artigocerto.resposta.fluxo import LIMITE_TRECHOS
 from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
+from artigocerto.resposta.prompt import PROMPT_PADRAO, PROMPTS_DE_SISTEMA, montar_prompt
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -397,16 +399,31 @@ def avaliar(
             " sai dela",
         ),
     ] = None,
+    prompt: Annotated[
+        str | None,
+        typer.Option(
+            help="Variante do prompt de sistema, para um experimento (padrão: a da API,"
+            f" {PROMPT_PADRAO}). Opções: {', '.join(PROMPTS_DE_SISTEMA)}"
+        ),
+    ] = None,
 ) -> None:
     """Roda o Conjunto de avaliação por uma Indexação e grava JSON e tabela Markdown.
 
     A Pergunta é vetorizada com o modelo que a Indexação registrou, procurado pelo hash no
-    catálogo de modelos de embedding.
+    catálogo de modelos de embedding. Com o LLM, as Perguntas com decisivos ganham uma lista de
+    revisão ao lado do resultado (docs/conceitos/avaliacao.md, seção 12).
     """
     if rotulo is not None and not ROTULO.fullmatch(rotulo):
         raise typer.BadParameter(
             "use minúsculas, números e hífens (ex.: prompt-44)", param_hint="--rotulo"
         )
+    if prompt is not None and prompt not in PROMPTS_DE_SISTEMA:
+        raise typer.BadParameter(
+            f"use uma de: {', '.join(PROMPTS_DE_SISTEMA)}", param_hint="--prompt"
+        )
+    if prompt is not None and so_recuperacao:
+        raise typer.BadParameter("sem o LLM, não há prompt para trocar", param_hint="--prompt")
+    variante = prompt or PROMPT_PADRAO
     configuracao = Configuracao()
     caminho = conjunto or configuracao.diretorio_dados / "avaliacao" / "fumaca.yaml"
     try:
@@ -446,7 +463,9 @@ def avaliar(
             _resultado_ja_existe(erro)
     try:
         embedder = _embedder_da_indexacao(configuracao, indexacao)
-        coleta = _rodar(_coletar(configuracao, perguntas, embedder, so_recuperacao, indexacao_id))
+        coleta = _rodar(
+            _coletar(configuracao, perguntas, embedder, so_recuperacao, indexacao_id, variante)
+        )
     except (
         ModeloAusente,
         ModeloCorrompido,
@@ -468,6 +487,7 @@ def avaliar(
         coleta=coleta,
         metricas=calcular_metricas(coleta.resultados),
         rotulo=rotulo,
+        prompt=None if so_recuperacao else variante,
     )
     try:
         destino = gravar_resultados(diretorio_resultados, execucao)
@@ -525,7 +545,7 @@ def comparar_resultados(
     Lê os resultados antigos também: o que uma execução não mediu aparece como "—".
     """
     try:
-        execucoes = [(d.resolve().name, ler_execucao(d)) for d in diretorios]
+        execucoes = [(d.resolve().name, ler_execucao(d, com_vereditos=True)) for d in diretorios]
     except ResultadoIlegivel as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro
@@ -809,6 +829,7 @@ async def _coletar(
     embedder: Embedder,
     so_recuperacao: bool,
     indexacao_id: int | None,
+    prompt: str = PROMPT_PADRAO,
 ) -> Coleta:
     llm = None if so_recuperacao else criar_llm(configuracao)
     try:
@@ -818,6 +839,7 @@ async def _coletar(
                 perguntas,
                 embedder,
                 llm,
+                montar=functools.partial(montar_prompt, prompt=prompt),
                 corte_distancia=configuracao.corte_distancia,
                 indexacao_id=indexacao_id,
             )

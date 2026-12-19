@@ -1,7 +1,7 @@
 """Roda cada Pergunta do Conjunto de avaliação pelo mesmo caminho da API e guarda o que saiu."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from psycopg import AsyncConnection
 
@@ -12,10 +12,12 @@ from artigocerto.avaliacao.consultas import (
     descrever_indexacao_ativa,
     ids_fora_do_acervo,
     prompts_da_indexacao,
+    textos_de_dispositivos,
 )
 from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
+from artigocerto.busca.modelos import TrechoRecuperado
 from artigocerto.resposta.fluxo import (
     CORTE_DISTANCIA,
     Buscador,
@@ -25,7 +27,7 @@ from artigocerto.resposta.fluxo import (
     recuperar,
 )
 from artigocerto.resposta.llm import LLM
-from artigocerto.resposta.prompt import montar_prompt
+from artigocerto.resposta.prompt import ids_no_contexto, montar_prompt
 
 
 class AvaliacaoImpossivel(Exception):
@@ -61,6 +63,10 @@ class ResultadoColetado:
 
     `trechos` só tem os que passaram do corte; daqui saem a distância do 1º Trecho e a diferença
     entre o 1º e o 10º, mesmo quando o corte barrou a Pergunta. Vazio nos resultados antigos."""
+    dispositivos_no_prompt: tuple[str, ...] | None = None
+    """Os ids que entraram no contexto do LLM, na ordem do prompt, depois do orçamento de tokens
+    (#73). Vazio quando o LLM rodou e nada entrou: o corte barrou a Pergunta, ou o orçamento
+    cortou tudo. None sem o LLM e nos resultados antigos, que não gravavam o prompt."""
 
 
 @dataclass(frozen=True)
@@ -69,6 +75,9 @@ class Coleta:
     resultados: list[ResultadoColetado]
     corte_distancia: float | None = None
     """O corte de similaridade da execução; None nos resultados de antes da #68."""
+    textos_dos_decisivos: dict[str, str] = field(default_factory=dict)
+    """O texto de cada Dispositivo decisivo do Conjunto, para a lista de revisão (#73): gravado
+    no resultado, a lista não depende do Acervo de depois. Vazio sem o LLM."""
 
 
 TOLERANCIA_DISTANCIA = 1e-6
@@ -136,6 +145,10 @@ async def coletar(
             "ids esperados que não existem no Acervo (ou não estão vigentes): "
             + ", ".join(sorted(inexistentes))
         )
+    textos_dos_decisivos: dict[str, str] = {}
+    if llm is not None:
+        decisivos = {d for p in conjunto for d in p.decisivos}
+        textos_dos_decisivos = await textos_de_dispositivos(conexao, decisivos)
 
     resultados = []
     for pergunta in conjunto:
@@ -170,9 +183,17 @@ async def coletar(
                 citacoes=geracao.citacoes,
                 citacoes_invalidas=geracao.citacoes_invalidas,
                 latencia_llm_ms=None if geracao.segundos is None else geracao.segundos * 1000,
+                dispositivos_no_prompt=_no_prompt(montar, pergunta, recuperacao.trechos),
             )
         resultados.append(resultado)
-    return Coleta(indexacao, resultados, corte_distancia)
+    return Coleta(indexacao, resultados, corte_distancia, textos_dos_decisivos)
+
+
+def _no_prompt(
+    montar: Montador, pergunta: PerguntaDeAvaliacao, trechos: Sequence[TrechoRecuperado]
+) -> tuple[str, ...]:
+    """O contexto que o `gerar` mandou ao LLM: `montar` é pura, e sem Trechos não monta nada."""
+    return ids_no_contexto(montar(pergunta.pergunta, trechos)) if trechos else ()
 
 
 async def completar_distancias(
