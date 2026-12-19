@@ -973,7 +973,7 @@ async def test_sem_llm_ou_sem_trechos_nada_entra_no_prompt(banco_indexado: str) 
         )
 
     assert so_recuperacao.textos_dos_decisivos == {}
-    assert so_recuperacao.resultados[0].dispositivos_no_prompt == ()
+    assert so_recuperacao.resultados[0].dispositivos_no_prompt is None
     # O corte barrou: Recusa sem prompt, mas o texto do decisivo continua gravado para a lista.
     assert barrada.resultados[0].recusa is True
     assert barrada.resultados[0].dispositivos_no_prompt == ()
@@ -1000,7 +1000,7 @@ async def test_grava_a_lista_de_revisao_e_le_os_vereditos_pendentes(
     assert "## 1. `arrependimento`" in lista
     assert "| `cdc:art49_par1u` | 1 | artigo 1 de 1 | não |" in lista
     assert "bolo" not in lista
-    lida = ler_execucao(destino)
+    lida = ler_execucao(destino, com_vereditos=True)
     assert lida.prompt == "limites"
     assert lida.revisao is not None
     assert lida.revisao.vereditos == {"arrependimento": Veredito.PENDENTE}
@@ -1029,7 +1029,7 @@ async def test_sem_decisivos_ou_sem_llm_nao_ha_lista(banco_indexado: str, tmp_pa
         destino = gravar_resultados(tmp_path, gravada)
         assert not (destino / ARQUIVO_LISTA).exists()
         assert not (destino / ARQUIVO_VEREDITOS).exists()
-        assert ler_execucao(destino).revisao is None
+        assert ler_execucao(destino, com_vereditos=True).revisao is None
 
 
 class LLMDoComando(LLMRoteirizado):
@@ -1071,7 +1071,7 @@ def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
     assert dados["prompt"] == "limites"
     # O LLM recusou: a Pergunta aparece na lista, como Recusa, e não há o que revisar.
     assert "**Recusa**, fora da revisão." in (destino / ARQUIVO_LISTA).read_text(encoding="utf-8")
-    assert ler_execucao(destino).revisao == Revisao(None, {}, {})
+    assert ler_execucao(destino, com_vereditos=True).revisao == Revisao(None, {}, {})
 
 
 @pytest.mark.parametrize(

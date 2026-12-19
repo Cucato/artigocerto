@@ -531,7 +531,9 @@ def test_ler_execucao_com_vereditos_que_nao_fecham(tmp_path: Path) -> None:
     )
 
     with pytest.raises(ResultadoIlegivel, match="fora da lista de revisão: pensao-pela-esposa"):
-        ler_execucao(destino)
+        ler_execucao(destino, com_vereditos=True)
+    # Quem não usa os vereditos (calibrar-corte, completar-distancias) não para por eles.
+    assert ler_execucao(destino).revisao is None
 
 
 def test_comando_comparar_com_diretorio_sem_resultado(tmp_path: Path) -> None:

@@ -156,12 +156,33 @@ def test_lista_mostra_onde_estava_cada_decisivo_e_o_texto_dele() -> None:
 
 
 def test_lista_de_execucao_sem_o_prompt_gravado_nao_inventa_corte() -> None:
-    sem_prompt = dataclasses.replace(DEPOSITO_CORTADO, dispositivos_no_prompt=())
+    sem_prompt = dataclasses.replace(DEPOSITO_CORTADO, dispositivos_no_prompt=None)
 
     lista = lista_de_revisao([sem_prompt], {}, "x")
 
     assert "| `inquilinato:art38_par2` | 3 | não registrado | não |" in lista
     assert "(texto não gravado)" in lista
+
+
+def test_orcamento_que_cortou_tudo_nao_vira_nao_registrado() -> None:
+    # O 1º Trecho maior que o orçamento: o LLM rodou com o contexto vazio.
+    tudo_cortado = dataclasses.replace(DEPOSITO_CORTADO, dispositivos_no_prompt=())
+
+    lista = lista_de_revisao([tudo_cortado], TEXTOS, "x")
+
+    assert "| `inquilinato:art38_par2` | 3 | cortado pelo orçamento | não |" in lista
+
+
+def test_texto_de_varias_linhas_fica_dentro_da_citacao() -> None:
+    pergunta = dataclasses.replace(DEPOSITO, pergunta="Primeira linha\n# não é título")
+    textos = {"inquilinato:art38_par2": "§ 2º A caução\n| não é tabela"}
+
+    lista = lista_de_revisao(
+        [dataclasses.replace(DEPOSITO_CORTADO, pergunta=pergunta)], textos, "x"
+    )
+
+    assert "> Primeira linha\n> # não é título\n" in lista
+    assert "> **`inquilinato:art38_par2`:** § 2º A caução\n> | não é tabela" in lista
 
 
 def test_modelo_dos_vereditos_tem_uma_entrada_pendente_por_resposta(tmp_path: Path) -> None:
@@ -179,6 +200,22 @@ def test_modelo_dos_vereditos_tem_uma_entrada_pendente_por_resposta(tmp_path: Pa
         },
         notas={},
     )
+
+
+def test_modelo_dos_vereditos_aguenta_id_que_o_yaml_leria_como_outra_coisa(
+    tmp_path: Path,
+) -> None:
+    # "no" e "123" são ids válidos no Conjunto; sem aspas, o YAML os leria como False e 123.
+    resultados = [
+        resultado(dataclasses.replace(DEPOSITO, id=id_pergunta)) for id_pergunta in ("no", "123")
+    ]
+    caminho = tmp_path / "revisao.yaml"
+    caminho.write_text(modelo_de_vereditos(resultados), encoding="utf-8")
+
+    revisao = ler_vereditos(caminho, resultados)
+
+    assert revisao is not None
+    assert list(revisao.vereditos) == ["no", "123"]
 
 
 def test_le_os_vereditos_preenchidos(tmp_path: Path) -> None:
@@ -221,6 +258,11 @@ def test_sem_arquivo_nao_ha_revisao(tmp_path: Path) -> None:
         ("revisor: 3\nrespostas: {}\n", "`revisor` deve ser um texto"),
         ("- uma lista\n", "falta o mapa `respostas`"),
         ("respostas: [\n", "não consegui ler"),
+        (
+            "respostas:\n  vender-as-ferias-inteiras: {veredito: respeita}\n"
+            "  123: {veredito: respeita}\n",
+            "não leu como texto",
+        ),
     ],
     ids=[
         "falta-resposta",
@@ -230,6 +272,7 @@ def test_sem_arquivo_nao_ha_revisao(tmp_path: Path) -> None:
         "revisor-que-nao-e-texto",
         "sem-respostas",
         "yaml-quebrado",
+        "id-que-nao-e-texto",
     ],
 )
 def test_vereditos_que_nao_fecham_com_a_lista(tmp_path: Path, conteudo: str, erro: str) -> None:

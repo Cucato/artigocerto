@@ -153,9 +153,9 @@
 | `codigo-de-transito:art276_cpt` | 9 | artigo 9 de 9 | não |
 
 > **`codigo-de-transito:art165_cpt`:** Dirigir sob a influência de álcool ou de qualquer outra substância psicoativa que determine dependência:
-Infração - gravíssima;
-Penalidade - multa (dez vezes) e suspensão do direito de dirigir por 12 (doze) meses.
-Medida administrativa - recolhimento do documento de habilitação e retenção do veículo, observado o disposto no § 4º do art. 270 da Lei nº 9.503, de 23 de setembro de 1997 - do Código de Trânsito Brasileiro.
+> Infração - gravíssima;
+> Penalidade - multa (dez vezes) e suspensão do direito de dirigir por 12 (doze) meses.
+> Medida administrativa - recolhimento do documento de habilitação e retenção do veículo, observado o disposto no § 4º do art. 270 da Lei nº 9.503, de 23 de setembro de 1997 - do Código de Trânsito Brasileiro.
 >
 > **`codigo-de-transito:art276_cpt`:** Qualquer concentração de álcool por litro de sangue ou por litro de ar alveolar sujeita o condutor às penalidades previstas no art. 165.
 

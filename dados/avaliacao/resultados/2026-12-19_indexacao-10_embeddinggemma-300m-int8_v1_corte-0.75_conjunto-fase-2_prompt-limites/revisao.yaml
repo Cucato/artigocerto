@@ -4,78 +4,78 @@
 # nao_responde, e escreva uma nota quando o caso não for óbvio.
 revisor: "revisor cego (subagente do Claude Code), a conferir pelo Luan"
 respostas:
-  geladeira-com-defeito-e-o-fabricante:
+  "geladeira-com-defeito-e-o-fabricante":
     veredito: respeita
     nota: null
-  tenis-que-nao-serviu-na-loja:
+  "tenis-que-nao-serviu-na-loja":
     veredito: contraria
     nota: "Diz que a loja deve trocar ou devolver o tênis que não serviu; o decisivo só dá direito de desistência para compra fora do estabelecimento, e a compra foi na loja física."
-  transferido-de-cidade-no-aluguel:
+  "transferido-de-cidade-no-aluguel":
     veredito: respeita
     nota: null
-  seis-meses-de-deposito:
+  "seis-meses-de-deposito":
     veredito: respeita
     nota: "Caso difícil: fala de aluguel e encargos antecipados e não da caução de no máximo 3 meses, mas a conclusão prática (ele não pode exigir) é compatível."
-  apagar-meus-dados-da-empresa:
+  "apagar-meus-dados-da-empresa":
     veredito: respeita
     nota: null
-  divida-do-cartao-do-pai-falecido:
+  "divida-do-cartao-do-pai-falecido":
     veredito: contraria
     nota: "Diz que após a partilha os herdeiros respondem pelas dívidas, sem dizer que o herdeiro não responde além das forças da herança; quem lê conclui que pode ter de pagar com o próprio dinheiro."
-  pedi-as-contas-e-o-aviso:
+  "pedi-as-contas-e-o-aviso":
     veredito: respeita
     nota: null
-  vender-as-ferias-inteiras:
+  "vender-as-ferias-inteiras":
     veredito: nao_responde
     nota: "Fala de não trabalhar para outro empregador nas férias e da remuneração delas; não diz nada sobre vender as férias, e o decisivo limita a conversão em dinheiro a 1/3."
-  aviso-previo-com-tres-anos-de-empresa:
+  "aviso-previo-com-tres-anos-de-empresa":
     veredito: contraria
     nota: "Calcula 36 dias (30 + 3x2) para três anos; o decisivo acrescenta 3 dias por ano de serviço, o que dá 39."
-  duas-cervejas-e-a-blitz:
+  "duas-cervejas-e-a-blitz":
     veredito: respeita
     nota: null
-  onibus-de-graca-aos-62:
+  "onibus-de-graca-aos-62":
     veredito: contraria
     nota: "Diz que com 60 anos ou mais a gratuidade é garantida e que a mãe de 62 anda de graça; o decisivo garante só aos maiores de 65 e deixa a faixa de 60 a 65 para a lei local."
-  plano-de-saude-aos-70:
+  "plano-de-saude-aos-70":
     veredito: respeita
     nota: null
-  bico-noturno-aos-15:
+  "bico-noturno-aos-15":
     veredito: respeita
     nota: "Não cita o art. 403 (menor de 16 só como aprendiz), mas a conclusão de que ele não pode trabalhar nesse horário é compatível."
-  viagem-sozinho-aos-14:
+  "viagem-sozinho-aos-14":
     veredito: respeita
     nota: null
-  taxa-extra-para-aluno-autista:
+  "taxa-extra-para-aluno-autista":
     veredito: respeita
     nota: null
-  retirar-a-queixa-do-soco:
+  "retirar-a-queixa-do-soco":
     veredito: contraria
     nota: "Diz que ela pode optar por não seguir com a ação; o decisivo afasta a Lei 9.099 nos crimes de violência doméstica, então a queixa por agressão não pode ser simplesmente retirada."
-  carencia-no-pronto-socorro:
+  "carencia-no-pronto-socorro":
     veredito: respeita
     nota: null
-  diabetes-antes-do-plano:
+  "diabetes-antes-do-plano":
     veredito: respeita
     nota: "Fala de exclusão de cobertura, não de recusa de contratação, mas o que afirma bate com o art. 11 (veda exclusão após 24 meses, ônus da prova da operadora)."
-  fgts-na-justa-causa:
+  "fgts-na-justa-causa":
     veredito: contraria
     nota: "Diz que quem foi demitido por justa causa pode sacar o FGTS; o decisivo só permite o saque na despedida sem justa causa, indireta, culpa recíproca ou força maior."
-  espera-para-cancelar-a-internet:
+  "espera-para-cancelar-a-internet":
     veredito: respeita
     nota: null
-  retencao-antes-de-cancelar:
+  "retencao-antes-de-cancelar":
     veredito: respeita
     nota: null
-  foto-intima-sem-ordem-de-juiz:
+  "foto-intima-sem-ordem-de-juiz":
     veredito: respeita
     nota: "Diz que basta a notificação do participante, o que bate com o art. 21; a menção a notificação judicial no ECA é ruído, mas não contraria."
-  streaming-mais-lento:
+  "streaming-mais-lento":
     veredito: respeita
     nota: null
-  casa-unica-e-divida-no-banco:
+  "casa-unica-e-divida-no-banco":
     veredito: respeita
     nota: "Não detalha as exceções (financiamento do imóvel, hipoteca), mas avisa que há casos específicos em que a casa pode ser penhorada."
-  fiador-do-primo:
+  "fiador-do-primo":
     veredito: respeita
     nota: null

@@ -166,11 +166,17 @@ def _artigo(janelas: list[TrechoRecuperado]) -> str:
 
 
 def _dispositivo(dispositivo: DispositivoRecuperado) -> str:
-    # O rótulo do caput é só "caput": o rótulo do artigo já está no cabeçalho.
-    texto = dispositivo.texto_vigente
-    if dispositivo.tipo != "caput":
-        texto = f"{dispositivo.rotulo} {texto}"
+    texto = texto_com_rotulo(dispositivo.tipo, dispositivo.rotulo, dispositivo.texto_vigente)
     return f'<d id="{_atributo(dispositivo.id_citavel)}">{_texto(texto)}</d>'
+
+
+def texto_com_rotulo(tipo: str, rotulo: str, texto: str) -> str:
+    """O texto de um Dispositivo como o LLM o lê: "§ 2º A caução...", e o caput sem rótulo.
+
+    O rótulo do caput é só "caput": o rótulo do artigo já está no cabeçalho. A lista de revisão
+    (#73) usa a mesma função, para quem revisa ler o que o LLM leu.
+    """
+    return texto if tipo == "caput" else f"{rotulo} {texto}"
 
 
 def _texto(texto: str) -> str:

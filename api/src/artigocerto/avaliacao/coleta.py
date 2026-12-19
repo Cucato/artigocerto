@@ -63,9 +63,10 @@ class ResultadoColetado:
 
     `trechos` só tem os que passaram do corte; daqui saem a distância do 1º Trecho e a diferença
     entre o 1º e o 10º, mesmo quando o corte barrou a Pergunta. Vazio nos resultados antigos."""
-    dispositivos_no_prompt: tuple[str, ...] = ()
+    dispositivos_no_prompt: tuple[str, ...] | None = None
     """Os ids que entraram no contexto do LLM, na ordem do prompt, depois do orçamento de tokens
-    (#73). Vazio sem o LLM, quando o corte barrou a Pergunta e nos resultados antigos."""
+    (#73). Vazio quando o LLM rodou e nada entrou: o corte barrou a Pergunta, ou o orçamento
+    cortou tudo. None sem o LLM e nos resultados antigos, que não gravavam o prompt."""
 
 
 @dataclass(frozen=True)

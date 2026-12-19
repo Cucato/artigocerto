@@ -545,7 +545,7 @@ def comparar_resultados(
     Lê os resultados antigos também: o que uma execução não mediu aparece como "—".
     """
     try:
-        execucoes = [(d.resolve().name, ler_execucao(d)) for d in diretorios]
+        execucoes = [(d.resolve().name, ler_execucao(d, com_vereditos=True)) for d in diretorios]
     except ResultadoIlegivel as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro

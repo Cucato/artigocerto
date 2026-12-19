@@ -72,7 +72,8 @@ class Execucao:
     prompt: str | None = None
     """A variante do prompt de sistema (#73); None no modo só de recuperação e antes da #73."""
     revisao: Revisao | None = None
-    """Os vereditos do `revisao.yaml`, lidos por `ler_execucao`; None se não há o arquivo."""
+    """Os vereditos do `revisao.yaml`, lidos por `ler_execucao(com_vereditos=True)`; None se não
+    há o arquivo, ou se ele não foi lido."""
 
     @property
     def so_recuperacao(self) -> bool:
@@ -213,13 +214,16 @@ def regravar_resultados(destino: Path, execucao: Execucao) -> None:
     _escrever(destino, execucao)
 
 
-def ler_execucao(diretorio: Path) -> Execucao:
+def ler_execucao(diretorio: Path, *, com_vereditos: bool = False) -> Execucao:
     """Lê o `resultados.json` de uma execução, de qualquer versão do `avaliar`.
 
     Campos que não existiam quando a execução rodou ficam None ou vazios: as Respostas fora do
     formato (antes da #41), o rótulo (antes da #65), as distâncias, o corte e o arquivo do
-    modelo (antes da #68), o prompt e o que entrou nele (antes da #73). Os vereditos vêm do
-    `revisao.yaml`, quando há.
+    modelo (antes da #68), o prompt e o que entrou nele (antes da #73).
+
+    Com `com_vereditos`, lê também o `revisao.yaml`, quando há, e para se ele não fecha com a
+    lista. Só o `comparar` precisa disso: uma revisão pela metade não deve travar o
+    `calibrar-corte` nem o `completar-distancias`, que não usam os vereditos.
     """
     dados = _ler_json(diretorio)
     try:
@@ -228,6 +232,8 @@ def ler_execucao(diretorio: Path) -> Execucao:
         raise ResultadoIlegivel(
             f"{diretorio}: {ARQUIVO_JSON} não é de uma execução do `avaliar` ({erro!r})"
         ) from erro
+    if not com_vereditos:
+        return execucao
     try:
         revisao = ler_vereditos(diretorio / ARQUIVO_VEREDITOS, execucao.coleta.resultados)
     except RevisaoInvalida as erro:
@@ -353,8 +359,13 @@ def _resultado_do_json(dados: dict[str, Any]) -> ResultadoColetado:
         citacoes_invalidas=tuple(dados["citacoes_invalidas"]),
         latencia_llm_ms=dados["latencia_llm_ms"],
         distancias=tuple(dados.get("distancias", ())),
-        dispositivos_no_prompt=tuple(dados.get("dispositivos_no_prompt", ())),
+        dispositivos_no_prompt=_tupla_ou_none(dados.get("dispositivos_no_prompt")),
     )
+
+
+def _tupla_ou_none(valor: list[str] | None) -> tuple[str, ...] | None:
+    """Uma lista vazia é "nada entrou no prompt"; a falta do campo é "o prompt não foi gravado"."""
+    return None if valor is None else tuple(valor)
 
 
 def descrever_chunking(indexacao: DescricaoDaIndexacao) -> str:

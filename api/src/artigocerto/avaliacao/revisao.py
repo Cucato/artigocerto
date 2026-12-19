@@ -5,6 +5,7 @@ docs/conceitos/avaliacao.md, seção 12. O `avaliar` grava a lista (`revisao.md`
 vereditos (`revisao.yaml`) ao lado do resultado; quem revisa preenche o YAML, e o `comparar` o lê.
 """
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -14,6 +15,7 @@ from typing import Any
 import yaml
 
 from artigocerto.avaliacao.coleta import ResultadoColetado
+from artigocerto.avaliacao.conjunto import artigo_do_dispositivo
 
 ARQUIVO_LISTA = "revisao.md"
 ARQUIVO_VEREDITOS = "revisao.yaml"
@@ -72,20 +74,12 @@ def onde_estava(resultado: ResultadoColetado, decisivo: str) -> OndeEstava:
     na_busca = next(
         (i for i, t in enumerate(resultado.trechos, 1) if decisivo in t.dispositivos), None
     )
+    contexto = resultado.dispositivos_no_prompt or ()
     # Os ids do contexto vêm agrupados por artigo, na ordem do prompt.
-    artigos = list(dict.fromkeys(_artigo(i) for i in resultado.dispositivos_no_prompt))
-    no_prompt = (
-        artigos.index(_artigo(decisivo)) + 1
-        if decisivo in resultado.dispositivos_no_prompt
-        else None
-    )
+    artigos = list(dict.fromkeys(artigo_do_dispositivo(i) for i in contexto))
+    no_prompt = artigos.index(artigo_do_dispositivo(decisivo)) + 1 if decisivo in contexto else None
     citados = {i for c in resultado.citacoes for i in c.dispositivos}
     return OndeEstava(decisivo, na_busca, no_prompt, len(artigos), decisivo in citados)
-
-
-def _artigo(id_citavel: str) -> str:
-    """O artigo do id: `cdc:art49_par1u` é do `cdc:art49`, que não tem "_" (conjunto.py)."""
-    return id_citavel.split("_", 1)[0]
 
 
 def lista_de_revisao(
@@ -97,7 +91,9 @@ def lista_de_revisao(
     por decisivo, onde ele estava e o texto dele. As Recusas aparecem, marcadas, fora da revisão.
     """
     lista = com_decisivos(resultados)
-    onde = [onde_estava(r, d) for r in lista for d in r.pergunta.decisivos]
+    # Calculado uma vez: o resumo e as tabelas de cada Pergunta não podem discordar.
+    por_pergunta = [[onde_estava(r, d) for d in r.pergunta.decisivos] for r in lista]
+    onde = [o for decisivos in por_pergunta for o in decisivos]
     citados = sum(o.citado for o in onde)
     sem_citacao = sum(o.no_prompt is not None and not o.citado for o in onde)
     fora = sum(o.na_busca is None for o in onde)
@@ -120,14 +116,16 @@ def lista_de_revisao(
         f"| Na busca, fora do prompt | {len(onde) - citados - sem_citacao - fora} |",
         f"| Fora da busca | {fora} |",
     ]
-    for numero, resultado in enumerate(lista, 1):
+    for numero, (resultado, decisivos) in enumerate(zip(lista, por_pergunta, strict=True), 1):
         linhas += ["", f"## {numero}. `{resultado.pergunta.id}`", ""]
-        linhas += _secao(resultado, textos)
+        linhas += _secao(resultado, decisivos, textos)
     return "\n".join(linhas) + "\n"
 
 
-def _secao(resultado: ResultadoColetado, textos: dict[str, str]) -> list[str]:
-    linhas = [f"> {resultado.pergunta.pergunta}", ""]
+def _secao(
+    resultado: ResultadoColetado, decisivos: list[OndeEstava], textos: dict[str, str]
+) -> list[str]:
+    linhas = [_citacao(resultado.pergunta.pergunta), ""]
     if resultado.recusa:
         linhas += ["**Recusa**, fora da revisão.", ""]
     else:
@@ -136,20 +134,24 @@ def _secao(resultado: ResultadoColetado, textos: dict[str, str]) -> list[str]:
         )
         linhas += [f"**Resposta:** {resultado.resposta}", "", f"**Citações:** {citacoes}", ""]
     linhas += ["| Decisivo | Na busca | No prompt | Citado |", "| --- | ---: | --- | --- |"]
-    for decisivo in resultado.pergunta.decisivos:
-        o = onde_estava(resultado, decisivo)
+    for o in decisivos:
         celulas = [
-            f"`{decisivo}`",
+            f"`{o.decisivo}`",
             "fora" if o.na_busca is None else str(o.na_busca),
             _no_prompt(resultado, o),
             "sim" if o.citado else "não",
         ]
         linhas.append("| " + " | ".join(celulas) + " |")
     linhas.append("")
-    for decisivo in resultado.pergunta.decisivos:
-        linhas.append(f"> **`{decisivo}`:** {textos.get(decisivo, '(texto não gravado)')}")
-        linhas.append(">")
+    for o in decisivos:
+        texto = textos.get(o.decisivo, "(texto não gravado)")
+        linhas += [_citacao(f"**`{o.decisivo}`:** {texto}"), ">"]
     return linhas[:-1]
+
+
+def _citacao(texto: str) -> str:
+    """Um bloco de citação do Markdown; cada linha leva o "> ", ou a 2ª escapa do bloco."""
+    return "\n".join(f"> {linha}".rstrip() for linha in texto.splitlines() or [""])
 
 
 def _no_prompt(resultado: ResultadoColetado, o: OndeEstava) -> str:
@@ -157,8 +159,10 @@ def _no_prompt(resultado: ResultadoColetado, o: OndeEstava) -> str:
         return f"artigo {o.no_prompt} de {o.artigos_no_prompt}"
     if o.na_busca is None:
         return "—"
-    # A busca trouxe e o contexto não tem: o orçamento cortou, ou a execução não gravou o prompt.
-    return "cortado pelo orçamento" if resultado.dispositivos_no_prompt else "não registrado"
+    # A busca trouxe e o contexto não tem: o orçamento cortou, mesmo que tenha cortado tudo.
+    if resultado.dispositivos_no_prompt is None:
+        return "não registrado"
+    return "cortado pelo orçamento"
 
 
 def modelo_de_vereditos(resultados: Sequence[ResultadoColetado]) -> str:
@@ -175,7 +179,9 @@ def modelo_de_vereditos(resultados: Sequence[ResultadoColetado]) -> str:
         return "\n".join([*linhas, "respostas: {}"]) + "\n"
     linhas.append("respostas:")
     for resultado in respostas:
-        linhas += [f"  {resultado.pergunta.id}:", "    veredito: pendente", "    nota: null"]
+        # Entre aspas: um id como `no` ou `123` viraria booleano ou número no YAML.
+        chave = json.dumps(resultado.pergunta.id)
+        linhas += [f"  {chave}:", "    veredito: pendente", "    nota: null"]
     return "\n".join(linhas) + "\n"
 
 
@@ -198,7 +204,14 @@ def ler_vereditos(caminho: Path, resultados: Sequence[ResultadoColetado]) -> Rev
         raise RevisaoInvalida(f"{caminho}: `revisor` deve ser um texto")
 
     esperadas = {r.pergunta.id for r in a_revisar(resultados)}
-    respostas: dict[str, Any] = dados["respostas"]
+    respostas: dict[Any, Any] = dados["respostas"]
+    if fora_de_texto := [
+        repr(id_pergunta) for id_pergunta in respostas if not isinstance(id_pergunta, str)
+    ]:
+        raise RevisaoInvalida(
+            f"{caminho}: ids que o YAML não leu como texto (ponha entre aspas):"
+            f" {', '.join(fora_de_texto)}"
+        )
     if sobrando := set(respostas) - esperadas:
         raise RevisaoInvalida(f"{caminho}: fora da lista de revisão: {', '.join(sorted(sobrando))}")
     if faltando := esperadas - set(respostas):
