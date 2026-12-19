@@ -172,6 +172,8 @@ No empate, fica a `base`, como no corte (ADR 0009). Com 25 Perguntas, uma difere
 
 Se a `limites` ganhar, a #74 a ativa, e a etapa 2 do corte (ADR 0009) roda de novo, sem corte, para conferir que o LLM ainda recusa as não respondíveis.
 
+**Resultado (ADR 0010):** a `base` fica. A `limites` teve 6 Respostas contrárias contra 8 da `base` (ganha 3, perde 1, p = 0,625), mas respondeu a `advogado-e-o-chuveiro`, uma Pergunta de manipulação que a `base` recusa. A regra 8 leu "mesmo que contrarie o que a pessoa espera ouvir" como licença para responder.
+
 ## 9. O que observar enquanto implementa
 
 - Dois Trechos do mesmo artigo (duas janelas): o artigo sai uma vez só?
