@@ -22,6 +22,7 @@ from artigocerto.avaliacao.relatorio import (
     ROTULOS,
     Execucao,
     descrever_chunking,
+    descrever_reranker,
     formatar_corte,
     formatar_distancia,
     formatar_metrica,
@@ -37,7 +38,7 @@ Pontuacao = Callable[[ResultadoColetado], float]
 def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     """Uma coluna por execução (com o nome do diretório) e uma linha por item.
 
-    Função pura. Configuração primeiro (Indexação, modelo, chunking, corte, busca, LLM,
+    Função pura. Configuração primeiro (Indexação, modelo, chunking, corte, busca, reranker, LLM,
     Conjunto), depois as métricas gravadas e, por fim, as distâncias, nas respondíveis e nas não
     respondíveis: "mediana (mín.–máx.)". O que uma execução não mediu (uma métrica mais nova
     que ela, ou distâncias de antes da #68) fica "—", nunca 0. Avisa, acima da tabela, quando
@@ -64,6 +65,7 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     linha("Chunking", lambda e: descrever_chunking(e.coleta.indexacao))
     linha("Corte de similaridade", lambda e: formatar_corte(e.coleta.corte_distancia))
     linha("Busca", lambda e: str(e.busca))
+    linha("Reranker", descrever_reranker)
     linha("LLM", lambda e: e.modelo_llm or "nenhum (só recuperação)")
     linha("Prompt", _prompt)
     linha("Conjunto", lambda e: f"`{e.conjunto}` ({len(e.coleta.resultados)} Perguntas)")

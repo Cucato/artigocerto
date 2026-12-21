@@ -18,6 +18,7 @@ from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
 from artigocerto.busca.modelos import Busca, TrechoRecuperado
+from artigocerto.busca.reranking import Reranking
 from artigocerto.resposta.fluxo import (
     CORTE_DISTANCIA,
     Buscador,
@@ -49,7 +50,8 @@ class ResultadoColetado:
 
     pergunta: PerguntaDeAvaliacao
     trechos: tuple[TrechoColetado, ...]
-    """Na ordem da busca: na vetorial, o primeiro é o mais próximo da Pergunta."""
+    """Na ordem da busca: na vetorial, o primeiro é o mais próximo da Pergunta. Com o reranker, na
+    ordem dele (#109)."""
     latencia_busca_ms: float
     recusa: bool | None = None
     """None no modo só de recuperação (o LLM não rodou), como os campos abaixo."""
@@ -119,12 +121,14 @@ async def coletar(
     corte_distancia: float = CORTE_DISTANCIA,
     indexacao_id: int | None = None,
     busca: Busca = Busca.VETORIAL,
+    reranking: Reranking | None = None,
 ) -> Coleta:
     """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno).
 
     Mede a Indexação ativa ou, com `indexacao_id`, qualquer outra, ativa ou não: a comparação de
     modelos (#69) mede Indexações lado a lado sem trocar a que responde na API. Com `busca`, mede
-    a léxica ou a híbrida no lugar da vetorial, que é a da API (#107).
+    a léxica ou a híbrida no lugar da vetorial, que é a da API (#107). Com `reranking`, os
+    Trechos que passaram do corte são reordenados pelo reranker (#109), que a API não usa.
     """
     if indexacao_id is None:
         indexacao = await descrever_indexacao_ativa(conexao)
@@ -163,6 +167,7 @@ async def coletar(
             buscar=buscar,
             corte_distancia=corte_distancia,
             busca=busca,
+            reranking=reranking,
         )
         resultado = ResultadoColetado(
             pergunta=pergunta,

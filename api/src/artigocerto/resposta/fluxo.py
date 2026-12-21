@@ -18,10 +18,12 @@ from artigocerto.busca.consultas import (
     buscar_lexicos,
     buscar_similares,
     hidratar_trechos,
+    textos_dos_trechos,
 )
 from artigocerto.busca.embedding import Vetores, Vetorizador
 from artigocerto.busca.fusao import fundir_por_rrf
 from artigocerto.busca.modelos import Busca, TrechoRecuperado
+from artigocerto.busca.reranking import Reranking, reordenar, uma_janela_por_artigo
 from artigocerto.resposta.llm import ESQUEMA_SAIDA_LLM, LLM, Mensagem, SaidaInvalidaDoLLM
 from artigocerto.resposta.prompt import montar_prompt
 
@@ -42,14 +44,14 @@ Montador = Callable[[str, Sequence[TrechoRecuperado]], list[Mensagem]]
 @dataclass(frozen=True)
 class Recuperacao:
     trechos: list[TrechoRecuperado]
-    """Na ordem da busca (na vetorial, do mais próximo ao mais distante da Pergunta); só os que
-    passaram do corte."""
+    """Na ordem da busca (na vetorial, do mais próximo ao mais distante da Pergunta) ou, com o
+    reranker, na ordem dele; só os que passaram do corte."""
     segundos: float
-    """Embedding da Pergunta, consulta e hidratação."""
+    """Embedding da Pergunta, consulta, reranker (se houver) e hidratação."""
     distancias: tuple[float, ...] = ()
     """Distâncias de tudo o que a busca devolveu, na ordem dela e antes do corte (#68): a
     avaliação as grava para calibrar o corte, inclusive quando ele barra a Pergunta inteira.
-    Na léxica e na híbrida, a ordem não é por distância (#107)."""
+    Na léxica e na híbrida, a ordem não é por distância (#107). O reranker não mexe nelas (#109)."""
 
 
 async def recuperar(
@@ -61,8 +63,9 @@ async def recuperar(
     buscar: Buscador = buscar_similares,
     corte_distancia: float = CORTE_DISTANCIA,
     busca: Busca = Busca.VETORIAL,
+    reranking: Reranking | None = None,
 ) -> Recuperacao:
-    """Embedding da Pergunta, busca, corte de similaridade e hidratação.
+    """Embedding da Pergunta, busca, corte de similaridade, reranker (opcional) e hidratação.
 
     `buscar` é a busca vetorial, trocável nos testes; ela roda na vetorial e na híbrida. A
     léxica é sempre `buscar_lexicos`, e a híbrida pede as duas com o mesmo `limite`.
@@ -71,6 +74,10 @@ async def recuperar(
     Trecho dentro dele, a lista fica vazia e a Pergunta vira Recusa sem o LLM. Na híbrida, a
     Recusa é sempre a da vetorial, porque o 1º da vetorial fica entre os fundidos
     (docs/conceitos/busca-lexica-e-rrf.md, seção 6).
+
+    O reranker roda depois do corte e só reordena o que passou dele (docs/conceitos/reranking.md,
+    seção 4): os Trechos são os mesmos, e a Recusa pelo corte também. Com nenhum Trecho ou um só,
+    não há o que reordenar, e o modelo não roda. A API não usa reranker (#109).
     """
     inicio = time.perf_counter()
     # O embedding ocupa a CPU por dezenas de milissegundos: fora do laço de eventos.
@@ -85,6 +92,8 @@ async def recuperar(
             vetoriais = await buscar(conexao, indexacao, vetores[0], limite)
             similares = _fundir(vetoriais, lexicos, limite)
     proximos = [s for s in similares if s.distancia <= corte_distancia]
+    if reranking is not None and len(proximos) > 1:
+        proximos = await _reordenar(conexao, reranking, pergunta, proximos)
     trechos = await hidratar_trechos(conexao, proximos)
     return Recuperacao(trechos, time.perf_counter() - inicio, tuple(s.distancia for s in similares))
 
@@ -96,6 +105,26 @@ def _fundir(
     distancias = {s.trecho_id: s.distancia for s in (*vetoriais, *lexicos)}
     ordem = fundir_por_rrf([[s.trecho_id for s in vetoriais], [s.trecho_id for s in lexicos]])
     return [TrechoSimilar(i, distancias[i]) for i in ordem[:limite]]
+
+
+async def _reordenar(
+    conexao: AsyncConnection,
+    reranking: Reranking,
+    pergunta: str,
+    similares: list[TrechoSimilar],
+) -> list[TrechoSimilar]:
+    textos = await textos_dos_trechos(conexao, [s.trecho_id for s in similares])
+    # Um Trecho apagado entre a busca e esta consulta sairia na hidratação, como sem o reranker.
+    presentes = [s for s in similares if s.trecho_id in textos]
+    # As 20 inferências ocupam a CPU por centenas de milissegundos: fora do laço de eventos.
+    pontuacoes = await asyncio.to_thread(
+        reranking.reordenador.pontuar, pergunta, [textos[s.trecho_id].texto for s in presentes]
+    )
+    reordenados = reordenar(presentes, pontuacoes.tolist())
+    if reranking.uma_janela_por_artigo:
+        artigos = [textos[s.trecho_id].artigo_id for s in reordenados]
+        reordenados = uma_janela_por_artigo(reordenados, artigos)
+    return reordenados
 
 
 class _CitacaoDoLLM(BaseModel):

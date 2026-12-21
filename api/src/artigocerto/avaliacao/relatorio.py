@@ -77,6 +77,10 @@ class Execucao:
     há o arquivo, ou se ele não foi lido."""
     busca: Busca = Busca.VETORIAL
     """Como a recuperação achou os Trechos (#107); os resultados de antes dela são da vetorial."""
+    reranker: str | None = None
+    """O apelido do reranker que reordenou os Trechos (#109); None sem reranker e antes dele."""
+    uma_janela_por_artigo: bool = False
+    """A variante do reranker que deixa uma janela por artigo no topo (reranking.md, seção 8)."""
 
     @property
     def so_recuperacao(self) -> bool:
@@ -127,8 +131,10 @@ def nome_do_diretorio(
     so_recuperacao: bool,
     rotulo: str | None,
     busca: Busca = Busca.VETORIAL,
+    reranker: str | None = None,
+    uma_janela_por_artigo: bool = False,
 ) -> str:
-    """Data, configuração, Conjunto, modo, busca e rótulo (docs/conceitos/avaliacao.md, 11.1).
+    """Data, configuração, Conjunto, modo, busca, reranker e rótulo (avaliacao.md, seção 11.1).
 
     `2026-12-15_indexacao-4_embeddinggemma-300m-int8_v1_corte-0.75_fumaca_recuperacao_prompt-44`.
     O id da Indexação é local do banco; o modelo, o chunking e o corte dizem a quem lê o
@@ -136,7 +142,8 @@ def nome_do_diretorio(
     Conjunto da fase 2 rodam sobre a mesma Indexação, às vezes no mesmo dia. O rótulo, quando
     há, vai no fim e separa duas execuções da mesma configuração, como um experimento de prompt.
     A busca entra antes dele (`busca-hibrida`), só quando não é a vetorial: os nomes de antes da
-    #107 continuam valendo.
+    #107 continuam valendo. O reranker entra depois da busca (`rerank-<apelido>`, e
+    `janela-por-artigo` na variante), só quando há: os nomes de antes da #109 também valem.
     """
     partes = [
         f"{quando:%Y-%m-%d}",
@@ -152,6 +159,10 @@ def nome_do_diretorio(
         partes.append("recuperacao")
     if busca is not Busca.VETORIAL:
         partes.append(f"busca-{busca}")
+    if reranker:
+        partes.append(f"rerank-{reranker}")
+        if uma_janela_por_artigo:
+            partes.append("janela-por-artigo")
     if rotulo:
         partes.append(rotulo)
     return "_".join(partes)
@@ -184,6 +195,8 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
         so_recuperacao=execucao.so_recuperacao,
         rotulo=execucao.rotulo,
         busca=execucao.busca,
+        reranker=execucao.reranker,
+        uma_janela_por_artigo=execucao.uma_janela_por_artigo,
     )
     diretorio_resultados.mkdir(parents=True, exist_ok=True)
     try:
@@ -229,7 +242,8 @@ def ler_execucao(diretorio: Path, *, com_vereditos: bool = False) -> Execucao:
     Campos que não existiam quando a execução rodou ficam None ou vazios: as Respostas fora do
     formato (antes da #41), o rótulo (antes da #65), as distâncias, o corte e o arquivo do
     modelo (antes da #68), o prompt e o que entrou nele (antes da #73). Sem a busca (antes da
-    #107), a execução é da vetorial, a única que existia.
+    #107), a execução é da vetorial, a única que existia; sem o reranker (antes da #109), a
+    execução não teve reranker.
 
     Com `com_vereditos`, lê também o `revisao.yaml`, quando há, e para se ele não fecha com a
     lista. Só o `comparar` precisa disso: uma revisão pela metade não deve travar o
@@ -301,6 +315,8 @@ def _para_json(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> dic
         "rotulo": execucao.rotulo,
         "prompt": execucao.prompt,
         "busca": execucao.busca.value,
+        "reranker": execucao.reranker,
+        "uma_janela_por_artigo": execucao.uma_janela_por_artigo,
         "corte_distancia": execucao.coleta.corte_distancia,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
         "metricas": dataclasses.asdict(execucao.metricas),
@@ -345,6 +361,8 @@ def _execucao_do_json(dados: dict[str, Any]) -> Execucao:
         rotulo=dados.get("rotulo"),
         prompt=dados.get("prompt"),
         busca=Busca(dados.get("busca", Busca.VETORIAL)),
+        reranker=dados.get("reranker"),
+        uma_janela_por_artigo=dados.get("uma_janela_por_artigo", False),
     )
 
 
@@ -380,6 +398,13 @@ def _tupla_ou_none(valor: list[str] | None) -> tuple[str, ...] | None:
     return None if valor is None else tuple(valor)
 
 
+def descrever_reranker(execucao: Execucao) -> str:
+    if execucao.reranker is None:
+        return "nenhum"
+    variante = ", uma janela por artigo no topo" if execucao.uma_janela_por_artigo else ""
+    return execucao.reranker + variante
+
+
 def descrever_chunking(indexacao: DescricaoDaIndexacao) -> str:
     parametros = ", ".join(f"{k}={v}" for k, v in sorted(indexacao.parametros.items()))
     return f"{indexacao.estrategia_chunking} ({parametros})"
@@ -397,6 +422,7 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
         f"- Busca: {execucao.busca}",
         f"- LLM: {execucao.modelo_llm or 'nenhum (modo só de recuperação)'}",
         *([f"- Prompt: {execucao.prompt}"] if execucao.prompt else []),
+        f"- Reranker: {descrever_reranker(execucao)}",
         f"- Conjunto: `{execucao.conjunto}` ({len(execucao.coleta.resultados)} Perguntas,"
         f" sha256 {execucao.hash_conjunto[:12]})",
         "",

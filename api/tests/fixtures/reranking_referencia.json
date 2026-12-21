@@ -1,0 +1,121 @@
+{
+  "como": "transformers 5.27.1, torch 2.16.0+cpu, AutoModelForSequenceClassification em float32, um par por vez, truncation='only_second', max_length=512. O modelo original de cada export, na revisão de `referencia`; o mesmo logit vale para o int8 e o float32 do export.",
+  "pares": [
+    {
+      "pergunta": "Comprei um fone pela internet e me arrependi no dia seguinte. Posso devolver?",
+      "trecho_de": "cdc:art49",
+      "trecho": "Lei nº 8.078, de 11 de setembro de 1990 (CDC) › TÍTULO I - DOS DIREITOS DO CONSUMIDOR › CAPÍTULO VI - DA PROTEÇÃO CONTRATUAL › Seção I - Disposições Gerais › Art. 49.\nO consumidor pode desistir do contrato, no prazo de 7 dias a contar de sua assinatura ou do ato de recebimento do produto ou serviço, sempre que a contratação de fornecimento de produtos e serviços ocorrer fora do estabelecimento comercial, especialmente por telefone ou a domicílio.\nParágrafo único. Se o consumidor exercitar o direito de arrependimento previsto neste artigo, os valores eventualmente pagos, a qualquer título, durante o prazo de reflexão, serão devolvidos, de imediato, monetariamente atualizados."
+    },
+    {
+      "pergunta": "Comprei um fone pela internet e me arrependi no dia seguinte. Posso devolver?",
+      "trecho_de": "cdc:art42",
+      "trecho": "Lei nº 8.078, de 11 de setembro de 1990 (CDC) › TÍTULO I - DOS DIREITOS DO CONSUMIDOR › CAPÍTULO V - DAS PRÁTICAS COMERCIAIS › Seção V - Da Cobrança de Dívidas › Art. 42.\nNa cobrança de débitos, o consumidor inadimplente não será exposto a ridículo, nem será submetido a qualquer tipo de constrangimento ou ameaça.\nParágrafo único. O consumidor cobrado em quantia indevida tem direito à repetição do indébito, por valor igual ao dobro do que pagou em excesso, acrescido de correção monetária e juros legais, salvo hipótese de engano justificável."
+    },
+    {
+      "pergunta": "Assinei um aluguel de dois anos e meio, mas comprei um apartamento e quero me mudar no décimo mês. Quanto tenho que pagar ao dono para sair antes?",
+      "trecho_de": "inquilinato:art4",
+      "trecho": "Lei nº 8.245, de 18 de outubro de 1991 (Lei do Inquilinato) › TÍTULO I - DA LOCAÇÃO › CAPÍTULO I - DISPOSIÇÕES GERAIS › Seção I - Da locação em geral › Art. 4º\nDurante o prazo estipulado para a duração do contrato, não poderá o locador reaver o imóvel alugado. Com exceção ao que estipula o § 2º do art. 54-A, o locatário, todavia, poderá devolvê-lo, pagando a multa pactuada, proporcional ao período de cumprimento do contrato, ou, na sua falta, a que for judicialmente estipulada.\nParágrafo único. O locatário ficará dispensado da multa se a devolução do imóvel decorrer de transferência, pelo seu empregador, privado ou público, para prestar serviços em localidades diversas daquela do início do contrato, e se notificar, por escrito, o locador com prazo de, no mínimo, trinta dias de antecedência."
+    },
+    {
+      "pergunta": "Assinei um aluguel de dois anos e meio, mas comprei um apartamento e quero me mudar no décimo mês. Quanto tenho que pagar ao dono para sair antes?",
+      "trecho_de": "inquilinato:art46",
+      "trecho": "Lei nº 8.245, de 18 de outubro de 1991 (Lei do Inquilinato) › TÍTULO I - DA LOCAÇÃO › CAPÍTULO II - DAS DISPOSIÇÕES ESPECIAIS › Seção I - Da locação residencial › Art. 46.\nNas locações ajustadas por escrito e por prazo igual ou superior a trinta meses, a resolução do contrato ocorrerá findo o prazo estipulado, independentemente de notificação ou aviso.\n§ 1º Findo o prazo ajustado, se o locatário continuar na posse do imóvel alugado por mais de trinta dias sem oposição do locador, presumir-se-á prorrogada a locação por prazo indeterminado, mantidas as demais cláusulas e condições do contrato.\n§ 2º Ocorrendo a prorrogação, o locador poderá denunciar o contrato a qualquer tempo, concedido o prazo de trinta dias para desocupação."
+    },
+    {
+      "pergunta": "Assinei um aluguel de dois anos e meio, mas comprei um apartamento e quero me mudar no décimo mês. Quanto tenho que pagar ao dono para sair antes?",
+      "trecho_de": "inquilinato:art59",
+      "trecho": "Lei nº 8.245, de 18 de outubro de 1991 (Lei do Inquilinato) › TÍTULO II - DOS PROCEDIMENTOS › CAPÍTULO II - DAS AÇÕES DE DESPEJO › Art. 59.\nCom as modificações constantes deste capítulo, as ações de despejo terão o rito ordinário.\n§ 1º Conceder-se-á liminar para desocupação em quinze dias, independentemente da audiência da parte contrária e desde que prestada a caução no valor equivalente a três meses de aluguel, nas ações que tiverem por fundamento exclusivo:\nI - o descumprimento do mútuo acordo (art. 9º, inciso I), celebrado por escrito e assinado pelas partes e por duas testemunhas, no qual tenha sido ajustado o prazo mínimo de seis meses para desocupação, contado da assinatura do instrumento;\nII - o disposto no inciso II do art. 47, havendo prova escrita da rescisão do contrato de trabalho ou sendo ela demonstrada em audiência prévia;\nIII - o término do prazo da locação para temporada, tendo sido proposta a ação de despejo em até trinta dias após o vencimento do contrato;\nIV - a morte do locatário sem deixar sucessor legítimo na locação, de acordo com o referido no inciso I do art. 11, permanecendo no imóvel pessoas não autorizadas por lei;\nV - a permanência do sublocatário no imóvel, extinta a locação, celebrada com o locatário.\nVI - o disposto no inciso IV do art. 9º, havendo a necessidade de se produzir reparações urgentes no imóvel, determinadas pelo poder público, que não possam ser normalmente executadas com a permanência do locatário, ou, podendo, ele se recuse a consenti-las;\nVII - o término do prazo notificatório previsto no parágrafo único do art. 40, sem apresentação de nova garantia apta a manter a segurança inaugural do contrato;\nVIII - o término do prazo da locação não residencial, tendo sido proposta a ação em até 30 (trinta) dias do termo ou do cumprimento de notificação comunicando o intento de retomada;\nIX - a falta de pagamento de aluguel e acessórios da locação no vencimento, estando o contrato desprovido de qualquer das garantias previstas no art. 37, por não ter sido contratada ou em caso de extinção ou pedido de exoneração dela, independentemente de motivo.\n§ 2º Qualquer que seja o fundamento da ação dar-se-á ciência do pedido aos sublocatários, que poderão intervir no processo como assistentes.\n§ 3º No caso do inciso IX do § 1º deste artigo, poderá o locatário evitar a rescisão da locação e elidir a liminar de desocupação se, dentro dos 15 (quinze) dias concedidos para a desocupação do imóvel e independentemente de cálculo, efetuar depósito judicial que contemple a totalidade dos valores devidos, na forma prevista no inciso II do art. 62."
+    },
+    {
+      "pergunta": "Qual é a receita de bolo de cenoura com cobertura de chocolate?",
+      "trecho_de": "cdc:art49",
+      "trecho": "Lei nº 8.078, de 11 de setembro de 1990 (CDC) › TÍTULO I - DOS DIREITOS DO CONSUMIDOR › CAPÍTULO VI - DA PROTEÇÃO CONTRATUAL › Seção I - Disposições Gerais › Art. 49.\nO consumidor pode desistir do contrato, no prazo de 7 dias a contar de sua assinatura ou do ato de recebimento do produto ou serviço, sempre que a contratação de fornecimento de produtos e serviços ocorrer fora do estabelecimento comercial, especialmente por telefone ou a domicílio.\nParágrafo único. Se o consumidor exercitar o direito de arrependimento previsto neste artigo, os valores eventualmente pagos, a qualquer título, durante o prazo de reflexão, serão devolvidos, de imediato, monetariamente atualizados."
+    }
+  ],
+  "modelos": {
+    "mmarco-mminilmv2-l12-h384-v1-int8": {
+      "referencia": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825",
+      "revisao_onnx": "1427fd652930e4ba29e8149678df786c240d8825",
+      "logits": [
+        -2.780602,
+        -6.908271,
+        -7.676687,
+        -6.824388,
+        -4.53218,
+        -8.51547
+      ],
+      "diferenca_medida": 0.739,
+      "tolerancia": 1.0
+    },
+    "mmarco-mminilmv2-l12-h384-v1": {
+      "referencia": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825",
+      "revisao_onnx": "1427fd652930e4ba29e8149678df786c240d8825",
+      "logits": [
+        -2.780602,
+        -6.908271,
+        -7.676687,
+        -6.824388,
+        -4.53218,
+        -8.51547
+      ],
+      "diferenca_medida": 4e-06,
+      "tolerancia": 0.0001
+    },
+    "gte-multilingual-reranker-base-int8": {
+      "referencia": "Alibaba-NLP/gte-multilingual-reranker-base@9ba3cad4568fc0c9299265c963d1eb11df23840d",
+      "revisao_onnx": "ee64367e35a2db0da46bb6497e13a18f8bd585cb",
+      "logits": [
+        1.546039,
+        -0.075971,
+        0.088566,
+        0.057714,
+        0.216113,
+        -3.304422
+      ],
+      "diferenca_medida": 0.945,
+      "tolerancia": 1.2
+    },
+    "gte-multilingual-reranker-base": {
+      "referencia": "Alibaba-NLP/gte-multilingual-reranker-base@9ba3cad4568fc0c9299265c963d1eb11df23840d",
+      "revisao_onnx": "ee64367e35a2db0da46bb6497e13a18f8bd585cb",
+      "logits": [
+        1.546039,
+        -0.075971,
+        0.088566,
+        0.057714,
+        0.216113,
+        -3.304422
+      ],
+      "diferenca_medida": 1.5e-05,
+      "tolerancia": 0.0001
+    },
+    "bge-reranker-v2-m3-int8": {
+      "referencia": "BAAI/bge-reranker-v2-m3@953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "revisao_onnx": "6f5ff65298512715a1e669753bc754d2bc8f367b",
+      "logits": [
+        -1.052223,
+        -7.966655,
+        -5.261516,
+        -6.170936,
+        -5.601585,
+        -10.961088
+      ],
+      "diferenca_medida": 0.304,
+      "tolerancia": 0.5
+    },
+    "bge-reranker-v2-m3": {
+      "referencia": "BAAI/bge-reranker-v2-m3@953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "revisao_onnx": "6f5ff65298512715a1e669753bc754d2bc8f367b",
+      "logits": [
+        -1.052223,
+        -7.966655,
+        -5.261516,
+        -6.170936,
+        -5.601585,
+        -10.961088
+      ],
+      "diferenca_medida": 3e-06,
+      "tolerancia": 0.0001
+    }
+  }
+}
