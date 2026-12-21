@@ -35,6 +35,7 @@ from artigocerto.avaliacao.revisao import (
     lista_de_revisao,
     modelo_de_vereditos,
 )
+from artigocerto.busca.modelos import Busca
 from artigocerto.resposta.fluxo import Citacao
 
 ROTULOS = {
@@ -77,6 +78,8 @@ class Execucao:
     revisao: Revisao | None = None
     """Os vereditos do `revisao.yaml`, lidos por `ler_execucao(com_vereditos=True)`; None se não
     há o arquivo, ou se ele não foi lido."""
+    busca: Busca = Busca.VETORIAL
+    """Como a recuperação achou os Trechos (#107); os resultados de antes dela são da vetorial."""
 
     @property
     def so_recuperacao(self) -> bool:
@@ -126,14 +129,17 @@ def nome_do_diretorio(
     corte_distancia: float | None,
     so_recuperacao: bool,
     rotulo: str | None,
+    busca: Busca = Busca.VETORIAL,
 ) -> str:
-    """Data, configuração, Conjunto, modo e rótulo (docs/conceitos/avaliacao.md, seção 11.1).
+    """Data, configuração, Conjunto, modo, busca e rótulo (docs/conceitos/avaliacao.md, 11.1).
 
     `2026-12-15_indexacao-4_embeddinggemma-300m-int8_v1_corte-0.75_fumaca_recuperacao_prompt-44`.
     O id da Indexação é local do banco; o modelo, o chunking e o corte dizem a quem lê o
     repositório qual configuração foi medida. O nome do Conjunto entra porque a fumaça e o
     Conjunto da fase 2 rodam sobre a mesma Indexação, às vezes no mesmo dia. O rótulo, quando
     há, vai no fim e separa duas execuções da mesma configuração, como um experimento de prompt.
+    A busca entra antes dele (`busca-hibrida`), só quando não é a vetorial: os nomes de antes da
+    #107 continuam valendo.
     """
     partes = [
         f"{quando:%Y-%m-%d}",
@@ -147,6 +153,8 @@ def nome_do_diretorio(
     partes.append(PurePosixPath(conjunto).stem)
     if so_recuperacao:
         partes.append("recuperacao")
+    if busca is not Busca.VETORIAL:
+        partes.append(f"busca-{busca}")
     if rotulo:
         partes.append(rotulo)
     return "_".join(partes)
@@ -178,6 +186,7 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
         corte_distancia=execucao.coleta.corte_distancia,
         so_recuperacao=execucao.so_recuperacao,
         rotulo=execucao.rotulo,
+        busca=execucao.busca,
     )
     diretorio_resultados.mkdir(parents=True, exist_ok=True)
     try:
@@ -224,7 +233,7 @@ def ler_execucao(diretorio: Path, *, com_vereditos: bool = False) -> Execucao:
     Campos que não existiam quando a execução rodou ficam None ou vazios: as Respostas fora do
     formato (antes da #41), o rótulo (antes da #65), as distâncias, o corte e o arquivo do
     modelo (antes da #68), o prompt e o que entrou nele (antes da #73) e o raciocínio do LLM
-    (antes da #110).
+    (antes da #110). Sem a busca (antes da #107), a execução é da vetorial, a única que existia.
 
     Com `com_vereditos`, lê também o `revisao.yaml`, quando há, e para se ele não fecha com a
     lista. Só o `comparar` precisa disso: uma revisão pela metade não deve travar o
@@ -296,6 +305,7 @@ def _para_json(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> dic
         "rotulo": execucao.rotulo,
         "prompt": execucao.prompt,
         "pensar_llm": execucao.pensar_llm,
+        "busca": execucao.busca.value,
         "corte_distancia": execucao.coleta.corte_distancia,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
         "metricas": dataclasses.asdict(execucao.metricas),
@@ -340,6 +350,7 @@ def _execucao_do_json(dados: dict[str, Any]) -> Execucao:
         rotulo=dados.get("rotulo"),
         prompt=dados.get("prompt"),
         pensar_llm=dados.get("pensar_llm"),
+        busca=Busca(dados.get("busca", Busca.VETORIAL)),
     )
 
 
@@ -396,6 +407,7 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
         f"- Indexação {indexacao.id}: {indexacao.modelo}, chunking {descrever_chunking(indexacao)}"
         f", criada em {indexacao.criada_em:%Y-%m-%d}",
         f"- Corte de similaridade: {formatar_corte(corte)}",
+        f"- Busca: {execucao.busca}",
         f"- LLM: {execucao.modelo_llm or 'nenhum (modo só de recuperação)'}",
         *([f"- Prompt: {execucao.prompt}"] if execucao.prompt else []),
         *(

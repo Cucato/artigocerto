@@ -23,6 +23,7 @@ from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.consultas import DescricaoDaIndexacao
 from artigocerto.avaliacao.metricas import calcular_metricas
 from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
+from artigocerto.busca.modelos import Busca
 
 INDEXACAO = DescricaoDaIndexacao(
     id=10,
@@ -199,6 +200,14 @@ def test_juntar_recusa_indexacoes_diferentes() -> None:
 def test_juntar_recusa_execucao_com_corte_menor_que_o_candidato(corte: float | None) -> None:
     with pytest.raises(CalibracaoImpossivel, match="CORTE_DISTANCIA=2"):
         juntar([execucao([PENSAO], corte=corte)], maior_corte=0.75)
+
+
+@pytest.mark.parametrize("busca", [Busca.LEXICA, Busca.HIBRIDA])
+def test_juntar_recusa_execucao_que_nao_e_da_busca_vetorial(busca: Busca) -> None:
+    outra = dataclasses.replace(execucao([BOLO]), busca=busca)
+
+    with pytest.raises(CalibracaoImpossivel, match=f"só usa a busca vetorial.*{busca}"):
+        juntar([execucao([PENSAO]), outra], maior_corte=0.75)
 
 
 def test_juntar_recusa_resultado_sem_distancias() -> None:
