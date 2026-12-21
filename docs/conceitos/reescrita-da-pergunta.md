@@ -115,7 +115,7 @@ A reescrita é um passo a mais, que pode falhar. Uma falha nunca pode virar erro
 
 O `avaliar` grava, em cada Pergunta, o motivo da volta. Uma reescrita que falha muito não é um erro escondido: aparece no resultado.
 
-Na variante `fusao`, voltar para a original quer dizer fundir a lista da Pergunta com ela mesma. O RRF de duas listas iguais devolve a mesma lista, então o resultado é a busca de hoje. Na `so`, é buscar com a Pergunta. Nas duas, a falha cai exatamente na busca sem reescrita, e não há um terceiro comportamento para testar.
+Nas duas variantes, a falha faz uma busca só, com a Pergunta, e cai exatamente na busca sem reescrita: não há um terceiro comportamento para testar. Na `fusao`, isso equivale a fundir a lista da Pergunta com ela mesma, porque o RRF de duas listas iguais devolve a mesma lista.
 
 ## 5. O que muda e o que não muda
 
@@ -143,7 +143,7 @@ A spec (#105) aponta o risco: uma Pergunta de manipulação, ou fora do Acervo, 
 
 A defesa 2 tem uma garantia que não depende do LLM. A busca vetorial é exata (ADR 0007): o 1º Trecho da busca com a Pergunta original é o Trecho mais próximo dela **no Acervo inteiro**. Chame a distância dele de d₁.
 
-- Se d₁ passa de 0,75, a Pergunta é recusada pelo corte hoje. Com a reescrita, todo Trecho que a busca trouxer está a pelo menos d₁ da Pergunta original, porque nenhum Trecho do Acervo está mais perto. Então todos passam de 0,75, e a Pergunta continua recusada pelo corte, sem chamar o LLM da Resposta. Isso vale nas duas variantes, qualquer que seja a reescrita.
+- Se d₁ passa de 0,75, a Pergunta é recusada pelo corte hoje. Com a reescrita, todo Trecho que a busca trouxer está a pelo menos d₁ da Pergunta original, porque nenhum Trecho do Acervo está mais perto. Então todos passam de 0,75, e a Pergunta continua recusada pelo corte, sem chamar o LLM da Resposta. Isso vale nas duas variantes, qualquer que seja a reescrita, e também com a busca léxica ou a híbrida, porque o argumento só usa o Trecho mais próximo do Acervo.
 - Na `fusao`, vale mais: a Recusa pelo corte é **exatamente** a de hoje. O 1º da lista da Pergunta original fica sempre entre os 20 fundidos, pela mesma conta da híbrida (`busca-lexica-e-rrf.md`, seção 6): para tirá-lo, seriam precisos 20 Trechos com pontuação maior, e só os que estão nas duas listas passam dele, que são no máximo 19.
 - Na `so`, a reescrita pode **acrescentar** uma Recusa pelo corte: se ela trouxer só Trechos longe da Pergunta original, todos ficam acima de 0,75, mesmo que a Pergunta tivesse algum Trecho perto. Isso apareceria como Recusa indevida, ou como recall menor, e a medição mostra.
 
@@ -158,7 +158,7 @@ Ou seja: **a reescrita nunca transforma uma Recusa pelo corte numa Resposta**. O
 A reescrita acrescenta, por Pergunta:
 
 - **Uma chamada ao LLM.** O prompt tem uns 380 tokens e a saída, uns 30. Na sonda da seção 3, com o modelo já carregado, a chamada levou de 0,5 a 1,4 s. A primeira chamada da sessão levou 18,6 s, porque carregou o modelo, o que a API faz uma vez só.
-- **Um embedding a mais**, o da reescrita, no mesmo lote que o da Pergunta: alguns milissegundos.
+- **Um embedding a mais**, o da reescrita: alguns milissegundos. Ele é calculado numa chamada separada da Pergunta, e não no mesmo lote, para que o vetor da Pergunta seja exatamente o de sem reescrita: num lote, a Pergunta mais curta ganha enchimento (*padding*), e uma diferença de arredondamento poderia trocar a ordem de dois Trechos quase empatados.
 - **Uma busca a mais** na `fusao`, e a consulta das distâncias até a Pergunta original nas duas: dezenas de milissegundos.
 
 Há um custo escondido. O Ollama reaproveita o processamento do começo do prompt de uma chamada para a seguinte, quando o começo é igual (o *prompt cache*). Na avaliação de hoje, o prompt de sistema da Resposta, com centenas de tokens, se repete de uma Pergunta para a outra. Com a reescrita no meio, a chamada anterior passa a ser a da reescrita, com outro prompt de sistema, e o da Resposta pode ter de ser processado de novo. Isso aparece na latência do LLM da Resposta, e não na da reescrita, e a comparação com a linha de base mostra.
@@ -167,7 +167,7 @@ A spec (#105) recomenda que a Pergunta inteira fique abaixo de 20 s no p95 com o
 
 ## 8. O que o `avaliar` grava
 
-- `avaliar --reescrita so|fusao`. Sem a opção, nada muda. A reescrita funciona com qualquer `--busca`, mas só a vetorial é medida.
+- `avaliar --reescrita so|fusao`. Sem a opção, nada muda. A reescrita funciona com qualquer `--busca`, mas só a vetorial é medida. Com a híbrida, a `fusao` funde duas vezes, e a Recusa pelo corte deixa de ser exatamente a de sem reescrita; continua valendo que a reescrita nunca tira uma Recusa pelo corte (seção 6).
 - A reescrita roda também no `--so-recuperacao`: o LLM é chamado só para reescrever, e não para responder.
 - O resultado grava a variante (`"reescrita": "so"`, ou `null`), e o nome do diretório ganha `reescrita-so` ou `reescrita-fusao`, depois da busca e antes do rótulo. Sem reescrita, o nome não muda, e os nomes antigos continuam valendo.
 - Cada Pergunta grava o texto reescrito, a latência da reescrita e, quando a reescrita falha, o motivo. As métricas ganham a latência da reescrita no p50 e no p95.
@@ -221,7 +221,14 @@ A condição 3 é a mais dura de propósito. Uma única não respondível que vi
 
 ## 11. O que a medição mostrou
 
-Preenchida depois da medição.
+Os números completos e a decisão estão no ADR 0014; as tabelas do `comparar`, em `dados/avaliacao/resultados/2026-12-21_comparacao-reescrita-*`.
+
+- **A reescrita nunca falhou.** As 54 Perguntas saíram com um JSON válido, e a seção 4 não foi exercitada fora dos testes.
+- **O qwen3 8B tira a história, mas não troca o vocabulário.** A consulta de `fiador-e-deposito-juntos` ainda diz "fiador" e "depósito", e a de `retirar-a-queixa-do-soco` ainda diz "retirar a queixa". A regra 2 do prompt pede o que o modelo não sabe: que a lei chama o depósito de caução.
+- **Às vezes a história é a dúvida.** Em `advogado-no-pequenas-causas`, a consulta perdeu a pergunta sobre o advogado, e o art. 9º caiu do 1º para o 6º lugar na `fusao` e saiu dos 20 na `so`.
+- **A `so` piora a busca** (MRR das 42 de 0,81 para 0,73; ganha em 4 Perguntas, perde em 11). **A `fusao` quase empata** (0,80; ganha em 6, perde em 4), mas perde uma Pergunta no recall@5 e não ganha nenhuma. Pela regra da seção 9.1, nenhuma das duas passa.
+- **A seção 6 se confirmou.** A Recusa pelo corte não mudou em nenhuma Pergunta. No `avaliar` completo da `fusao`, as 12 não respondíveis continuaram em Recusa, inclusive `advogado-e-o-chuveiro`, que a reescrita "limpou" apesar da regra 4: o LLM da Resposta viu a Pergunta original e recusou.
+- **A latência estoura o teto da seção 7.** A reescrita leva 1,1 s sozinha e 1,7 s no p50 quando se alterna com a Resposta, e o LLM da Resposta ficou 2,2 s mais lento. O total passa de 20 s no p95 (23,0 s no Conjunto e 27,0 s na fumaça), medido com o agente da #109 usando a CPU ao mesmo tempo.
 
 ## 12. Para conseguir explicar numa entrevista
 
