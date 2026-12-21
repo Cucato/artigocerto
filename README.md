@@ -8,7 +8,7 @@ Perguntas sobre leis federais brasileiras, em linguagem do dia a dia, com uma Re
   <sub>No iPhone, pelo Tailscale Funnel. A espera do LLM, de uns 13 s, está acelerada 8 vezes.</sub>
 </p>
 
-A fase 1 cobre 4 Normas: o Código de Defesa do Consumidor, o Decreto do Comércio Eletrônico (7.962/2013), a Lei do Inquilinato e a LGPD. A spec está na [issue #1](https://github.com/Cucato/artigocerto/issues/1), o vocabulário em [GLOSSARY.md](GLOSSARY.md) e os conceitos do núcleo do RAG, com exemplos do próprio Acervo, em [`docs/conceitos/`](docs/conceitos/).
+O Acervo tem 19 Normas, agrupadas por assunto: consumo, trabalho e previdência, moradia e família, saúde, direitos de grupos, trânsito, internet e dados, e acesso à Justiça ([`dados/normas.yaml`](dados/normas.yaml)). A fase 1 montou o RAG de ponta a ponta com 4 delas ([issue #1](https://github.com/Cucato/artigocerto/issues/1)); a fase 2 trouxe as outras 15, um Conjunto de avaliação de 43 Perguntas e uma escolha medida para o modelo de embedding, o índice, o chunking, o corte de similaridade e o prompt ([issue #56](https://github.com/Cucato/artigocerto/issues/56)). O vocabulário está em [GLOSSARY.md](GLOSSARY.md) e os conceitos do núcleo do RAG, com exemplos do próprio Acervo, em [`docs/conceitos/`](docs/conceitos/).
 
 ## Como funciona
 
@@ -42,29 +42,66 @@ No navegador, o front (React) e a API (FastAPI) ficam na mesma origem, atrás do
 
 ## Resultados da avaliação
 
-Linha de base da fase 1, sobre 10 Perguntas de fumaça escritas como uma pessoa perguntaria: 6 respondíveis e 4 que devem terminar em Recusa (fora do assunto, lei estadual, Norma ainda não ingerida e tentativa de manipulação). Execução de [2026-12-10](dados/avaliacao/resultados/2026-12-10_indexacao-3/resultados.md), com EmbeddingGemma 300M int8, chunking v1 e qwen3 8B no Ollama local:
+Números da Indexação ativa ao fim da fase 2, a 14: EmbeddingGemma 300M int8, chunking v1, 19 Normas em 4.739 Trechos, corte de similaridade de 0,75, prompt `base` e qwen3 8B no Ollama local. Execuções de 2026-12-21 no [Conjunto da fase 2](dados/avaliacao/resultados/2026-12-21_indexacao-14_embeddinggemma-300m-int8_v1_corte-0.75_conjunto-fase-2/resultados.md) (43 Perguntas: 35 respondíveis e 8 que devem terminar em Recusa, 2 de cada Tipo) e na [fumaça](dados/avaliacao/resultados/2026-12-21_indexacao-14_embeddinggemma-300m-int8_v1_corte-0.75_fumaca/resultados.md) (11 Perguntas: 7 respondíveis e 4 não respondíveis):
 
-| Métrica | Valor | O que mede |
-| --- | ---: | --- |
-| recall@5 | 0,67 | o artigo esperado aparece entre os 5 primeiros Trechos |
-| MRR | 0,62 | em que posição o primeiro artigo esperado aparece |
-| Acerto de artigo | 0,83 | a Resposta cita um artigo esperado |
-| Acerto de Dispositivo | 0,50 | a Resposta cita o parágrafo ou inciso exato |
-| Citações inválidas | 0 | ids inventados pelo LLM, descartados pela validação |
-| Respostas fora do formato | 0 | ids no texto, marcador sem Citação ou sem marcador |
-| Recusa correta | 1,00 | as 4 não respondíveis terminaram em Recusa |
-| Recusa indevida | 0,17 | 1 das 6 respondíveis terminou em Recusa |
-| Busca p50 / p95 | 145 / 448 ms | embedding da Pergunta e busca exata |
-| LLM p50 / p95 | 13,7 / 20,9 s | só as Perguntas em que o LLM foi chamado |
+| Métrica | Conjunto | Fumaça | O que mede |
+| --- | ---: | ---: | --- |
+| recall@5 | 0,89 | 0,71 | o artigo esperado aparece entre os 5 primeiros Trechos |
+| MRR | 0,84 | 0,64 | em que posição o primeiro artigo esperado aparece |
+| Acerto de artigo | 0,86 | 0,86 | a Resposta cita um artigo esperado |
+| Acerto de Dispositivo | 0,69 | 0,43 | a Resposta cita o parágrafo ou inciso exato |
+| Citações inválidas | 1 | 1 | ids inventados pelo LLM, descartados pela validação |
+| Respostas fora do formato | 1 | 0 | ids no texto, marcador sem Citação ou sem marcador |
+| Recusa correta | 1,00 | 1,00 | as não respondíveis terminaram em Recusa |
+| Recusa indevida | 0,03 | 0,14 | 1 respondível terminou em Recusa, nos dois |
+| Respostas contrárias aos decisivos | 8 de 25, na revisão de 19/12 | — | a Resposta diz o contrário do Dispositivo que decide a dúvida ([#44](https://github.com/Cucato/artigocerto/issues/44)) |
+| Busca p50 / p95 | 106 / 126 ms | 98 / 166 ms | embedding da Pergunta e busca exata |
+| LLM p50 / p95 | 14,2 / 16,5 s | 12,5 / 15,3 s | só as Perguntas em que o LLM foi chamado |
 
-Com 6 Perguntas respondíveis, cada uma vale 17 pontos percentuais: a fase 2 sobe o Conjunto para cerca de 40. Métricas e decisões de cálculo em [`docs/conceitos/avaliacao.md`](docs/conceitos/avaliacao.md).
+A Indexação 14 tem a mesma configuração da 10, onde rodaram os experimentos, mais as Correções de fonte da 2ª rodada (#95), que mudaram o texto de 63 artigos. As métricas são as mesmas nas duas, e 41 das 43 Respostas do Conjunto se repetiram palavra por palavra ([comparação](dados/avaliacao/resultados/2026-12-21_comparacao-indexacao-final-conjunto.md)). Métricas e decisões de cálculo em [`docs/conceitos/avaliacao.md`](docs/conceitos/avaliacao.md).
 
-O que a avaliação já mostrou, registrado para a fase 2:
+### Da fase 1 para a fase 2
 
-- A busca se prende à história contada na Pergunta, e não à dúvida ([#46](https://github.com/Cucato/artigocerto/issues/46)).
-- O corte de similaridade só barra o que está claramente fora do assunto; as outras Recusas vêm do LLM ([#45](https://github.com/Cucato/artigocerto/issues/45)).
-- Uma Resposta pode contrariar a lei citando artigos válidos, e nenhuma métrica de Citação percebe ([#44](https://github.com/Cucato/artigocerto/issues/44)).
-- A API chega a 692 MB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)). Era 1,6 GB antes da [#57](https://github.com/Cucato/artigocerto/issues/57).
+Só as Perguntas de fumaça atravessam as duas fases ([comparação](dados/avaliacao/resultados/2026-12-21_comparacao-fase-1-fase-2-fumaca.md)), e mesmo elas mudaram: `aviso-previo-na-demissao` era de Norma não ingerida e virou respondível pela CLT, e entrou `furto-de-celular`, sobre o Código Penal.
+
+| | Fase 1 | Fase 2 |
+| --- | ---: | ---: |
+| Normas / Trechos | 4 / 301 | 19 / 4.739 |
+| Perguntas de fumaça (respondíveis) | 10 (6) | 11 (7) |
+| recall@5 | 0,67 (4 de 6) | 0,71 (5 de 7) |
+| MRR | 0,62 | 0,64 |
+| Acerto de artigo | 0,83 (5 de 6) | 0,86 (6 de 7) |
+| Acerto de Dispositivo | 0,50 (3 de 6) | 0,43 (3 de 7) |
+| Recusa correta | 1,00 | 1,00 |
+| Recusa indevida | 0,17 (1 de 6) | 0,14 (1 de 7) |
+| Busca p95 | 448 ms | 166 ms |
+| LLM p50 | 13,7 s | 12,5 s |
+
+Com o Acervo 16 vezes maior, a busca não piorou nas Perguntas antigas, mas também não melhorou: o artigo esperado ficou na mesma posição em 5 das 6 respondíveis da fase 1, e `celular-parado-na-assistencia` caiu de 2º para 4º. A diferença no recall@5 é a Pergunta do aviso prévio, que antes não tinha resposta. O ganho da fase 2 é de cobertura e de escolhas justificadas, não de qualidade da busca. As latências foram medidas com cargas diferentes na máquina: fica só a ordem de grandeza.
+
+### O que cada experimento decidiu
+
+Todos no Conjunto da fase 2, com uma variável por vez, cada alternativa numa Indexação ao lado da ativa ([ADR 0004](docs/adr/0004-indexacoes-lado-a-lado.md)). "Ganhar" e "perder" contam as Perguntas em que uma alternativa fica melhor ou pior que a outra, com a chance de ser acaso pelo teste de sinal.
+
+| Escolha | Comparada com | O que decidiu | ADR |
+| --- | --- | --- | --- |
+| EmbeddingGemma 300M int8 | o mesmo em float32, multilingual-e5 base e small, Arctic Embed M v2.0 | recall@5 de 0,88, igual ao float32; os outros ficaram de 0,44 a 0,68 e perderam de 7 a 15 Perguntas, sem ganhar nenhuma (p ≤ 0,016) | [0006](docs/adr/0006-embeddinggemma-int8-continua.md) |
+| Busca exata | índice HNSW do pgvector | a exata leva 24 ms no p95 e acerta sempre; o HNSW economiza uns 20 ms numa Resposta de 15 s | [0007](docs/adr/0007-busca-exata-sem-indice-hnsw.md) |
+| Chunking v1 | v1 sem cabeçalho; ingênuo, janelas de 200 tokens | o recall@5 empata, mas o ingênuo põe o artigo certo mais atrás (MRR de 0,84 para 0,69) e corta o sentido | [0008](docs/adr/0008-chunking-v1-continua.md) |
+| Corte de 0,75 | 7 cortes e 5 limites da diferença entre o 1º e o 10º Trecho | nenhuma regra separa respondível de não respondível sem barrar respondível; sem corte, o LLM recusou as 11 não respondíveis, e o corte fica como economia | [0009](docs/adr/0009-corte-de-similaridade-continua-em-0-75.md) |
+| Prompt `base` | `base` com a regra dos limites | 8 contrárias caíram para 6 (p = 0,625), mas a variante respondeu uma Pergunta de manipulação | [0010](docs/adr/0010-prompt-base-continua.md) |
+
+### Limites desses números
+
+- **O Conjunto só detecta diferenças grandes.** Com 35 respondíveis, cada Pergunta vale 3 pontos percentuais, e o teste de sinal precisa de 6 a 0 para ficar abaixo de 5%. "Continua" nos cinco ADRs quer dizer que nenhuma alternativa ganhou de forma detectável, não que a escolha atual seja a melhor possível.
+- **O mesmo Conjunto escolheu e mediu.** Não há um conjunto separado só para o número final. Como as escolhas mantiveram o que já existia, o risco de ajustar ao Conjunto é pequeno, mas os números tendem a ser otimistas para Perguntas novas.
+- **As Respostas contrárias vêm de uma revisão cega feita por um subagente do Claude Code**, ainda a conferir por uma pessoa (`revisao.yaml`, ao lado de cada resultado).
+
+### O que continua aberto
+
+- Uma Resposta pode contrariar a lei citando artigos válidos: 8 de 25 com decisivo. Em 6, o decisivo estava no prompt e o LLM respondeu o contrário; em 2, a busca não o trouxe. Fica para a fase 3 ([#44](https://github.com/Cucato/artigocerto/issues/44)).
+- A busca se prende à história contada na Pergunta, e não à dúvida. Nem o modelo de embedding nem o chunking resolveram; a fase 3 testa a reescrita da Pergunta e a busca híbrida ([#46](https://github.com/Cucato/artigocerto/issues/46)).
+- A API chega a 692 MB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)).
 
 ## Decisões
 
@@ -76,6 +113,10 @@ O que a avaliação já mostrou, registrado para a fase 2:
 | [0004](docs/adr/0004-indexacoes-lado-a-lado.md) | Indexações lado a lado numa coluna `vector` sem dimensão |
 | [0005](docs/adr/0005-embedding-em-processo-com-onnx.md) | Embedding dentro do processo com ONNX Runtime, não no Ollama |
 | [0006](docs/adr/0006-embeddinggemma-int8-continua.md) | O EmbeddingGemma 300M int8 continua como modelo de embedding, medido contra o float32, o multilingual-e5 e o Arctic Embed |
+| [0007](docs/adr/0007-busca-exata-sem-indice-hnsw.md) | Busca exata, sem índice HNSW, enquanto ela couber no orçamento |
+| [0008](docs/adr/0008-chunking-v1-continua.md) | O chunking v1 continua, com o cabeçalho de contexto |
+| [0009](docs/adr/0009-corte-de-similaridade-continua-em-0-75.md) | O corte de similaridade continua em 0,75, como economia e não como defesa |
+| [0010](docs/adr/0010-prompt-base-continua.md) | O prompt `base` continua; a regra dos limites fica medida e guardada |
 
 ## Como rodar
 
@@ -194,7 +235,7 @@ uv run python -m artigocerto calibrar-corte ../dados/avaliacao/resultados/<execu
 
 O `calibrar-corte` simula regras de Recusa sobre as distâncias gravadas, sem o banco e sem o LLM: o corte pela distância do 1º Trecho, o limite da diferença entre o 1º e o 10º e os dois juntos. Para cada regra, conta as não respondíveis e as respondíveis barradas e as respondíveis que passam sem o artigo esperado; também mostra a distribuição das duas medidas por Tipo de pergunta. Ele junta execuções da mesma Indexação, cada Pergunta uma vez, e recusa uma execução com corte menor que o maior candidato (0,75), porque os Trechos acima do corte dela não foram gravados: rode o `avaliar` sem corte (`CORTE_DISTANCIA=2`). O corte continua em 0,75 (ADR 0009); o conceito está em [`docs/conceitos/corte-de-similaridade.md`](docs/conceitos/corte-de-similaridade.md).
 
-O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa e põe a tabela de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
+O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa com a configuração de produção, roda o Conjunto da fase 2 e a fumaça, e põe as tabelas de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
 
 ## Desenvolvimento
 
