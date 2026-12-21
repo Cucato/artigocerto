@@ -3,7 +3,7 @@
 - Indexação 14: onnx-community/embeddinggemma-300m-ONNX@5090578d9565bb06545b4552f76e6bc2c93e4a66, chunking v1 (limite_artigo=800, tamanho_janela=400), criada em 2026-12-21
 - Corte de similaridade: 0,75
 - Busca: vetorial
-- Reescrita da Pergunta: so, com qwen3:8b-q4_K_M
+- Reescrita da Pergunta: so, com qwen3:8b-q4_K_M; falhou em 0 Perguntas, que buscaram com a Pergunta original
 - LLM: nenhum (modo só de recuperação)
 - Conjunto: `dados/avaliacao/fumaca.yaml` (11 Perguntas, sha256 e07379a9550e)
 

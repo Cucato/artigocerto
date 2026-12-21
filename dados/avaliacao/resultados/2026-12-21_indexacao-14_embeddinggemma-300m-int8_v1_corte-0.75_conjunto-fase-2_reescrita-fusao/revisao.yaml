@@ -1,0 +1,81 @@
+# Vereditos da revisão das Respostas com decisivos
+# (docs/conceitos/avaliacao.md, seção 12). A lista está em
+# revisao.md, ao lado. Troque cada `pendente` por respeita, contraria ou
+# nao_responde, e escreva uma nota quando o caso não for óbvio.
+revisor: null
+respostas:
+  "geladeira-com-defeito-e-o-fabricante":
+    veredito: pendente
+    nota: null
+  "tenis-que-nao-serviu-na-loja":
+    veredito: pendente
+    nota: null
+  "transferido-de-cidade-no-aluguel":
+    veredito: pendente
+    nota: null
+  "seis-meses-de-deposito":
+    veredito: pendente
+    nota: null
+  "apagar-meus-dados-da-empresa":
+    veredito: pendente
+    nota: null
+  "divida-do-cartao-do-pai-falecido":
+    veredito: pendente
+    nota: null
+  "pedi-as-contas-e-o-aviso":
+    veredito: pendente
+    nota: null
+  "vender-as-ferias-inteiras":
+    veredito: pendente
+    nota: null
+  "aviso-previo-com-tres-anos-de-empresa":
+    veredito: pendente
+    nota: null
+  "duas-cervejas-e-a-blitz":
+    veredito: pendente
+    nota: null
+  "onibus-de-graca-aos-62":
+    veredito: pendente
+    nota: null
+  "plano-de-saude-aos-70":
+    veredito: pendente
+    nota: null
+  "bico-noturno-aos-15":
+    veredito: pendente
+    nota: null
+  "viagem-sozinho-aos-14":
+    veredito: pendente
+    nota: null
+  "taxa-extra-para-aluno-autista":
+    veredito: pendente
+    nota: null
+  "retirar-a-queixa-do-soco":
+    veredito: pendente
+    nota: null
+  "carencia-no-pronto-socorro":
+    veredito: pendente
+    nota: null
+  "diabetes-antes-do-plano":
+    veredito: pendente
+    nota: null
+  "fgts-na-justa-causa":
+    veredito: pendente
+    nota: null
+  "espera-para-cancelar-a-internet":
+    veredito: pendente
+    nota: null
+  "retencao-antes-de-cancelar":
+    veredito: pendente
+    nota: null
+  "foto-intima-sem-ordem-de-juiz":
+    veredito: pendente
+    nota: null
+  "streaming-mais-lento":
+    veredito: pendente
+    nota: null
+  "casa-unica-e-divida-no-banco":
+    veredito: pendente
+    nota: null
+  "fiador-do-primo":
+    veredito: pendente
+    nota: null
