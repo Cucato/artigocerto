@@ -5,6 +5,7 @@
 | Modelo de embedding | embeddinggemma-300m-int8, 768 dim., sha256 39e68d57 | embeddinggemma-300m-int8, 768 dim., sha256 39e68d57 | embeddinggemma-300m-int8, 768 dim., sha256 39e68d57 | embeddinggemma-300m-int8, 768 dim., sha256 39e68d57 | embeddinggemma-300m-int8, 768 dim., sha256 39e68d57 | embeddinggemma-300m-int8, 768 dim., sha256 39e68d57 |
 | Chunking | v1 (limite_artigo=800, tamanho_janela=400) | v1 (limite_artigo=800, tamanho_janela=400) | v1 (limite_artigo=800, tamanho_janela=400) | v1 (limite_artigo=800, tamanho_janela=400) | v1 (limite_artigo=800, tamanho_janela=400) | v1 (limite_artigo=800, tamanho_janela=400) |
 | Corte de similaridade | 0,75 | 0,75 | 0,75 | 0,75 | 0,75 | 0,75 |
+| Busca | vetorial | vetorial | vetorial | vetorial | vetorial | vetorial |
 | Reranker | nenhum | mmarco-mminilmv2-l12-h384-v1-int8 | gte-multilingual-reranker-base-int8 | bge-reranker-v2-m3-int8 | bge-reranker-v2-m3 | bge-reranker-v2-m3, uma janela por artigo no topo |
 | LLM | nenhum (só recuperação) | nenhum (só recuperação) | nenhum (só recuperação) | nenhum (só recuperação) | nenhum (só recuperação) | nenhum (só recuperação) |
 | Prompt | — | — | — | — | — | — |
