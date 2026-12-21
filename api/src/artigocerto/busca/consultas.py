@@ -112,6 +112,64 @@ async def buscar_similares(
     return [TrechoSimilar(*linha) for linha in await cursor.fetchall()]
 
 
+# Busca léxica (#107), medida contra a vetorial (docs/conceitos/busca-lexica-e-rrf.md).
+#
+# - O `tsvector` é calculado na própria consulta, sem coluna nem índice: o experimento não muda o
+#   esquema. Custa uns 300 ms com 4.739 Trechos; uma coluna gerada com índice GIN tiraria isso.
+# - A consulta é o OU dos lexemas da Pergunta (seção 3): o `plainto_tsquery` normaliza e tira as
+#   palavras vazias, e a troca de ' & ' por ' | ' no texto dele só troca os operadores, porque
+#   cada lexema vem entre aspas e nenhum tem espaço. O E de todos os termos de uma Pergunta longa
+#   não casaria nenhum Trecho.
+# - A ordem é o `ts_rank` com a normalização 1 (divide por 1 + log do tamanho do Trecho), sem IDF:
+#   não é BM25 (seção 4). O id desfaz o empate, para a lista ser sempre a mesma.
+# - Cada Trecho sai com a distância vetorial até a Pergunta, para o corte de similaridade valer
+#   também para ele (seção 6). Dimensão e Indexação são literais, como em `_SIMILARES`.
+_LEXICOS = sql.SQL("""
+WITH consulta AS (
+    SELECT replace(plainto_tsquery('portuguese', %(texto)s)::text, ' & ', ' | ')::tsquery AS q
+)
+SELECT t.id, t.embedding::vector({dimensao}) <=> %(pergunta)s AS distancia
+FROM trecho t
+CROSS JOIN consulta
+CROSS JOIN LATERAL to_tsvector('portuguese', t.texto) AS documento
+WHERE t.indexacao_id = {indexacao} AND documento @@ consulta.q
+ORDER BY ts_rank(documento, consulta.q, 1) DESC, t.id
+LIMIT %(limite)s
+""")
+
+
+async def buscar_lexicos(
+    conexao: AsyncConnection,
+    indexacao: IndexacaoAtiva,
+    texto_pergunta: str,
+    vetor_pergunta: Vetores,
+    limite: int = 20,
+) -> list[TrechoSimilar]:
+    """Os `limite` Trechos da Indexação com mais palavras da Pergunta, do mais ao menos relevante.
+
+    Núcleo do RAG (#107). Conceito em docs/conceitos/busca-lexica-e-rrf.md.
+
+    - Palavras pela configuração `portuguese` do PostgreSQL: minúsculas, sem palavras vazias e
+      reduzidas ao radical. Junta flexões ("fiadores" e "fiador"), não sinônimos.
+    - Uma Pergunta sem nenhuma palavra do Acervo, ou só com palavras vazias, dá uma lista vazia,
+      sem erro (o PostgreSQL só avisa, num NOTICE, que a consulta ficou vazia).
+    - A `distancia` de cada Trecho é a de cosseno até `vetor_pergunta`, como em
+      `buscar_similares`; a ordem não é por ela.
+    """
+    if vetor_pergunta.shape != (indexacao.dimensao,):
+        raise ValueError(
+            f"vetor da Pergunta com forma {vetor_pergunta.shape}, "
+            f"mas a Indexação {indexacao.id} tem dimensão {indexacao.dimensao}"
+        )
+    consulta = _LEXICOS.format(
+        dimensao=sql.Literal(indexacao.dimensao), indexacao=sql.Literal(indexacao.id)
+    )
+    cursor = await conexao.execute(
+        consulta, {"texto": texto_pergunta, "pergunta": vetor_pergunta, "limite": limite}
+    )
+    return [TrechoSimilar(*linha) for linha in await cursor.fetchall()]
+
+
 _HIDRATAR = """
 SELECT t.id, n.urn, n.nome_oficial, n.slug, a.id_local, a.rotulo, a.contexto,
        d.id_local, d.tipo, d.rotulo, d.texto_vigente, d.ordem
