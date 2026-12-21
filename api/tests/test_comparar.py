@@ -502,6 +502,22 @@ def test_comparar_mostra_o_prompt_e_a_revisao_dos_decisivos() -> None:
     )
 
 
+def test_comparar_mostra_se_o_raciocinio_do_llm_estava_ligado() -> None:
+    tabela = comparar(
+        [
+            ("ligado", dataclasses.replace(uma_execucao(), pensar_llm=True)),
+            ("desligado", dataclasses.replace(uma_execucao(), pensar_llm=False)),
+            ("sem LLM", dataclasses.replace(uma_execucao(), modelo_llm=None)),
+            ("antigo", ler_execucao(ANTIGO)),
+        ]
+    )
+
+    # Antes da #110 o padrão era desligado, mas o arquivo não diz: "não registrado".
+    assert linha(tabela, "Raciocínio do LLM") == (
+        "| Raciocínio do LLM | ligado | desligado | — | não registrado |"
+    )
+
+
 def test_resposta_contraria_que_vira_recusa_conta_como_ganho_na_revisao() -> None:
     base = com_decisivo(uma_execucao(), Veredito.CONTRARIA)
     recusada = com_decisivo(uma_execucao(), Veredito.RESPEITA)

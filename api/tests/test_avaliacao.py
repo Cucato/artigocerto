@@ -41,7 +41,7 @@ from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
 from artigocerto.busca.modelos import TrechoRecuperado
-from artigocerto.config import RAIZ_REPOSITORIO
+from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
 from artigocerto.resposta.fluxo import Citacao, gerar
 from artigocerto.resposta.llm import LLMRoteirizado, Mensagem
 from artigocerto.resposta.prompt import REGRA_DOS_LIMITES, montar_prompt
@@ -1097,6 +1097,68 @@ def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
     # O LLM recusou: a Pergunta aparece na lista, como Recusa, e não há o que revisar.
     assert "**Recusa**, fora da revisão." in (destino / ARQUIVO_LISTA).read_text(encoding="utf-8")
     assert ler_execucao(destino, com_vereditos=True).revisao == Revisao(None, {}, {})
+
+
+@pytest.mark.parametrize("pensar", [True, False], ids=["ligado", "desligado"])
+def test_avaliar_grava_se_o_raciocinio_do_llm_estava_ligado(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pensar: bool
+) -> None:
+    conjunto = tmp_path / "arrependimento.yaml"
+    conjunto.write_text(
+        "perguntas:\n"
+        "  - id: arrependimento\n"
+        "    pergunta: Comprei pela internet e me arrependi, posso devolver?\n"
+        "    tipo: respondivel\n"
+        "    artigos: [cdc:art49]\n"
+        "    decisivos: [cdc:art49_par1u]\n",
+        encoding="utf-8",
+    )
+    configuracoes: list[Configuracao] = []
+
+    def llm_do_comando(configuracao: Configuracao) -> LLMDoComando:
+        configuracoes.append(configuracao)
+        return LLMDoComando([saida_do_llm(False)])
+
+    monkeypatch.setenv("DATABASE_URL", banco_indexado)
+    monkeypatch.setenv("CORTE_DISTANCIA", "2.0")
+    monkeypatch.setenv("PENSAR_LLM", "true" if pensar else "false")
+    monkeypatch.setattr(
+        "artigocerto.__main__._embedder_da_indexacao", lambda *_: VetorizadorFalso()
+    )
+    monkeypatch.setattr("artigocerto.__main__.criar_llm", llm_do_comando)
+    argumentos = ["avaliar", "--conjunto", str(conjunto), "--rotulo", "pensar"]
+    argumentos += ["--resultados", str(tmp_path / "resultados")]
+
+    resultado = CliRunner().invoke(app, argumentos)
+
+    assert resultado.exit_code == 0, resultado.output
+    # O LLM recebe a mesma configuração que o resultado grava.
+    assert [c.pensar_llm for c in configuracoes] == [pensar]
+    (destino,) = (tmp_path / "resultados").iterdir()
+    assert destino.name.endswith("_pensar")
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["pensar_llm"] is pensar
+    assert ler_execucao(destino).pensar_llm is pensar
+    descricao = "ligado" if pensar else "desligado"
+    tabela = (destino / "resultados.md").read_text(encoding="utf-8")
+    assert f"- Raciocínio do LLM: {descricao}" in tabela
+    assert f"raciocínio {descricao}," in (destino / ARQUIVO_LISTA).read_text(encoding="utf-8")
+
+
+def test_so_recuperacao_e_execucao_antiga_nao_registram_o_raciocinio(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    codigo, saida = avaliar_bolo(banco_indexado, tmp_path, monkeypatch)
+    assert codigo == 0, saida
+    (destino,) = (tmp_path / "resultados").iterdir()
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["pensar_llm"] is None
+    assert "Raciocínio" not in (destino / "resultados.md").read_text(encoding="utf-8")
+
+    # Um resultado de antes da #110, sem o campo: None, e não "desligado".
+    del dados["pensar_llm"]
+    (destino / "resultados.json").write_text(json.dumps(dados), encoding="utf-8")
+    assert ler_execucao(destino).pensar_llm is None
 
 
 @pytest.mark.parametrize(

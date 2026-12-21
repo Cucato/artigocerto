@@ -488,6 +488,7 @@ def avaliar(
         metricas=calcular_metricas(coleta.resultados),
         rotulo=rotulo,
         prompt=None if so_recuperacao else variante,
+        pensar_llm=None if so_recuperacao else configuracao.pensar_llm,
     )
     try:
         destino = gravar_resultados(diretorio_resultados, execucao)
