@@ -15,11 +15,13 @@ from pydantic import BaseModel, Field, ValidationError
 from artigocerto.busca.consultas import (
     IndexacaoAtiva,
     TrechoSimilar,
+    buscar_lexicos,
     buscar_similares,
     hidratar_trechos,
 )
 from artigocerto.busca.embedding import Vetores, Vetorizador
-from artigocerto.busca.modelos import TrechoRecuperado
+from artigocerto.busca.fusao import fundir_por_rrf
+from artigocerto.busca.modelos import Busca, TrechoRecuperado
 from artigocerto.resposta.llm import ESQUEMA_SAIDA_LLM, LLM, Mensagem, SaidaInvalidaDoLLM
 from artigocerto.resposta.prompt import montar_prompt
 
@@ -40,12 +42,14 @@ Montador = Callable[[str, Sequence[TrechoRecuperado]], list[Mensagem]]
 @dataclass(frozen=True)
 class Recuperacao:
     trechos: list[TrechoRecuperado]
-    """Do mais próximo ao mais distante da Pergunta; só os que passaram do corte."""
+    """Na ordem da busca (na vetorial, do mais próximo ao mais distante da Pergunta); só os que
+    passaram do corte."""
     segundos: float
     """Embedding da Pergunta, consulta e hidratação."""
     distancias: tuple[float, ...] = ()
-    """Distâncias de tudo o que a busca devolveu, antes do corte (#68): a avaliação as grava
-    para calibrar o corte, inclusive quando ele barra a Pergunta inteira."""
+    """Distâncias de tudo o que a busca devolveu, na ordem dela e antes do corte (#68): a
+    avaliação as grava para calibrar o corte, inclusive quando ele barra a Pergunta inteira.
+    Na léxica e na híbrida, a ordem não é por distância (#107)."""
 
 
 async def recuperar(
@@ -56,14 +60,42 @@ async def recuperar(
     limite: int = LIMITE_TRECHOS,
     buscar: Buscador = buscar_similares,
     corte_distancia: float = CORTE_DISTANCIA,
+    busca: Busca = Busca.VETORIAL,
 ) -> Recuperacao:
+    """Embedding da Pergunta, busca, corte de similaridade e hidratação.
+
+    `buscar` é a busca vetorial, trocável nos testes; ela roda na vetorial e na híbrida. A
+    léxica é sempre `buscar_lexicos`, e a híbrida pede as duas com o mesmo `limite`.
+
+    O corte vale para cada Trecho, pela distância vetorial, em qualquer `busca`: sem nenhum
+    Trecho dentro dele, a lista fica vazia e a Pergunta vira Recusa sem o LLM. Na híbrida, a
+    Recusa é sempre a da vetorial, porque o 1º da vetorial fica entre os fundidos
+    (docs/conceitos/busca-lexica-e-rrf.md, seção 6).
+    """
     inicio = time.perf_counter()
     # O embedding ocupa a CPU por dezenas de milissegundos: fora do laço de eventos.
     vetores = await asyncio.to_thread(vetorizador.vetorizar_perguntas, [pergunta])
-    similares = await buscar(conexao, indexacao, vetores[0], limite)
+    if busca is Busca.VETORIAL:
+        similares = await buscar(conexao, indexacao, vetores[0], limite)
+    else:
+        lexicos = await buscar_lexicos(conexao, indexacao, pergunta, vetores[0], limite)
+        if busca is Busca.LEXICA:
+            similares = lexicos
+        else:
+            vetoriais = await buscar(conexao, indexacao, vetores[0], limite)
+            similares = _fundir(vetoriais, lexicos, limite)
     proximos = [s for s in similares if s.distancia <= corte_distancia]
     trechos = await hidratar_trechos(conexao, proximos)
     return Recuperacao(trechos, time.perf_counter() - inicio, tuple(s.distancia for s in similares))
+
+
+def _fundir(
+    vetoriais: list[TrechoSimilar], lexicos: list[TrechoSimilar], limite: int
+) -> list[TrechoSimilar]:
+    """Os `limite` primeiros do RRF, com a distância que as duas buscas calcularam."""
+    distancias = {s.trecho_id: s.distancia for s in (*vetoriais, *lexicos)}
+    ordem = fundir_por_rrf([[s.trecho_id for s in vetoriais], [s.trecho_id for s in lexicos]])
+    return [TrechoSimilar(i, distancias[i]) for i in ordem[:limite]]
 
 
 class _CitacaoDoLLM(BaseModel):

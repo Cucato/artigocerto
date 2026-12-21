@@ -122,19 +122,27 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
 
 
 def distancia_do_1o(resultado: ResultadoColetado) -> float | None:
-    """Distância do Trecho mais próximo, antes do corte; None se a busca não devolveu nenhum."""
-    return resultado.distancias[0] if resultado.distancias else None
+    """Distância do Trecho mais próximo, antes do corte; None se a busca não devolveu nenhum.
+
+    A menor das distâncias, e não a primeira: na léxica e na híbrida, a ordem da busca não é por
+    distância (#107). É ela que decide a Recusa pelo corte; na vetorial, é a do 1º Trecho, e na
+    híbrida, a mesma da vetorial (docs/conceitos/busca-lexica-e-rrf.md, seção 6.1).
+    """
+    return min(resultado.distancias) if resultado.distancias else None
 
 
 def diferenca_do_1o_ao_10o(resultado: ResultadoColetado) -> float | None:
     """Distância do 10º Trecho menos a do 1º: grande se o 1º se destaca, pequena num platô.
 
     None com menos de 10 Trechos (só num Acervo minúsculo). Ver docs/conceitos/avaliacao.md,
-    seção 10.2.
+    seção 10.2. Sobre as distâncias em ordem crescente: na vetorial, é a ordem da busca; na
+    léxica e na híbrida, mede o espalhamento dos Trechos devolvidos, que não se compara com o pico
+    ou o platô da vetorial (#107).
     """
     if len(resultado.distancias) < POSICAO_DO_FUNDO:
         return None
-    return resultado.distancias[POSICAO_DO_FUNDO - 1] - resultado.distancias[0]
+    ordenadas = sorted(resultado.distancias)
+    return ordenadas[POSICAO_DO_FUNDO - 1] - ordenadas[0]
 
 
 @dataclass(frozen=True)

@@ -23,6 +23,7 @@ from artigocerto.avaliacao.relatorio import (
     formatar_distancia,
     formatar_numero,
 )
+from artigocerto.busca.modelos import Busca
 
 CORTES = (0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75)
 """Candidatos de corte pela distância do 1º Trecho: da mediana das respondíveis ao corte de hoje."""
@@ -130,10 +131,16 @@ def juntar(execucoes: Sequence[Execucao], maior_corte: float) -> list[ResultadoC
     Levanta `CalibracaoImpossivel` se as execuções forem de Indexações diferentes (as distâncias
     não se misturam), se alguma não tiver as distâncias (antes da #68), se alguma tiver rodado
     com um corte menor que `maior_corte` (os Trechos acima dele não foram gravados, e não se sabe
-    se o artigo esperado estava lá), ou se a mesma Pergunta vier diferente em duas execuções.
+    se o artigo esperado estava lá), se a mesma Pergunta vier diferente em duas execuções, ou se
+    alguma não for da busca vetorial: a calibração supõe os Trechos mais próximos da Pergunta, e
+    a léxica e a híbrida devolvem outros (#107).
     """
     if not execucoes:
         raise ValueError("nenhuma execução para calibrar")
+    if outras := sorted({e.busca for e in execucoes if e.busca is not Busca.VETORIAL}):
+        raise CalibracaoImpossivel(
+            f"a calibração do corte só usa a busca vetorial, e há execuções da {', '.join(outras)}"
+        )
     indexacoes = {(e.coleta.indexacao.id, e.coleta.indexacao.hash_modelo) for e in execucoes}
     if len(indexacoes) > 1:
         raise CalibracaoImpossivel(

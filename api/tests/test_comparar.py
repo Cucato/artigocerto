@@ -29,6 +29,7 @@ from artigocerto.avaliacao.relatorio import (
     regravar_resultados,
 )
 from artigocerto.avaliacao.revisao import Revisao, Veredito
+from artigocerto.busca.modelos import Busca
 from artigocerto.config import RAIZ_REPOSITORIO
 from artigocerto.resposta.fluxo import Citacao
 
@@ -157,10 +158,34 @@ def test_ler_devolve_a_execucao_gravada(tmp_path: Path) -> None:
     assert ler_execucao(destino) == execucao
 
 
+@pytest.mark.parametrize(
+    ("busca", "rotulo", "fim"),
+    [
+        (Busca.VETORIAL, None, "_corte-0.75_conjunto-fase-2"),
+        (Busca.HIBRIDA, None, "_conjunto-fase-2_busca-hibrida"),
+        (Busca.LEXICA, "k-60", "_conjunto-fase-2_busca-lexica_k-60"),
+    ],
+    ids=["vetorial-fica-fora-do-nome", "hibrida", "lexica-antes-do-rotulo"],
+)
+def test_a_busca_entra_no_nome_e_no_resultado(
+    tmp_path: Path, busca: Busca, rotulo: str | None, fim: str
+) -> None:
+    execucao = dataclasses.replace(uma_execucao(), busca=busca, rotulo=rotulo)
+
+    destino = gravar_resultados(tmp_path, execucao)
+
+    assert destino.name.endswith(fim)
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["busca"] == busca.value
+    assert f"- Busca: {busca}" in (destino / "resultados.md").read_text(encoding="utf-8")
+    assert ler_execucao(destino) == execucao
+
+
 def test_le_resultado_antigo_sem_os_campos_novos() -> None:
     execucao = ler_execucao(ANTIGO)
 
     assert execucao.rotulo is None
+    assert execucao.busca is Busca.VETORIAL
     assert execucao.coleta.corte_distancia is None
     assert execucao.coleta.indexacao.arquivo_modelo is None
     assert execucao.metricas.respostas_fora_do_formato is None
@@ -209,6 +234,7 @@ def test_comparar_uma_coluna_por_execucao_com_a_configuracao() -> None:
         " | v1 (limite_artigo=800, tamanho_janela=400) |"
     )
     assert linha(tabela, "Corte de similaridade") == "| Corte de similaridade | 0,75 | 0,75 |"
+    assert linha(tabela, "Busca") == "| Busca | vetorial | vetorial |"
     assert linha(tabela, "Conjunto") == (
         "| Conjunto | `dados/avaliacao/conjunto-fase-2.yaml` (2 Perguntas)"
         " | `dados/avaliacao/conjunto-fase-2.yaml` (2 Perguntas) |"

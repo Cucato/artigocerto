@@ -17,7 +17,7 @@ from artigocerto.avaliacao.consultas import (
 from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
-from artigocerto.busca.modelos import TrechoRecuperado
+from artigocerto.busca.modelos import Busca, TrechoRecuperado
 from artigocerto.resposta.fluxo import (
     CORTE_DISTANCIA,
     Buscador,
@@ -49,7 +49,7 @@ class ResultadoColetado:
 
     pergunta: PerguntaDeAvaliacao
     trechos: tuple[TrechoColetado, ...]
-    """Na ordem da busca: o primeiro é o mais próximo da Pergunta."""
+    """Na ordem da busca: na vetorial, o primeiro é o mais próximo da Pergunta."""
     latencia_busca_ms: float
     recusa: bool | None = None
     """None no modo só de recuperação (o LLM não rodou), como os campos abaixo."""
@@ -62,7 +62,8 @@ class ResultadoColetado:
     """Distâncias de tudo o que a busca devolveu, na ordem dela e antes do corte (#68).
 
     `trechos` só tem os que passaram do corte; daqui saem a distância do 1º Trecho e a diferença
-    entre o 1º e o 10º, mesmo quando o corte barrou a Pergunta. Vazio nos resultados antigos."""
+    entre o 1º e o 10º, mesmo quando o corte barrou a Pergunta. Vazio nos resultados antigos. Na
+    léxica e na híbrida, a ordem não é por distância (#107)."""
     dispositivos_no_prompt: tuple[str, ...] | None = None
     """Os ids que entraram no contexto do LLM, na ordem do prompt, depois do orçamento de tokens
     (#73). Vazio quando o LLM rodou e nada entrou: o corte barrou a Pergunta, ou o orçamento
@@ -117,11 +118,13 @@ async def coletar(
     montar: Montador = montar_prompt,
     corte_distancia: float = CORTE_DISTANCIA,
     indexacao_id: int | None = None,
+    busca: Busca = Busca.VETORIAL,
 ) -> Coleta:
     """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno).
 
     Mede a Indexação ativa ou, com `indexacao_id`, qualquer outra, ativa ou não: a comparação de
-    modelos (#69) mede Indexações lado a lado sem trocar a que responde na API.
+    modelos (#69) mede Indexações lado a lado sem trocar a que responde na API. Com `busca`, mede
+    a léxica ou a híbrida no lugar da vetorial, que é a da API (#107).
     """
     if indexacao_id is None:
         indexacao = await descrever_indexacao_ativa(conexao)
@@ -159,6 +162,7 @@ async def coletar(
             pergunta.pergunta,
             buscar=buscar,
             corte_distancia=corte_distancia,
+            busca=busca,
         )
         resultado = ResultadoColetado(
             pergunta=pergunta,

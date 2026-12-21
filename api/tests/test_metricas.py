@@ -599,6 +599,16 @@ def test_menos_de_10_trechos_nao_tem_diferenca() -> None:
     assert diferenca_do_1o_ao_10o(nove) is None
 
 
+def test_fora_da_ordem_de_distancia_vale_a_menor_e_a_diferenca_das_ordenadas() -> None:
+    # Decisão (#107): na léxica e na híbrida, a busca não ordena por distância. A distância do
+    # 1º é a menor, a que decide a Recusa pelo corte; a diferença usa as distâncias ordenadas.
+    em_ordem = vinte(0.4, 0.5)
+    fora_de_ordem = com_distancias(ARREPENDIMENTO, *em_ordem[::-1])
+
+    assert distancia_do_1o(fora_de_ordem) == pytest.approx(0.4)
+    assert diferenca_do_1o_ao_10o(fora_de_ordem) == pytest.approx(0.1)
+
+
 def test_resultado_antigo_sem_distancias() -> None:
     antigo = resultado(ARREPENDIMENTO, "cdc:art49")
 
