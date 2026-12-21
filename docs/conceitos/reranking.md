@@ -77,7 +77,7 @@ O corte de similaridade continua sobre a distância de cosseno da busca vetorial
 
 - **A escala é outra.** O corte foi calibrado nas distâncias do EmbeddingGemma, com as Perguntas não respondíveis acima de 0,78 e as respondíveis abaixo de 0,75. O logit do reranker não tem essa calibração. Um corte sobre ele exigiria outra calibração, com o mesmo Conjunto pequeno, e outra issue.
 - **O reranker só ordena o que entrou.** Ele roda depois do corte. Se nenhum Trecho passou (`bolo-de-cenoura`, `iphone-ou-samsung`), não há o que reordenar, e a Pergunta vira Recusa sem chamar o reranker nem o LLM. Se algum passou, os mesmos Trechos chegam ao prompt, em outra ordem.
-- **A Recusa pelo corte é idêntica, por construção.** O conjunto de Trechos depois do reranker é o mesmo de antes. A distância do 1º Trecho e a diferença do 1º ao 10º, que o `calibrar-corte` usa, saem de `distancias`, gravadas na ordem da busca vetorial, antes do reranker.
+- **A Recusa pelo corte é idêntica, por construção.** O conjunto de Trechos depois do reranker é o mesmo de antes. A distância do 1º Trecho e a diferença do 1º ao 10º saem de `distancias`, gravadas na ordem da busca vetorial, antes do reranker. Mesmo assim, o `calibrar-corte` recusa execuções com reranker: a poda do contexto que ele simula procura o primeiro Trecho do artigo esperado em `trechos`, supondo a ordem da busca vetorial, e o reranker muda essa ordem.
 
 O que o reranker pode mudar é a **Recusa do LLM**: com outra ordem, outros artigos cabem no orçamento, e o LLM pode achar ou não a base. Isso só se mede com o LLM, na combinação final da fase 3, como na #107.
 
@@ -229,14 +229,28 @@ uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase
 E o mesmo na fumaça. A linha de base sem reranker é rodada de novo, nas mesmas condições, para a latência e a memória se compararem. O rótulo `sem-rerank` só evita o mesmo nome de diretório da linha de base da #107, gravada no mesmo dia.
 
 - **Latência da busca, p50 e p95:** o `avaliar` grava, para cada Pergunta, o tempo de vetorizar, buscar, reordenar e hidratar. Com o reranker, entra a consulta dos textos dos Trechos e as 20 inferências.
-- **Pico de memória:** cada execução roda num container `python:3.13-slim` com 4 CPUs, como na #69, e o pico é o `ru_maxrss` do processo, lido por quem o iniciou. É o pico do `avaliar --so-recuperacao`: os dois modelos carregados e as Perguntas uma a uma, como a API faria. A API tem por cima o FastAPI e o resto do servidor.
+- **Pico de memória:** cada execução roda num container `python:3.13-slim`, e o pico é o `ru_maxrss` do processo, lido por quem o iniciou. É o pico do `avaliar --so-recuperacao`: os dois modelos carregados e as Perguntas uma a uma, como a API faria. A API tem por cima o FastAPI e o resto do servidor.
 - **O `comparar`**, com a vetorial sem reranker como 1ª coluna, conta Pergunta por Pergunta quantas cada reranker ganha e perde, com o teste de sinal.
+
+**Sem limite de CPU.** A #69 rodou com `--cpus=4`, e a primeira execução desta medição também. Ela mostrou um problema do limite, e não do reranker: o ONNX Runtime não enxerga a cota do container e abre uma thread por CPU da máquina (12), que disputam 4 CPUs. Num teste à parte, os 20 pares do mMiniLMv2 levaram 3,0 s com `--cpus=4` e 1,1 s sem limite, e o embedding da Pergunta, 288 ms contra 98 ms. Com `--cpuset-cpus`, ele tenta fixar as 12 threads em CPUs que não existem, e fica pior. As execuções valem, então, sem limite, nas 12 CPUs da máquina, como a API roda hoje no Compose. A troca veio depois da primeira execução do mMiniLMv2 no Conjunto, e não mudou a regra: as execuções com 4 CPUs foram descartadas, e o ADR registra o número delas. A demo de 512 MB terá poucas CPUs, e ali o número de threads precisa ser fixado (`intra_op_num_threads`); isso é da fase 5.
 
 Uma execução por vez, para que duas não disputem as CPUs. Outros processos da máquina podem pesar na latência; o ADR registra quais estavam rodando.
 
 ## 13. O que a medição mostrou
 
-Preenchida depois da medição.
+Os números completos e a decisão estão no ADR 0013; as tabelas do `comparar`, em `dados/avaliacao/resultados/2026-12-21_comparacao-reranking-conjunto.md` e `..._fumaca.md`. Contra o que a seção 10 esperava:
+
+- **`sair-do-aluguel-antes` e `cpf-na-farmacia-para-propaganda`: como esperado, mas só no bge.** Ele sobe o art. 4º de 16º para 6º e os arts. 6º a 8º da LGPD de 18º para 5º. O mMiniLMv2 deixa o primeiro em 17º e acerta o segundo (3º); o gte sobe pouco (13º e 11º).
+- **`fiador-e-deposito-juntos`: o bge sobe o art. 37 de 7º para 5º**, os outros dois o descem. Não havia aposta.
+- **As duas fora dos 20 continuam fora**, como a seção 1 dizia.
+- **As que a vetorial acerta em 1º: foi aqui que todos perderam.** São 32 das 42 respondíveis. O melhor, o bge em float32, mantém o 1º lugar em 18 delas. É o risco da seção 10: o reranker mexe em tudo.
+- **O mMiniLMv2 é o pior**, e não o mais próximo do bge: MRR de 0,54 contra 0,81 da vetorial. Ter visto português de busca no treino não bastou.
+- **O int8 e o float32 do bge empatam** (MRR de 0,61 e 0,62). A diferença de logit da seção 7.1 é real, mas pequena perto do que separa o reranker da vetorial.
+- **Latência: nenhum cabe em 1 s.** Nem o mMiniLMv2, que leva mais de 1 s para os 20 pares.
+- **A variante agrupada** muda só `carencia-do-auxilio-doenca`, de 8º para 4º, como a seção 8 previa: as janelas do art. 60 da Lei de Benefícios ocupavam o topo juntas.
+- **A Recusa pelo corte não mudou**, como a seção 4 garantia: as distâncias e as Perguntas barradas são as mesmas em todas as colunas.
+
+Nenhum reranker passou na regra da seção 11. A busca continua só vetorial.
 
 ## 14. Para conseguir explicar numa entrevista
 
