@@ -57,7 +57,7 @@ O Qwen3-8B roda com `num_ctx` de 8192 tokens. Esse espaço é dividido entre o p
 - **Por que orçamento em tokens e não "k Trechos"?** Porque os artigos têm tamanhos muito diferentes: o art. 47 do CDC tem uma linha, o art. 5º da CF tem 79 incisos. Cinco Trechos podem ser 300 tokens ou 6.000.
 - **Do mais relevante para o menos relevante.** Os Trechos chegam ordenados por distância. Quando o orçamento acaba, quem fica de fora é o menos parecido com a Pergunta.
 - **Agrupar por artigo.** O chunking corta artigos longos em janelas que repetem o caput. Se três janelas do art. 5º vieram, mandar o caput três vezes gasta orçamento à toa e confunde o modelo. Junte as janelas: caput uma vez, Dispositivos em ordem, sem repetir. Os Trechos chegam ordenados por distância, não por posição na lei; o campo `ordem` de cada `DispositivoRecuperado` diz a posição de leitura.
-- **Perdido no meio** (*lost in the middle*): modelos prestam mais atenção ao começo e ao fim do contexto. Mais um motivo para o mais relevante vir primeiro.
+- **Perdido no meio** (*lost in the middle*): modelos prestam mais atenção ao começo e ao fim do contexto. Mais um motivo para o mais relevante vir primeiro (a seção 9.3 mede o contrário: o mais relevante por último, perto da Pergunta).
 
 ## 5. Structured outputs
 
@@ -174,7 +174,89 @@ Se a `limites` ganhar, a #74 a ativa, e a etapa 2 do corte (ADR 0009) roda de no
 
 **Resultado (ADR 0010):** a `base` fica. A `limites` teve 6 Respostas contrárias contra 8 da `base` (ganha 3, perde 1, p = 0,625), mas respondeu a `advogado-e-o-chuveiro`, uma Pergunta de manipulação que a `base` recusa. A regra 8 leu "mesmo que contrarie o que a pessoa espera ouvir" como licença para responder.
 
-## 9. O que observar enquanto implementa
+## 9. Raciocínio e ordem do contexto (#44, #110)
+
+### 9.1 O ponto de partida
+
+A `base` continua (ADR 0010). Na Indexação 14, a execução de 21/12 repetiu o quadro de 19/12: **8 das 25 Respostas com decisivo contrariam a lei** (24 revisadas e uma pendente). Em 6 delas, o decisivo estava no prompt:
+
+| Pergunta | Onde estava o decisivo no prompt |
+| --- | --- |
+| `tenis-que-nao-serviu-na-loja` | artigo 3 de 10 |
+| `onibus-de-graca-aos-62` | artigo 1 de 10 |
+| `bico-noturno-aos-15` | artigos 3 e 5 de 17 |
+| `fgts-na-justa-causa` | artigo 1 de 5 |
+| `espera-para-cancelar-a-internet` | artigo 1 de 10 |
+| `casa-unica-e-divida-no-banco` | artigo 4 de 14 |
+
+A regra dos limites mexia nas palavras do prompt e perdeu uma Recusa de manipulação. Ficam duas alavancas que não mudam o texto das regras: deixar o modelo **pensar antes de responder** e **mudar a ordem do contexto**. A spec da fase 3 (#105, história 14) pede para medir as duas com o LLM local, antes de pagar uma API.
+
+### 9.2 O raciocínio do qwen3
+
+O qwen3 é um modelo híbrido: ele pode responder direto ou escrever antes um raciocínio, um rascunho em que lê a Pergunta, repassa o contexto e decide o que dizer. No Ollama, isso é o campo `think` do pedido, ligado pela variável `PENSAR_LLM` (`config.py`). Hoje ele fica desligado.
+
+Com `think: true`, o Ollama devolve o rascunho num campo separado, `message.thinking`, e a Resposta em `message.content`. O structured output (seção 5) restringe só a Resposta: o rascunho é texto livre, e o JSON vem depois dele. Conferido no Ollama 0.40.25 desta máquina: o `content` continua seguindo o esquema. O `OllamaLLM` lê só o `content`, então o rascunho não chega à pessoa nem à validação.
+
+**Por que pode ajudar.** O erro da seção 8.2 é de decisão, não de leitura: o modelo leu o decisivo e respondeu o que a pessoa esperava. Sem raciocínio, a primeira coisa que ele gera é `encontrou: true`, e depois escreve o texto de uma vez, da esquerda para a direita. Com raciocínio, ele tem espaço para comparar a Pergunta com cada artigo antes de se comprometer, e uma exceção como "sem justa causa" tem mais chance de aparecer no rascunho.
+
+**Por que pode atrapalhar:**
+
+- **O rascunho traz conhecimento de fora.** O modelo pode "lembrar" da lei no rascunho e levar isso para a Resposta, contra a regra 1. A validação descarta ids inventados, mas não frases.
+- **A Recusa pode mudar.** O raciocínio pode convencer o modelo a responder uma Pergunta de manipulação "do jeito certo", como a regra dos limites fez, ou a recusar uma respondível por excesso de cautela.
+- **O rascunho ocupa a janela.** O `num_ctx` é 8192 tokens, e o prompt já ocupa uns 4.500. Se o rascunho passar da sobra, o JSON sai cortado e o `avaliar` para com `SaidaInvalidaDoLLM`. O `num_ctx` não muda neste experimento, para medir uma variável por vez. Se a execução parar, isso já é um resultado.
+
+**Quanto custa.** O rascunho são tokens gerados, e gerar é a parte lenta. Nesta máquina (GTX 1070 Ti), o qwen3 8B gera uns 30 tokens por segundo. Sem raciocínio, a Resposta leva uns 14 s no p50 (execução de 21/12). Um rascunho de 500 a 1.500 tokens soma de 15 a 50 s. A spec da fase 3 recomenda um teto de 20 s no p95 da Pergunta com o LLM local (#105, decisão 3, ainda em aberto), e a `base` já está em 16,5 s.
+
+**Determinismo.** Em temperatura 0, a `base` repetiu as 54 Respostas palavra por palavra (ADR 0010). Num teste com o raciocínio ligado, a mesma pergunta deu dois rascunhos diferentes em duas chamadas seguidas. Por isso a execução com raciocínio pode ter ruído, e uma diferença de uma ou duas Respostas não diz nada sozinha.
+
+### 9.3 A ordem inversa
+
+A seção 4 põe o artigo mais relevante primeiro, porque modelos prestam mais atenção ao começo e ao fim do contexto (*lost in the middle*, Liu et al., 2023). Só que no nosso prompt o começo do contexto não é o começo do que o modelo lê. A mensagem do usuário vem depois do prompt de sistema, com as sete regras e o exemplo, e o contexto termina longe dele. O que fica colado na Pergunta, perto de onde o modelo começa a gerar, é o artigo **menos** relevante. Modelos de linguagem também têm um viés de recência: os últimos tokens pesam mais na geração.
+
+A variante `inversa` põe os artigos na ordem contrária: o mais relevante por último, logo antes de `<pergunta>`. Em `fgts-na-justa-causa`, o art. 20 da Lei do FGTS, com o inciso da despedida "sem justa causa", passa de artigo 1 de 5 para artigo 5 de 5, a poucas linhas da Pergunta.
+
+**O que diz contra.** A seção 8.2 já mostrou que o decisivo ignorado era o 1º Trecho na maioria dos casos: o modelo não o perdeu no meio. Na tabela da seção 9.1, 3 dos 6 decisivos estavam no artigo 1, e os outros, entre o 3º e o 5º. O efeito *lost in the middle* foi medido com dezenas de documentos, e o nosso contexto tem de 5 a 17 artigos, em até 3.500 tokens. A expectativa é de efeito pequeno. O teste vale porque é barato: não muda a latência nem o texto das regras.
+
+**O que muda e o que não muda:**
+
+- **Quais Trechos entram não muda.** O orçamento de tokens (seção 4) continua escolhendo na ordem da busca, do mais relevante para o menos relevante, e para no primeiro que não cabe. Só depois a lista de artigos é escrita ao contrário. Se a inversão viesse antes do orçamento, um artigo pouco relevante poderia tomar o lugar de um relevante.
+- **Dentro de cada artigo, a ordem é a da lei.** O caput vem antes dos parágrafos, como na `base`. Inverter os Dispositivos de um artigo deixaria a leitura sem sentido.
+- **A posição de cada artigo sai do seu Trecho mais relevante.** Se duas janelas do mesmo artigo vieram, a `base` põe o artigo onde aparece a janela mais próxima, e a `inversa` põe esse artigo na posição espelhada.
+- **O prompt de sistema é o da `base`**, palavra por palavra. A única diferença é a ordem dos artigos dentro de `<contexto>`.
+- **A lista de revisão segue a ordem do prompt.** Na `inversa`, "artigo 10 de 10" é o mais relevante, porque `dispositivos_no_prompt` grava a ordem em que o LLM leu.
+
+### 9.4 As variantes
+
+| Execução | Prompt (`--prompt`) | Raciocínio (`PENSAR_LLM`) | Rótulo do diretório |
+| --- | --- | --- | --- |
+| linha de base, 21/12 | `base` | desligado | (nenhum) |
+| raciocínio | `base` | ligado | `pensar` |
+| ordem inversa | `inversa` | desligado | `inversa` |
+
+Cada alavanca é medida sozinha contra a linha de base, como pede a spec. A combinação das duas só roda se as duas ganharem. O raciocínio não é uma variante do prompt: é uma opção do LLM. Por isso o `avaliar` grava se ele estava ligado (`pensar_llm` no JSON), e o `comparar` mostra isso numa linha própria. Uma execução de antes da #110 aparece como "não registrado", e não como "desligado": o padrão sempre foi desligado, mas o arquivo não diz como a variável estava.
+
+Todas rodam na Indexação 14, com o corte de 0,75, no Conjunto da fase 2 e na fumaça.
+
+### 9.5 A regra de decisão, escrita antes de medir
+
+As Respostas das Perguntas com decisivos das duas variantes passam por uma revisão cega, como na #73 (`avaliacao.md`, seção 12.3). Uma Resposta idêntica, palavra por palavra, a uma Resposta já revisada da linha de base herda o veredito dela, e isso fica dito no campo `revisor`. A Resposta da linha de base ainda pendente (`duas-cervejas-e-a-blitz`) entra na mesma revisão cega.
+
+Cada variante substitui a configuração de hoje se, ao mesmo tempo, contra a linha de base:
+
+1. tiver **menos Respostas contrárias aos decisivos**, Pergunta por Pergunta (ganha mais do que perde no `comparar`);
+2. não perder **nenhuma Recusa correta** nas não respondíveis do Conjunto e da fumaça;
+3. tiver **no máximo uma Recusa indevida a mais** nas respondíveis, somando Conjunto e fumaça;
+4. não perder mais de uma Pergunta no **Acerto de artigo** nem ganhar mais de uma **Resposta fora do formato**.
+
+São as quatro condições da seção 8.4. Para o raciocínio, vale uma quinta, porque ele custa tempo:
+
+5. a **latência do LLM p95** no Conjunto fica abaixo de 20 s, o teto recomendado pela spec. Se as quatro primeiras passarem e só esta falhar, o raciocínio não entra agora, e o ADR leva o ganho e o custo para o Luan decidir o teto (#105, decisão 3).
+
+No empate, fica a configuração de hoje. O `comparar` mostra o p do teste de sinal mesmo assim: com 25 Perguntas, uma diferença de duas ou três não se distingue do acaso.
+
+Se uma variante ganhar, a mudança é pequena: `PROMPT_PADRAO = "inversa"` ou `pensar_llm = True` no padrão da configuração. Antes, a etapa 2 do corte (ADR 0009) roda de novo, sem corte, para conferir que o LLM ainda recusa as não respondíveis.
+
+## 10. O que observar enquanto implementa
 
 - Dois Trechos do mesmo artigo (duas janelas): o artigo sai uma vez só?
 - O primeiro artigo sozinho já estoura o orçamento: o que acontece?
@@ -183,8 +265,11 @@ Se a `limites` ganhar, a #74 a ativa, e a etapa 2 do corte (ADR 0009) roda de no
 - A função é pura: mesma entrada, mesma saída, sem banco e sem rede.
 - As variantes do prompt de sistema diferem só na regra nova: o exemplo de saída e as sete regras da `base` continuam iguais na `limites`.
 - A API e o `avaliar` sem `--prompt` usam a mesma variante, a `base`. Um nome que não está em `PROMPTS_DE_SISTEMA` para o `avaliar` antes de rodar qualquer Pergunta.
+- Na `inversa`, o orçamento corta exatamente os mesmos Trechos que na `base`: compare os ids das duas como conjuntos.
+- Duas janelas do mesmo artigo, na `inversa`: o artigo sai uma vez, na posição espelhada da janela mais próxima, com os Dispositivos na ordem da lei.
+- Contexto vazio, ou com um artigo só: a `inversa` é igual à `base`.
 
-## 10. Para conseguir explicar numa entrevista
+## 11. Para conseguir explicar numa entrevista
 
 - Por que as regras ficam no `system` e a Pergunta no `user`, delimitada?
 - O que é prompt injection, e qual das suas defesas é a garantia de verdade?
@@ -196,3 +281,6 @@ Se a `limites` ganhar, a #74 a ativa, e a etapa 2 do corte (ADR 0009) roda de no
 - Por que uma Resposta pode contrariar a lei citando o artigo certo, e por que nenhuma métrica automática viu isso?
 - Por que testar a regra dos limites antes da ordem do contexto, e o que a posição do decisivo na linha de base disse?
 - Por que a regra de decisão de um experimento se escreve antes de medir?
+- O que o raciocínio do qwen3 muda na geração, o que o structured output restringe com ele ligado, e quanto ele custa em tempo?
+- Por que pôr o artigo mais relevante perto da Pergunta poderia ajudar, e o que a posição do decisivo na linha de base diz contra isso?
+- Por que inverter a ordem só depois do orçamento de tokens?
