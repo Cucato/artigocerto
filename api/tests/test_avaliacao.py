@@ -954,6 +954,31 @@ async def test_coleta_grava_o_que_entrou_no_prompt_e_o_texto_dos_decisivos(
     assert coleta.textos_dos_decisivos["cdc:art49_par1u"].startswith("Parágrafo único. ")
 
 
+async def test_coleta_com_a_inversa_grava_o_contexto_na_ordem_em_que_o_llm_leu(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    llm = LLMRoteirizado([saida_do_llm(True, ["cdc:art49_cpt"])])
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao,
+            [ARREPENDIMENTO_COM_DECISIVO],
+            VetorizadorFalso(),
+            llm,
+            buscar=BuscaFalsa("art49", "art6"),
+            montar=functools.partial(montar_prompt, prompt="inversa"),
+        )
+
+    (resultado,) = coleta.resultados
+    # O art. 49, o mais relevante, por último: perto da Pergunta.
+    assert resultado.dispositivos_no_prompt is not None
+    assert resultado.dispositivos_no_prompt[0] == "cdc:art6_cpt"
+    assert resultado.dispositivos_no_prompt[-2:] == ("cdc:art49_cpt", "cdc:art49_par1u")
+    base = execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
+    destino = gravar_resultados(tmp_path, dataclasses.replace(base, prompt="inversa"))
+    lista = (destino / ARQUIVO_LISTA).read_text(encoding="utf-8")
+    assert "| `cdc:art49_par1u` | 1 | artigo 2 de 2 | não |" in lista
+
+
 async def test_sem_llm_ou_sem_trechos_nada_entra_no_prompt(banco_indexado: str) -> None:
     async with await conectar(banco_indexado) as conexao:
         so_recuperacao = await coletar(
@@ -1077,7 +1102,7 @@ def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
 @pytest.mark.parametrize(
     ("extras", "mensagem"),
     [
-        (["--prompt", "nao-existe"], "use uma de: base, limites"),
+        (["--prompt", "nao-existe"], "use uma de: base, limites, inversa"),
         (["--prompt", "limites"], "sem o LLM"),
     ],
     ids=["variante-que-nao-existe", "sem-llm"],

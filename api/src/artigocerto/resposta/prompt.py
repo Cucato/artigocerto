@@ -77,8 +77,14 @@ PROMPT_DE_SISTEMA = _INICIO_DO_PROMPT_DE_SISTEMA + _EXEMPLO_NO_PROMPT
 PROMPTS_DE_SISTEMA = {
     "base": PROMPT_DE_SISTEMA,
     "limites": _INICIO_DO_PROMPT_DE_SISTEMA + REGRA_DOS_LIMITES + _EXEMPLO_NO_PROMPT,
+    "inversa": PROMPT_DE_SISTEMA,
 }
-"""As variantes que o `avaliar --prompt` mede lado a lado (#73); a API usa `PROMPT_PADRAO`."""
+"""As variantes que o `avaliar --prompt` mede lado a lado (#73), cada uma com o seu prompt de
+sistema; a API usa `PROMPT_PADRAO`."""
+
+VARIANTES_EM_ORDEM_INVERSA = frozenset({"inversa"})
+"""Variantes com os artigos do contexto do menos para o mais relevante: o mais relevante fica por
+último, perto da Pergunta (#110, docs/conceitos/montagem-do-prompt.md, seção 9.3)."""
 
 PROMPT_PADRAO = "base"
 
@@ -112,7 +118,8 @@ def montar_prompt(
       pessoais da Pergunta.
 
     Os `trechos` chegam ordenados do mais próximo ao mais distante da Pergunta. `prompt` é o
-    nome da variante do prompt de sistema, em `PROMPTS_DE_SISTEMA`.
+    nome da variante, em `PROMPTS_DE_SISTEMA`. Numa variante em ordem inversa, os artigos saem
+    do menos para o mais relevante, mas o orçamento escolhe os mesmos Trechos que na `base`.
     """
     sistema = PROMPTS_DE_SISTEMA[prompt]
     # O orçamento conta por Trecho, não por artigo: de um artigo longo entram só as janelas mais
@@ -126,6 +133,9 @@ def montar_prompt(
             break
         aceitos.append(trecho)
         contexto = candidato
+    if prompt in VARIANTES_EM_ORDEM_INVERSA:
+        # Só depois do orçamento: inverter muda a ordem de leitura, nunca quais Trechos entram.
+        contexto = _contexto(aceitos, inversa=True)
     usuario = f"{contexto}\n\n<pergunta>\n{_texto(pergunta)}\n</pergunta>"
     return [Mensagem("system", sistema), Mensagem("user", usuario)]
 
@@ -142,12 +152,16 @@ def ids_no_contexto(mensagens: Sequence[Mensagem]) -> tuple[str, ...]:
     return tuple(_ID_NO_CONTEXTO.findall(usuario))
 
 
-def _contexto(trechos: Sequence[TrechoRecuperado]) -> str:
-    """Junta as janelas de cada artigo, na ordem do primeiro Trecho de cada um."""
+def _contexto(trechos: Sequence[TrechoRecuperado], inversa: bool = False) -> str:
+    """Junta as janelas de cada artigo, na ordem do primeiro Trecho de cada um.
+
+    Com `inversa`, os artigos saem na ordem contrária; os Dispositivos de cada um, na da lei.
+    """
     janelas_por_artigo: dict[str, list[TrechoRecuperado]] = {}
     for trecho in trechos:
         janelas_por_artigo.setdefault(trecho.artigo_id_citavel, []).append(trecho)
-    artigos = "".join(_artigo(janelas) for janelas in janelas_por_artigo.values())
+    blocos = [_artigo(janelas) for janelas in janelas_por_artigo.values()]
+    artigos = "".join(reversed(blocos) if inversa else blocos)
     return f"<contexto>\n{artigos}</contexto>"
 
 

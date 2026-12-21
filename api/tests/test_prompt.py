@@ -404,6 +404,114 @@ def test_a_variante_muda_so_o_prompt_de_sistema() -> None:
     assert mensagem_do_usuario(limites) == mensagem_do_usuario(base)
 
 
+# Ordem inversa (docs/conceitos/montagem-do-prompt.md, seção 9.3)
+
+ART6 = trecho(10, "art6", (CAPUT_6, INC1_6), 0.4)
+
+
+def test_inversa_poe_o_artigo_mais_relevante_por_ultimo_perto_da_pergunta() -> None:
+    mensagens = montar_prompt(PERGUNTA, [ART49, ART6], prompt="inversa")
+
+    assert ids_do_prompt(mensagens) == [
+        "cdc:art6_cpt",
+        "cdc:art6_cpt_inc1",
+        "cdc:art49_cpt",
+        "cdc:art49_par1u",
+    ]
+    # Entre o último artigo e a Pergunta não há outro Dispositivo.
+    usuario = mensagem_do_usuario(mensagens)
+    depois_do_art49 = usuario[usuario.index(PAR_49.texto_vigente) :]
+    assert "<d id=" not in depois_do_art49
+    assert "<pergunta>" in depois_do_art49
+
+
+def test_inversa_tem_o_prompt_de_sistema_da_base() -> None:
+    base = montar_prompt(PERGUNTA, [ART49, ART6])
+    inversa = montar_prompt(PERGUNTA, [ART49, ART6], prompt="inversa")
+
+    assert prompt_de_sistema(inversa) == prompt_de_sistema(base) == PROMPT_DE_SISTEMA
+    assert mensagem_do_usuario(inversa) != mensagem_do_usuario(base)
+
+
+def test_inversa_corta_no_orcamento_os_mesmos_trechos_que_a_base() -> None:
+    trechos = [
+        trecho(1, "art1", (dispositivo_de(100, "cdc:art1_cpt", 1),), 0.1),
+        trecho(2, "art2", (dispositivo_de(100, "cdc:art2_cpt", 2),), 0.2),
+        trecho(3, "art3", (dispositivo_de(100, "cdc:art3_cpt", 3),), 0.3),
+    ]
+
+    def ids(prompt: str) -> list[str]:
+        mensagens = montar_prompt(
+            PERGUNTA, trechos, orcamento_tokens=250, contar_tokens=tokens_de_bloco, prompt=prompt
+        )
+        return ids_do_prompt(mensagens)
+
+    # O menos relevante (art. 3) fica fora nas duas; a inversa só muda a ordem de leitura.
+    assert ids("base") == ["cdc:art1_cpt", "cdc:art2_cpt"]
+    assert ids("inversa") == ["cdc:art2_cpt", "cdc:art1_cpt"]
+
+
+def test_inversa_nao_deixa_um_trecho_menos_relevante_furar_a_fila() -> None:
+    # Como na base: o art. 3 caberia na sobra, mas o art. 2, mais relevante, já não coube.
+    trechos = [
+        trecho(1, "art1", (dispositivo_de(100, "cdc:art1_cpt", 1),), 0.1),
+        trecho(2, "art2", (dispositivo_de(200, "cdc:art2_cpt", 2),), 0.2),
+        trecho(3, "art3", (dispositivo_de(50, "cdc:art3_cpt", 3),), 0.3),
+    ]
+
+    mensagens = montar_prompt(
+        PERGUNTA, trechos, orcamento_tokens=250, contar_tokens=tokens_de_bloco, prompt="inversa"
+    )
+
+    assert ids_do_prompt(mensagens) == ["cdc:art1_cpt"]
+
+
+def test_inversa_conta_o_orcamento_na_ordem_da_busca() -> None:
+    # Um contador que cobra mais quando o art. 3 vem antes do art. 1: se a inversa contasse o
+    # contexto já invertido, o art. 3 não caberia e a seleção mudaria.
+    def contador(texto: str) -> int:
+        a_mais = 1000 if texto.find("cdc:art3_cpt") < texto.find("cdc:art1_cpt") else 0
+        return tokens_de_bloco(texto) + (a_mais if "cdc:art3_cpt" in texto else 0)
+
+    trechos = [
+        trecho(1, "art1", (dispositivo_de(100, "cdc:art1_cpt", 1),), 0.1),
+        trecho(3, "art3", (dispositivo_de(100, "cdc:art3_cpt", 3),), 0.3),
+    ]
+
+    base = montar_prompt(PERGUNTA, trechos, orcamento_tokens=250, contar_tokens=contador)
+    inversa = montar_prompt(
+        PERGUNTA, trechos, orcamento_tokens=250, contar_tokens=contador, prompt="inversa"
+    )
+
+    assert sorted(ids_do_prompt(inversa)) == sorted(ids_do_prompt(base))
+    assert ids_do_prompt(inversa) == ["cdc:art3_cpt", "cdc:art1_cpt"]
+
+
+def test_inversa_junta_as_janelas_na_posicao_espelhada_da_mais_proxima() -> None:
+    # A janela mais próxima do art. 6º é a 1ª da busca: na base, o art. 6º vem primeiro; na
+    # inversa, por último. Os Dispositivos dele seguem a ordem da lei, não a das janelas.
+    janela_2 = trecho(11, "art6", (CAPUT_6, INC3_6, INC4_6), 0.1)
+    janela_1 = trecho(10, "art6", (CAPUT_6, INC1_6, INC2_6), 0.3)
+
+    mensagens = montar_prompt(PERGUNTA, [janela_2, ART49, janela_1], prompt="inversa")
+
+    assert mensagem_do_usuario(mensagens).count(CAPUT_6.texto_vigente) == 1
+    assert ids_do_prompt(mensagens) == [
+        "cdc:art49_cpt",
+        "cdc:art49_par1u",
+        "cdc:art6_cpt",
+        "cdc:art6_cpt_inc1",
+        "cdc:art6_cpt_inc2",
+        "cdc:art6_cpt_inc3",
+        "cdc:art6_cpt_inc4",
+    ]
+
+
+def test_inversa_com_um_artigo_so_ou_sem_trechos_e_igual_a_base() -> None:
+    assert montar_prompt(PERGUNTA, [ART49], prompt="inversa") == montar_prompt(PERGUNTA, [ART49])
+    assert montar_prompt(PERGUNTA, [], prompt="inversa") == montar_prompt(PERGUNTA, [])
+
+
 def test_ids_no_contexto_seguem_a_ordem_do_prompt_e_ignoram_o_sistema() -> None:
     # O exemplo de saída do sistema cita `exemplo:art3_cpt`, mas não numa tag <d>; aqui, sim.
     mensagens = [
