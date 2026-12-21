@@ -11,8 +11,8 @@ from artigocerto.resposta.prompt import (
     EXEMPLO_DE_SAIDA,
     NOME_OFICIAL_DO_EXEMPLO,
     PROMPT_DE_SISTEMA,
-    PROMPTS_DE_SISTEMA,
     REGRA_DOS_LIMITES,
+    VARIANTES_DO_PROMPT,
     ids_no_contexto,
     montar_prompt,
 )
@@ -385,7 +385,7 @@ def test_mesma_entrada_mesma_saida() -> None:
 def test_sem_variante_o_prompt_e_o_base() -> None:
     sistema = prompt_de_sistema(montar_prompt(PERGUNTA, [ART49]))
 
-    assert sistema == PROMPT_DE_SISTEMA == PROMPTS_DE_SISTEMA["base"]
+    assert sistema == PROMPT_DE_SISTEMA == VARIANTES_DO_PROMPT["base"].sistema
     assert REGRA_DOS_LIMITES not in sistema
 
 

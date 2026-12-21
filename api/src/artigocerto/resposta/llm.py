@@ -65,8 +65,8 @@ class OllamaLLM:
         num_ctx: int,
         temperatura: float,
         pensar: bool,
+        tempo_limite: float,
         transporte: httpx2.AsyncBaseTransport | None = None,
-        tempo_limite: float = 180.0,
     ) -> None:
         self._modelo = modelo
         self._num_ctx = num_ctx

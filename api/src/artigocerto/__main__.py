@@ -97,7 +97,7 @@ from artigocerto.normas.snapshot import ler_snapshot
 from artigocerto.normas.verificador import TipoDivergencia, verificar_norma
 from artigocerto.resposta.fluxo import LIMITE_TRECHOS
 from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
-from artigocerto.resposta.prompt import PROMPT_PADRAO, PROMPTS_DE_SISTEMA, montar_prompt
+from artigocerto.resposta.prompt import PROMPT_PADRAO, VARIANTES_DO_PROMPT, montar_prompt
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -403,7 +403,7 @@ def avaliar(
         str | None,
         typer.Option(
             help="Variante do prompt de sistema, para um experimento (padrão: a da API,"
-            f" {PROMPT_PADRAO}). Opções: {', '.join(PROMPTS_DE_SISTEMA)}"
+            f" {PROMPT_PADRAO}). Opções: {', '.join(VARIANTES_DO_PROMPT)}"
         ),
     ] = None,
 ) -> None:
@@ -417,9 +417,9 @@ def avaliar(
         raise typer.BadParameter(
             "use minúsculas, números e hífens (ex.: prompt-44)", param_hint="--rotulo"
         )
-    if prompt is not None and prompt not in PROMPTS_DE_SISTEMA:
+    if prompt is not None and prompt not in VARIANTES_DO_PROMPT:
         raise typer.BadParameter(
-            f"use uma de: {', '.join(PROMPTS_DE_SISTEMA)}", param_hint="--prompt"
+            f"use uma de: {', '.join(VARIANTES_DO_PROMPT)}", param_hint="--prompt"
         )
     if prompt is not None and so_recuperacao:
         raise typer.BadParameter("sem o LLM, não há prompt para trocar", param_hint="--prompt")

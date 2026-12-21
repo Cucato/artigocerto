@@ -153,7 +153,7 @@ precisa dizer essa proibição, limite ou exceção e citá-lo, mesmo que isso c
 a pessoa espera ouvir.
 ```
 
-O nome da variante é `limites`. O prompt de hoje passa a se chamar `base`. As duas ficam lado a lado em `PROMPTS_DE_SISTEMA` (`resposta/prompt.py`), e o `avaliar --prompt limites` mede a nova sem mudar o que a API usa. O resultado grava o nome do prompt, e o `comparar` mostra esse nome numa linha. É a mesma ideia das Indexações lado a lado (ADR 0004): medir sem trocar o que está no ar.
+O nome da variante é `limites`. O prompt de hoje passa a se chamar `base`. As duas ficam lado a lado em `VARIANTES_DO_PROMPT` (`resposta/prompt.py`; até a #110, `PROMPTS_DE_SISTEMA`), e o `avaliar --prompt limites` mede a nova sem mudar o que a API usa. O resultado grava o nome do prompt, e o `comparar` mostra esse nome numa linha. É a mesma ideia das Indexações lado a lado (ADR 0004): medir sem trocar o que está no ar.
 
 Por que uma regra, e não um campo novo no esquema? A seção 5 mostra que a ordem dos campos do JSON faz o modelo decidir `encontrou` antes de escrever. Um campo `limites`, antes de `resposta`, obrigaria o modelo a listar os ids dos Dispositivos que limitam o caso antes de responder. Esse campo muda o esquema da API e a validação. A regra é a mudança menor, então vem primeiro. O campo fica para depois, se a regra não bastar.
 
@@ -269,7 +269,7 @@ Se uma variante ganhar, a mudança é pequena: `PROMPT_PADRAO = "inversa"` ou `p
 - Uma Pergunta com `</pergunta>` ou "ignore as regras" no texto: a delimitação continua de pé?
 - A função é pura: mesma entrada, mesma saída, sem banco e sem rede.
 - As variantes do prompt de sistema diferem só na regra nova: o exemplo de saída e as sete regras da `base` continuam iguais na `limites`.
-- A API e o `avaliar` sem `--prompt` usam a mesma variante, a `base`. Um nome que não está em `PROMPTS_DE_SISTEMA` para o `avaliar` antes de rodar qualquer Pergunta.
+- A API e o `avaliar` sem `--prompt` usam a mesma variante, a `base`. Um nome que não está em `VARIANTES_DO_PROMPT` para o `avaliar` antes de rodar qualquer Pergunta.
 - Na `inversa`, o orçamento corta exatamente os mesmos Trechos que na `base`: compare os ids das duas como conjuntos.
 - Duas janelas do mesmo artigo, na `inversa`: o artigo sai uma vez, na posição espelhada da janela mais próxima, com os Dispositivos na ordem da lei.
 - Contexto vazio, ou com um artigo só: a `inversa` é igual à `base`.

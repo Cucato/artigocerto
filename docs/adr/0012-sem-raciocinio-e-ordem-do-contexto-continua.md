@@ -52,7 +52,7 @@ A regra de decisão previa, para o raciocínio, que só a latência falhando lev
 ## Consequências
 
 - `PROMPT_PADRAO` continua `base`, e `pensar_llm` continua `False`. Nada muda na API. A etapa 2 do corte (ADR 0009) não precisa ser refeita.
-- A `inversa` fica em `PROMPTS_DE_SISTEMA`, medida. Não há motivo para retomá-la com este modelo.
+- A `inversa` fica em `VARIANTES_DO_PROMPT` (o antigo `PROMPTS_DE_SISTEMA`), medida. Não há motivo para retomá-la com este modelo.
 - O `avaliar` grava se o raciocínio estava ligado (`pensar_llm`), e o `comparar` mostra isso numa linha. `TEMPO_LIMITE_LLM` fica como configuração, com o padrão de 180 s.
 - **O raciocínio volta na comparação com LLMs por API** (#105, história 15), onde um modelo de raciocínio pode ser medido sem os limites desta GPU de 8 GB: a janela de 8.192 tokens, a temperatura 0 e a memória dividida com o desktop. Se alguém quiser medir o qwen3 com raciocínio aqui, o experimento precisa, ao mesmo tempo, da temperatura recomendada, de uma janela maior e de um teto de tokens. Cada uma dessas mudanças é uma variável nova, e a primeira tira a reprodutibilidade.
 - **A #44 continua com 8 de 25.** As duas alavancas baratas, sem mudar as palavras do prompt, não ajudaram. Os próximos candidatos são os que a ADR 0010 já listou (a regra dos limites depois da regra da Recusa, ou o campo `limites` no esquema) e um LLM maior, que a #105 compara.

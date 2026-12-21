@@ -8,7 +8,7 @@ import dataclasses
 import functools
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
@@ -1062,9 +1062,13 @@ class LLMDoComando(LLMRoteirizado):
         pass
 
 
-def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
-    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def preparar_avaliar_com_llm(
+    banco: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    criar_llm: Callable[[Configuracao], LLMDoComando],
+) -> Path:
+    """Prepara o `avaliar` com o LLM falso e devolve um Conjunto de uma Pergunta com decisivo."""
     conjunto = tmp_path / "arrependimento.yaml"
     conjunto.write_text(
         "perguntas:\n"
@@ -1075,14 +1079,23 @@ def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
         "    decisivos: [cdc:art49_par1u]\n",
         encoding="utf-8",
     )
-    llm = LLMDoComando([saida_do_llm(False)])
-    monkeypatch.setenv("DATABASE_URL", banco_indexado)
+    monkeypatch.setenv("DATABASE_URL", banco)
     # Com os vetores falsos, nenhum corte de verdade garante que algum Trecho chegue ao LLM.
     monkeypatch.setenv("CORTE_DISTANCIA", "2.0")
     monkeypatch.setattr(
         "artigocerto.__main__._embedder_da_indexacao", lambda *_: VetorizadorFalso()
     )
-    monkeypatch.setattr("artigocerto.__main__.criar_llm", lambda _configuracao: llm)
+    monkeypatch.setattr("artigocerto.__main__.criar_llm", criar_llm)
+    return conjunto
+
+
+def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    llm = LLMDoComando([saida_do_llm(False)])
+    conjunto = preparar_avaliar_com_llm(
+        banco_indexado, tmp_path, monkeypatch, lambda _configuracao: llm
+    )
     argumentos = ["avaliar", "--conjunto", str(conjunto), "--prompt", "limites"]
     argumentos += ["--resultados", str(tmp_path / "resultados"), "--rotulo", "prompt-limites"]
 
@@ -1103,29 +1116,14 @@ def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
 def test_avaliar_grava_se_o_raciocinio_do_llm_estava_ligado(
     banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pensar: bool
 ) -> None:
-    conjunto = tmp_path / "arrependimento.yaml"
-    conjunto.write_text(
-        "perguntas:\n"
-        "  - id: arrependimento\n"
-        "    pergunta: Comprei pela internet e me arrependi, posso devolver?\n"
-        "    tipo: respondivel\n"
-        "    artigos: [cdc:art49]\n"
-        "    decisivos: [cdc:art49_par1u]\n",
-        encoding="utf-8",
-    )
     configuracoes: list[Configuracao] = []
 
     def llm_do_comando(configuracao: Configuracao) -> LLMDoComando:
         configuracoes.append(configuracao)
         return LLMDoComando([saida_do_llm(False)])
 
-    monkeypatch.setenv("DATABASE_URL", banco_indexado)
-    monkeypatch.setenv("CORTE_DISTANCIA", "2.0")
+    conjunto = preparar_avaliar_com_llm(banco_indexado, tmp_path, monkeypatch, llm_do_comando)
     monkeypatch.setenv("PENSAR_LLM", "true" if pensar else "false")
-    monkeypatch.setattr(
-        "artigocerto.__main__._embedder_da_indexacao", lambda *_: VetorizadorFalso()
-    )
-    monkeypatch.setattr("artigocerto.__main__.criar_llm", llm_do_comando)
     argumentos = ["avaliar", "--conjunto", str(conjunto), "--rotulo", "pensar"]
     argumentos += ["--resultados", str(tmp_path / "resultados")]
 
