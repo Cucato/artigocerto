@@ -112,7 +112,7 @@ O relatório também mostra a distribuição da distância do 1º Trecho e da di
 
 **2. Rodar o `avaliar` com o LLM** nos candidatos que sobrarem, no Conjunto e na fumaça, e comparar a Recusa correta e a Recusa indevida Pergunta por Pergunta. A simulação conta só o que o corte faz sozinho. O `avaliar` mede o que a pessoa recebe: o LLM pode recusar o que o corte deixou passar, ou responder pior sem o Trecho podado.
 
-**Regra de decisão, escrita antes de medir.** O corte padrão só muda se o candidato:
+**Regra de decisão, escrita antes da simulação e do `avaliar` com o LLM.** As distâncias da Indexação 10 já estavam gravadas, pelas execuções da #70, quando a regra foi escrita: ela fixa o critério antes de qualquer candidato ser testado, não antes de qualquer número existir. O corte padrão só muda se o candidato:
 
 - não barrar nenhuma respondível, no Conjunto **nem** na fumaça;
 - garantir uma Recusa correta que o LLM sozinho não garante.
