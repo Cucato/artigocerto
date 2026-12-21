@@ -8,7 +8,6 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 
 from psycopg import AsyncConnection
 from pydantic import BaseModel, Field, ValidationError
@@ -22,7 +21,7 @@ from artigocerto.busca.consultas import (
 )
 from artigocerto.busca.embedding import Vetores, Vetorizador
 from artigocerto.busca.fusao import fundir_por_rrf
-from artigocerto.busca.modelos import TrechoRecuperado
+from artigocerto.busca.modelos import Busca, TrechoRecuperado
 from artigocerto.resposta.llm import ESQUEMA_SAIDA_LLM, LLM, Mensagem, SaidaInvalidaDoLLM
 from artigocerto.resposta.prompt import montar_prompt
 
@@ -38,20 +37,6 @@ bolo, futebol, manipulação e texto sem sentido ficam acima de 0,78. A calibra�
 
 Buscador = Callable[[AsyncConnection, IndexacaoAtiva, Vetores, int], Awaitable[list[TrechoSimilar]]]
 Montador = Callable[[str, Sequence[TrechoRecuperado]], list[Mensagem]]
-
-
-class Busca(StrEnum):
-    """Como a recuperação acha os Trechos (#107, docs/conceitos/busca-lexica-e-rrf.md).
-
-    A API usa sempre a vetorial; as outras são opções do `avaliar`, para medir.
-    """
-
-    VETORIAL = "vetorial"
-    """Os mais próximos da Pergunta pela distância de cosseno: a de produção."""
-    LEXICA = "lexica"
-    """Os que têm mais palavras da Pergunta, pelo `ts_rank`."""
-    HIBRIDA = "hibrida"
-    """As duas listas, de 20 cada, fundidas pelo RRF; a vetorial desempata."""
 
 
 @dataclass(frozen=True)
@@ -78,6 +63,9 @@ async def recuperar(
     busca: Busca = Busca.VETORIAL,
 ) -> Recuperacao:
     """Embedding da Pergunta, busca, corte de similaridade e hidratação.
+
+    `buscar` é a busca vetorial, trocável nos testes; ela roda na vetorial e na híbrida. A
+    léxica é sempre `buscar_lexicos`, e a híbrida pede as duas com o mesmo `limite`.
 
     O corte vale para cada Trecho, pela distância vetorial, em qualquer `busca`: sem nenhum
     Trecho dentro dele, a lista fica vazia e a Pergunta vira Recusa sem o LLM. Na híbrida, a

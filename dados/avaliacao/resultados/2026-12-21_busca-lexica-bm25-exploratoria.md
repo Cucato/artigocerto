@@ -66,6 +66,15 @@ Posição do artigo esperado (— quando fora dos 20):
 A consulta da BM25, sobre tabelas temporárias com o `tsvector` de cada Trecho (`tv`), um lexema por linha com a frequência (`tl`), o tamanho de cada Trecho (`tam`) e quantos Trechos têm cada lexema (`df`):
 
 ```sql
+CREATE TEMP TABLE tv AS
+SELECT t.id, n.slug || ':' || a.id_local AS artigo, to_tsvector('portuguese', t.texto) AS v
+FROM trecho t JOIN dispositivo a ON a.id = t.artigo_id JOIN norma n ON n.id = a.norma_id
+WHERE t.indexacao_id = 14;
+CREATE TEMP TABLE tl AS
+SELECT tv.id, u.lexeme, cardinality(u.positions) AS tf FROM tv, unnest(tv.v) u;
+CREATE TEMP TABLE tam AS SELECT id, sum(tf) AS len FROM tl GROUP BY id;
+CREATE TEMP TABLE df AS SELECT lexeme, count(*) AS n FROM tl GROUP BY lexeme;
+
 WITH q AS (
   SELECT unnest(tsvector_to_array(to_tsvector('portuguese', :pergunta))) AS lexeme
 ), media AS (SELECT avg(len) AS m, count(*) AS total FROM tam)

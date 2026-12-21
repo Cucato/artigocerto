@@ -23,7 +23,7 @@ from artigocerto.avaliacao.conjunto import PerguntaDeAvaliacao, TipoDePergunta
 from artigocerto.avaliacao.consultas import DescricaoDaIndexacao
 from artigocerto.avaliacao.metricas import calcular_metricas
 from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
-from artigocerto.resposta.fluxo import Busca
+from artigocerto.busca.modelos import Busca
 
 INDEXACAO = DescricaoDaIndexacao(
     id=10,

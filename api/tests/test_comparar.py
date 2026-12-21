@@ -29,8 +29,9 @@ from artigocerto.avaliacao.relatorio import (
     regravar_resultados,
 )
 from artigocerto.avaliacao.revisao import Revisao, Veredito
+from artigocerto.busca.modelos import Busca
 from artigocerto.config import RAIZ_REPOSITORIO
-from artigocerto.resposta.fluxo import Busca, Citacao
+from artigocerto.resposta.fluxo import Citacao
 
 ANTIGO = Path(__file__).parent / "fixtures" / "resultados" / "2026-12-09_indexacao-3"
 """Recorte de um resultado versionado de antes da #41: sem Respostas fora do formato, sem

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from enum import StrEnum
 
 
 @dataclass(frozen=True)
@@ -32,3 +33,17 @@ class TrechoRecuperado:
     """Em ordem de leitura; numa janela de artigo longo, o caput vem primeiro."""
     distancia: float
     """Distância de cosseno até a Pergunta: quanto menor, mais parecido."""
+
+
+class Busca(StrEnum):
+    """Como a recuperação acha os Trechos (#107, docs/conceitos/busca-lexica-e-rrf.md).
+
+    A API usa sempre a vetorial; as outras são opções do `avaliar`, para medir.
+    """
+
+    VETORIAL = "vetorial"
+    """Os mais próximos da Pergunta pela distância de cosseno: a de produção."""
+    LEXICA = "lexica"
+    """Os que têm mais palavras da Pergunta, pelo `ts_rank`."""
+    HIBRIDA = "hibrida"
+    """As duas listas, do mesmo tamanho, fundidas pelo RRF; a vetorial desempata."""

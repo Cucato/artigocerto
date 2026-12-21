@@ -80,6 +80,16 @@ def comando_do_indice_hnsw(indexacao: IndexacaoAtiva, m: int, ef_construction: i
     )
 
 
+def _conferir_dimensao(indexacao: IndexacaoAtiva, vetor_pergunta: Vetores) -> None:
+    if vetor_pergunta.shape != (indexacao.dimensao,):
+        # Pergunta vetorizada com outro modelo que o da Indexação: melhor falhar aqui, com
+        # mensagem clara, que num erro de tipo do banco (ADR 0005).
+        raise ValueError(
+            f"vetor da Pergunta com forma {vetor_pergunta.shape}, "
+            f"mas a Indexação {indexacao.id} tem dimensão {indexacao.dimensao}"
+        )
+
+
 async def buscar_similares(
     conexao: AsyncConnection,
     indexacao: IndexacaoAtiva,
@@ -99,13 +109,7 @@ async def buscar_similares(
     - `vetor_pergunta` é um vetor numpy normalizado; a conexão já tem o adaptador do pgvector
       registrado (`register_vector_async`), então ele pode ir direto como parâmetro.
     """
-    if vetor_pergunta.shape != (indexacao.dimensao,):
-        # Pergunta vetorizada com outro modelo que o da Indexação: melhor falhar aqui, com
-        # mensagem clara, que num erro de tipo do banco (ADR 0005).
-        raise ValueError(
-            f"vetor da Pergunta com forma {vetor_pergunta.shape}, "
-            f"mas a Indexação {indexacao.id} tem dimensão {indexacao.dimensao}"
-        )
+    _conferir_dimensao(indexacao, vetor_pergunta)
     cursor = await conexao.execute(
         consulta_de_similares(indexacao), {"pergunta": vetor_pergunta, "limite": limite}
     )
@@ -115,7 +119,8 @@ async def buscar_similares(
 # Busca léxica (#107), medida contra a vetorial (docs/conceitos/busca-lexica-e-rrf.md).
 #
 # - O `tsvector` é calculado na própria consulta, sem coluna nem índice: o experimento não muda o
-#   esquema. Custa uns 300 ms com 4.739 Trechos; uma coluna gerada com índice GIN tiraria isso.
+#   esquema. Com 4.739 Trechos, acrescenta uns 500 ms à busca; numa coluna gerada com índice
+#   GIN, a mesma consulta leva uns 20 ms (ADR 0011).
 # - A consulta é o OU dos lexemas da Pergunta (seção 3): o `plainto_tsquery` normaliza e tira as
 #   palavras vazias, e a troca de ' & ' por ' | ' no texto dele só troca os operadores, porque
 #   cada lexema vem entre aspas e nenhum tem espaço. O E de todos os termos de uma Pergunta longa
@@ -156,11 +161,7 @@ async def buscar_lexicos(
     - A `distancia` de cada Trecho é a de cosseno até `vetor_pergunta`, como em
       `buscar_similares`; a ordem não é por ela.
     """
-    if vetor_pergunta.shape != (indexacao.dimensao,):
-        raise ValueError(
-            f"vetor da Pergunta com forma {vetor_pergunta.shape}, "
-            f"mas a Indexação {indexacao.id} tem dimensão {indexacao.dimensao}"
-        )
+    _conferir_dimensao(indexacao, vetor_pergunta)
     consulta = _LEXICOS.format(
         dimensao=sql.Literal(indexacao.dimensao), indexacao=sql.Literal(indexacao.id)
     )

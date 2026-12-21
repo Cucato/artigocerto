@@ -79,6 +79,7 @@ from artigocerto.busca.embedding import (
     modelo_por_hash,
 )
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
+from artigocerto.busca.modelos import Busca
 from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
 from artigocerto.normas.carga import carregar_acervo
 from artigocerto.normas.cliente import ClienteNormasLegBr, UrnInexistente
@@ -95,7 +96,7 @@ from artigocerto.normas.planalto import ClientePlanalto
 from artigocerto.normas.relatorio_divergencias import escrever_relatorio
 from artigocerto.normas.snapshot import ler_snapshot
 from artigocerto.normas.verificador import TipoDivergencia, verificar_norma
-from artigocerto.resposta.fluxo import LIMITE_TRECHOS, Busca
+from artigocerto.resposta.fluxo import LIMITE_TRECHOS
 from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
 from artigocerto.resposta.prompt import PROMPT_PADRAO, PROMPTS_DE_SISTEMA, montar_prompt
 

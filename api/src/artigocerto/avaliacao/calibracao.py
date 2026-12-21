@@ -23,7 +23,7 @@ from artigocerto.avaliacao.relatorio import (
     formatar_distancia,
     formatar_numero,
 )
-from artigocerto.resposta.fluxo import Busca
+from artigocerto.busca.modelos import Busca
 
 CORTES = (0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75)
 """Candidatos de corte pela distância do 1º Trecho: da mediana das respondíveis ao corte de hoje."""

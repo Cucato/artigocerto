@@ -40,9 +40,9 @@ from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
-from artigocerto.busca.modelos import TrechoRecuperado
+from artigocerto.busca.modelos import Busca, TrechoRecuperado
 from artigocerto.config import RAIZ_REPOSITORIO
-from artigocerto.resposta.fluxo import Busca, Citacao, gerar
+from artigocerto.resposta.fluxo import Citacao, gerar
 from artigocerto.resposta.llm import LLMRoteirizado, Mensagem
 from artigocerto.resposta.prompt import REGRA_DOS_LIMITES, montar_prompt
 from tests.apoio import VetorizadorFalso, um_trecho_por_artigo

@@ -35,7 +35,8 @@ from artigocerto.avaliacao.revisao import (
     lista_de_revisao,
     modelo_de_vereditos,
 )
-from artigocerto.resposta.fluxo import Busca, Citacao
+from artigocerto.busca.modelos import Busca
+from artigocerto.resposta.fluxo import Citacao
 
 ROTULOS = {
     "recall_em_5": "recall@5",

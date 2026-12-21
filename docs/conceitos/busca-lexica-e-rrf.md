@@ -170,7 +170,7 @@ E o mesmo na fumaça. O `comparar` põe a vetorial como 1ª coluna: ele conta, P
 
 As Perguntas não respondíveis não entram na decisão: na híbrida, a Recusa pelo corte é a mesma da vetorial (seção 6). Se a híbrida virar candidata, o efeito dela na Resposta e na Recusa do LLM é medido na combinação final da fase 3, com o LLM.
 
-A latência da busca é registrada, mas, neste experimento, a léxica calcula o `tsvector` de 4.739 Trechos a cada Pergunta (uns 300 ms). Com a coluna gerada e o índice GIN, que entram só se a híbrida for adotada, esse custo some.
+A latência da busca é registrada, mas, neste experimento, a léxica calcula o `tsvector` de 4.739 Trechos a cada Pergunta (a estimativa, antes de medir, era de uns 300 ms; o `avaliar` mediu de 440 a 550 ms a mais no p50, ADR 0011). Com a coluna gerada e o índice GIN, que entram só se a híbrida for adotada, esse custo some.
 
 ### 8.1 Regra de decisão
 

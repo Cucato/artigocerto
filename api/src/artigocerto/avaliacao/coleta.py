@@ -17,10 +17,9 @@ from artigocerto.avaliacao.consultas import (
 from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
-from artigocerto.busca.modelos import TrechoRecuperado
+from artigocerto.busca.modelos import Busca, TrechoRecuperado
 from artigocerto.resposta.fluxo import (
     CORTE_DISTANCIA,
-    Busca,
     Buscador,
     Citacao,
     Montador,
