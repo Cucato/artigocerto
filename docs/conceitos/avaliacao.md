@@ -318,7 +318,58 @@ Casos de borda:
 - **Modelos diferentes.** O `comparar` avisa que as distâncias estão em escalas diferentes (seção 10.4).
 - **Diretório sem `resultados.json`**, ou com um JSON que não é de uma execução: o `comparar` para com um erro que diz qual diretório falhou.
 
-## 12. O que observar enquanto implementa
+## 12. Revisão das Respostas com decisivos (#44, #73)
+
+O Acerto de artigo olha a Citação, não o texto. Uma Resposta que cita o art. 143 da CLT e diz "pode vender as férias inteiras" acerta o artigo e está errada. Esse é o erro mais grave para quem pergunta, porque vem com cara de certo. Ler uma frase e decidir se ela contraria a lei não é uma conta que o código faça bem. Por isso essa métrica sai de uma revisão manual, versionada junto dos resultados. Um LLM juiz automático fica para a fase 3.
+
+### 12.1 A lista para revisão
+
+Quando o LLM roda e alguma Pergunta do Conjunto tem `decisivos` (`conjunto-de-avaliacao.md`, seção 5), o `avaliar` grava dois arquivos a mais no diretório da execução:
+
+- **`revisao.md`, a lista.** Para cada Pergunta com decisivo, traz a Pergunta, a Resposta, as Citações e, para cada decisivo, o texto dele e onde ele estava:
+  - **na busca:** a posição do 1º Trecho que cobre o decisivo, de 1 a 20, ou "fora";
+  - **no prompt:** "artigo 2 de 9" quando o artigo dele entrou no contexto, ou "cortado pelo orçamento" quando a busca o trouxe e o orçamento de tokens o deixou de fora (`montagem-do-prompt.md`, seção 4);
+  - **citado:** se algum marcador da Resposta aponta para ele.
+
+  As Perguntas que terminaram em Recusa aparecem na lista, marcadas como Recusa, e não entram na revisão: sem Resposta, não há o que contrariar.
+- **`revisao.yaml`, os vereditos.** Uma entrada por Resposta a revisar, com `veredito: pendente`. Quem revisa troca o `pendente` e escreve uma nota quando o caso não for óbvio.
+
+O texto do decisivo fica gravado no `resultados.json` (`textos_dos_decisivos`), e a lista é gerada só a partir do JSON. Assim, ela não depende de o Acervo continuar igual depois. O que entrou no prompt também fica no JSON (`dispositivos_no_prompt`), na ordem do contexto, porque a busca sozinha não diz o que o orçamento cortou.
+
+O diagnóstico separa as duas causas que a seção 5 do Conjunto prevê:
+
+| Onde o decisivo estava | Quem errou |
+| --- | --- |
+| fora da busca | a busca (#46): o LLM não tinha como respeitar o que não viu |
+| na busca, cortado pelo orçamento | a montagem do prompt |
+| no prompt, não citado | o LLM, se a Resposta contraria o decisivo |
+
+### 12.2 Os vereditos
+
+| Veredito | Quando |
+| --- | --- |
+| `respeita` | a Resposta responde à dúvida sem contrariar nenhum decisivo, cite-o ou não |
+| `contraria` | a Resposta afirma ou leva a concluir o oposto de um decisivo |
+| `nao_responde` | a Resposta fala de outra coisa e não diz nada sobre a dúvida |
+
+Três casos para calibrar:
+
+- **Contraria sem dizer "não".** O número pela metade ("o aviso é de 30 dias", para quem tem três anos de empresa) e a regra sem a exceção ("a casa onde você mora não pode ser penhorada", para o fiador de aluguel) contrariam o decisivo, embora cada frase seja verdade sozinha. Quem lê sai com a conclusão errada.
+- **Respeita sem citar.** Se a Resposta diz o que o decisivo diz e cita um Dispositivo vizinho, ela respeita. A Citação errada já aparece no Acerto de Dispositivo.
+- **Não responde, e não contraria.** Em `pedi-as-contas-e-o-aviso`, a pessoa pediu demissão, e a Resposta explica o aviso quando o empregador demite. A Resposta está errada para a pessoa, mas não afirma nada contra o § 2º do art. 487. O veredito separa esse erro, que é de entender a Pergunta, do erro da #44.
+
+A métrica é **Respostas contrárias aos decisivos**: as `contraria` entre as revisadas. O `comparar` lê o `revisao.yaml` de cada execução e mostra:
+
+- quantas Respostas são contrárias, de quantas revisadas, e quantas ainda estão pendentes;
+- a comparação Pergunta por Pergunta contra a 1ª coluna, com o teste de sinal, como no recall@5. Ganha a coluna em que uma Resposta deixou de ser contrária, mesmo que tenha virado Recusa. Essa Recusa já aparece como perda na linha da Recusa indevida.
+
+### 12.3 Quem revisa, e o risco de puxar para um lado
+
+Num experimento, quem revisa sabe qual prompt deveria ganhar e tende a ser mais duro com o outro. Na #73, os vereditos são propostos por um revisor cego, um subagente que recebe as Respostas das duas execuções embaralhadas e sem a origem. Ele recebe só a Pergunta, a Resposta e o texto dos decisivos. O Luan confere os vereditos no PR, e o campo `revisor` do YAML diz quem fez o quê.
+
+O veredito vale para aquele texto. Se a Resposta mudar numa nova execução, a revisão é outra, mesmo que a Pergunta seja a mesma.
+
+## 13. O que observar enquanto implementa
 
 `ResultadoColetado` (em `avaliacao/coleta.py`) traz a Pergunta com tipo e esperados, os Trechos na ordem da busca, e `recusa`, `citacoes`, `citacoes_invalidas` e `latencia_llm_ms`, que ficam None ou vazios no modo só de recuperação. Cenários para pensar antes de codar:
 
@@ -337,8 +388,14 @@ Casos de borda:
 - Tipo sem nenhuma Pergunta com distância: fica fora da distribuição, em vez de aparecer com mínimo 0.
 - Resultado antigo, sem distâncias: o `comparar` mostra "—" nas linhas de distância e continua lendo as métricas.
 - `completar-distancias` num resultado cuja busca de hoje não devolve os mesmos Trechos: erro, nada gravado.
+- Pergunta com decisivo que terminou em Recusa: aparece na lista como Recusa e fica fora do `revisao.yaml`.
+- Decisivo que a busca trouxe e o orçamento cortou: "cortado pelo orçamento", não "fora".
+- Dois decisivos na mesma Pergunta, um citado e outro não: o diagnóstico é por decisivo.
+- `revisao.yaml` com um id que não está na lista, ou um veredito que não existe: o `comparar` para com um erro.
+- Execução sem `revisao.yaml` (antes da #73, ou só de recuperação): as linhas da revisão ficam "—".
+- `completar-distancias` regrava o JSON e a tabela, nunca o `revisao.yaml`: os vereditos não se perdem.
 
-## 13. Para conseguir explicar numa entrevista
+## 14. Para conseguir explicar numa entrevista
 
 - Por que avaliar recuperação e geração separadamente, e o que cada metade diagnostica?
 - O que é recall@k, e qual a diferença para Hit@k? Qual o ArtigoCerto usa, e por quê?
@@ -355,3 +412,6 @@ Casos de borda:
 - Por que olhar mínimo e máximo por Tipo de pergunta para escolher um corte, e não a média?
 - Por que o corte calibrado com um modelo de embedding não vale para outro?
 - O que o nome do diretório de resultados precisa ter para refazer uma comparação, e por que o `comparar` lê o JSON, e não o nome?
+- Por que uma Resposta com a Citação certa pode estar errada, e por que essa métrica é manual?
+- Como a posição do decisivo na busca e no prompt separa o erro da busca do erro do LLM?
+- Por que a revisão de um experimento é cega, e o que ela não resolve?

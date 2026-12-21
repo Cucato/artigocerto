@@ -28,6 +28,7 @@ from artigocerto.avaliacao.relatorio import (
     nome_do_diretorio,
     regravar_resultados,
 )
+from artigocerto.avaliacao.revisao import Revisao, Veredito
 from artigocerto.config import RAIZ_REPOSITORIO
 from artigocerto.resposta.fluxo import Citacao
 
@@ -448,6 +449,91 @@ def test_comando_comparar_com_saida_impossivel(tmp_path: Path) -> None:
 
     assert resultado.exit_code == 1
     assert "não consegui gravar" in resultado.output
+
+
+def com_decisivo(execucao: Execucao, veredito: Veredito | None, prompt: str = "base") -> Execucao:
+    """A mesma execução, com um decisivo na `pensao-pela-esposa` e o veredito da Resposta dela."""
+    pensao, *resto = execucao.coleta.resultados
+    marcada = dataclasses.replace(
+        pensao,
+        pergunta=dataclasses.replace(pensao.pergunta, decisivos=("previdencia:art74_cpt",)),
+    )
+    revisao = None if veredito is None else Revisao(None, {"pensao-pela-esposa": veredito}, {})
+    return dataclasses.replace(
+        execucao,
+        coleta=dataclasses.replace(execucao.coleta, resultados=[marcada, *resto]),
+        prompt=prompt,
+        revisao=revisao,
+    )
+
+
+def test_comparar_mostra_o_prompt_e_a_revisao_dos_decisivos() -> None:
+    base = com_decisivo(uma_execucao(), Veredito.CONTRARIA)
+    limites = com_decisivo(uma_execucao(), Veredito.RESPEITA, prompt="limites")
+    pendente = com_decisivo(uma_execucao(), Veredito.PENDENTE, prompt="limites")
+    sem_revisao = com_decisivo(uma_execucao(), None)
+    so_recuperacao = dataclasses.replace(uma_execucao(), modelo_llm=None)
+
+    tabela = comparar(
+        [
+            ("base", base),
+            ("limites", limites),
+            ("pendente", pendente),
+            ("sem revisão", sem_revisao),
+            ("sem LLM", so_recuperacao),
+            ("antigo", ler_execucao(ANTIGO)),
+        ]
+    )
+
+    assert linha(tabela, "Prompt") == (
+        "| Prompt | base | limites | limites | base | — | não registrado |"
+    )
+    assert linha(tabela, "Contrárias aos decisivos (revisão)") == (
+        "| Contrárias aos decisivos (revisão) | 1 de 1 | 0 de 1 | 0 de 0 (1 pendentes)"
+        " | — | — | — |"
+    )
+    assert linha(tabela, "Vereditos: respeita / contraria / não responde") == (
+        "| Vereditos: respeita / contraria / não responde | 0 / 1 / 0 | 1 / 0 / 0 | 0 / 0 / 0"
+        " | — | — | — |"
+    )
+    assert linha(tabela, "Contrárias aos decisivos contra a 1ª coluna") == (
+        "| Contrárias aos decisivos contra a 1ª coluna | — | ganha 1, perde 0 (p = 1,000)"
+        " | ganha 0, perde 0 (p = 1,000) | — | — | — |"
+    )
+
+
+def test_resposta_contraria_que_vira_recusa_conta_como_ganho_na_revisao() -> None:
+    base = com_decisivo(uma_execucao(), Veredito.CONTRARIA)
+    recusada = com_decisivo(uma_execucao(), Veredito.RESPEITA)
+    pensao, *resto = recusada.coleta.resultados
+    resultados = [dataclasses.replace(pensao, recusa=True, citacoes=()), *resto]
+    recusada = dataclasses.replace(
+        recusada,
+        coleta=dataclasses.replace(recusada.coleta, resultados=resultados),
+        revisao=Revisao(None, {}, {}),
+    )
+
+    tabela = comparar([("base", base), ("recusa", recusada)])
+
+    assert linha(tabela, "Contrárias aos decisivos contra a 1ª coluna") == (
+        "| Contrárias aos decisivos contra a 1ª coluna | — | ganha 1, perde 0 (p = 1,000) |"
+    )
+    # O custo aparece na Recusa indevida.
+    assert linha(tabela, "Recusa indevida contra a 1ª coluna") == (
+        "| Recusa indevida contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,000) |"
+    )
+
+
+def test_ler_execucao_com_vereditos_que_nao_fecham(tmp_path: Path) -> None:
+    destino = gravar_resultados(tmp_path, uma_execucao())
+    (destino / "revisao.yaml").write_text(
+        "respostas:\n  pensao-pela-esposa: {veredito: respeita}\n", encoding="utf-8"
+    )
+
+    with pytest.raises(ResultadoIlegivel, match="fora da lista de revisão: pensao-pela-esposa"):
+        ler_execucao(destino, com_vereditos=True)
+    # Quem não usa os vereditos (calibrar-corte, completar-distancias) não para por eles.
+    assert ler_execucao(destino).revisao is None
 
 
 def test_comando_comparar_com_diretorio_sem_resultado(tmp_path: Path) -> None:
