@@ -417,8 +417,12 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
         f"- Corte de similaridade: {formatar_corte(corte)}",
         f"- Busca: {execucao.busca}",
         *(
-            [f"- Reescrita da Pergunta: {execucao.reescrita}, com {execucao.modelo_da_reescrita}"]
-            if execucao.reescrita
+            [
+                f"- Reescrita da Pergunta: {execucao.reescrita}, com"
+                f" {execucao.modelo_da_reescrita}; falhou em {falhas_da_reescrita(execucao)}"
+                " Perguntas, que buscaram com a Pergunta original"
+            ]
+            if execucao.reescrita is not None
             else []
         ),
         f"- LLM: {execucao.modelo_llm or 'nenhum (modo só de recuperação)'}",
@@ -447,6 +451,16 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
     return "\n".join(linhas) + "\n"
 
 
+def falhas_da_reescrita(execucao: Execucao) -> int:
+    """Quantas Perguntas a reescrita não conseguiu reescrever (#108)."""
+    return sum(r.falha_da_reescrita is not None for r in execucao.coleta.resultados)
+
+
+def _celula(texto: str) -> str:
+    """Texto do LLM numa célula de tabela Markdown: sem quebra de linha e com `|` escapado."""
+    return " ".join(texto.split()).replace("|", "\\|")
+
+
 def _secao_da_reescrita(resultados: Sequence[ResultadoColetado]) -> list[str]:
     """O texto com que a busca procurou em cada Pergunta, para ler ao lado das posições (#108)."""
     linhas = [
@@ -460,9 +474,9 @@ def _secao_da_reescrita(resultados: Sequence[ResultadoColetado]) -> list[str]:
     ]
     for r in resultados:
         if r.consulta_reescrita is not None:
-            consulta = r.consulta_reescrita.replace("|", "\\|")
+            consulta = _celula(r.consulta_reescrita)
         else:
-            consulta = f"a Pergunta original ({r.falha_da_reescrita or 'sem reescrita'})"
+            consulta = f"a Pergunta original ({_celula(r.falha_da_reescrita or 'sem reescrita')})"
         latencia = "—" if r.latencia_reescrita_ms is None else f"{r.latencia_reescrita_ms:.0f}"
         linhas.append(f"| {r.pergunta.id} | {consulta} | {latencia} |")
     return linhas

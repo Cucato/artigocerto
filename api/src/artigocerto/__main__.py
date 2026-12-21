@@ -52,6 +52,7 @@ from artigocerto.avaliacao.relatorio import (
     ResultadoJaExiste,
     caminho_do_conjunto,
     destino_livre,
+    falhas_da_reescrita,
     gravar_resultados,
     ler_execucao,
     nome_do_diretorio,
@@ -530,6 +531,13 @@ def avaliar(
     except ResultadoJaExiste as erro:
         _resultado_ja_existe(erro)
     typer.echo(f"{len(coleta.resultados)} Perguntas avaliadas; resultados em {destino}")
+    if reescrita is not None and (falhas := falhas_da_reescrita(execucao)):
+        # Essas Perguntas buscaram como sem reescrita: com o Ollama fora do ar, seriam todas.
+        typer.echo(
+            f"aviso: a reescrita falhou em {falhas} Perguntas, que buscaram com a Pergunta"
+            " original (o motivo está no resultado)",
+            err=True,
+        )
 
 
 def _embedder_da_indexacao(

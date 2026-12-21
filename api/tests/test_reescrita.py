@@ -121,6 +121,7 @@ async def test_a_reescrita_manda_a_pergunta_como_dado_e_devolve_a_consulta() -> 
         (LLMQueFalha(SaidaInvalidaDoLLM("[1, 2]")), "não é um objeto JSON"),
         (LLMQueFalha(httpx2.ReadTimeout("devagar")), "o LLM não respondeu (ReadTimeout)"),
         (LLMQueFalha(httpx2.ConnectError("fora do ar")), "o LLM não respondeu (ConnectError)"),
+        (LLMQueFalha(KeyError("message")), "resposta do LLM fora do formato (KeyError)"),
         (LLMRoteirizado([{"duvida": CONSULTA}]), "sem o campo consulta"),
         (LLMRoteirizado([{"consulta": 42}]), "sem o campo consulta"),
         (LLMRoteirizado([{"consulta": " \n "}]), "consulta vazia"),
@@ -133,6 +134,7 @@ async def test_a_reescrita_manda_a_pergunta_como_dado_e_devolve_a_consulta() -> 
         "nao-e-json",
         "tempo-esgotado",
         "fora-do-ar",
+        "corpo-do-ollama-sem-message",
         "sem-o-campo",
         "nao-e-texto",
         "vazia",
@@ -443,9 +445,10 @@ class LLMDoComando(LLMRoteirizado):
         pass
 
 
-def test_avaliar_com_reescrita_grava_a_variante_e_as_consultas(
-    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def avaliar_arrependimento(
+    url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, llm: LLMDoComando, variante: str
+) -> tuple[int, str]:
+    """Roda o `avaliar --so-recuperacao --reescrita` com uma Pergunta respondível."""
     conjunto = tmp_path / "arrependimento.yaml"
     conjunto.write_text(
         "perguntas:\n"
@@ -455,19 +458,27 @@ def test_avaliar_com_reescrita_grava_a_variante_e_as_consultas(
         "    artigos: [cdc:art49]\n",
         encoding="utf-8",
     )
-    llm = LLMDoComando([{"consulta": CONSULTA}])
-    monkeypatch.setenv("DATABASE_URL", banco_indexado)
+    monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setattr(
         "artigocerto.__main__._embedder_da_indexacao",
         lambda _configuracao, _indexacao: VetorizadorFalso(),
     )
     monkeypatch.setattr("artigocerto.__main__.criar_llm", lambda _configuracao: llm)
     argumentos = ["avaliar", "--so-recuperacao", "--conjunto", str(conjunto)]
-    argumentos += ["--resultados", str(tmp_path / "resultados"), "--reescrita", "fusao"]
-
+    argumentos += ["--resultados", str(tmp_path / "resultados"), "--reescrita", variante]
     resultado = CliRunner().invoke(app, argumentos)
+    return resultado.exit_code, resultado.output
 
-    assert resultado.exit_code == 0, resultado.output
+
+def test_avaliar_com_reescrita_grava_a_variante_e_as_consultas(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    llm = LLMDoComando([{"consulta": CONSULTA}])
+
+    codigo, saida = avaliar_arrependimento(banco_indexado, tmp_path, monkeypatch, llm, "fusao")
+
+    assert codigo == 0, saida
+    assert "aviso" not in saida
     (destino,) = (tmp_path / "resultados").iterdir()
     assert destino.name.endswith("_arrependimento_recuperacao_reescrita-fusao")
     dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
@@ -476,11 +487,27 @@ def test_avaliar_com_reescrita_grava_a_variante_e_as_consultas(
     assert dados["modelo_da_reescrita"] == "qwen3:8b-q4_K_M"
     assert dados["resultados"][0]["consulta_reescrita"] == CONSULTA
     tabela = (destino / "resultados.md").read_text(encoding="utf-8")
-    assert "- Reescrita da Pergunta: fusao, com qwen3:8b-q4_K_M" in tabela
+    assert "- Reescrita da Pergunta: fusao, com qwen3:8b-q4_K_M; falhou em 0" in tabela
     assert f"| arrependimento | {CONSULTA} |" in tabela
     execucao = ler_execucao(destino)
     assert execucao.reescrita is Reescrita.FUSAO
     assert execucao.coleta.resultados[0].consulta_reescrita == CONSULTA
+
+
+def test_avaliar_avisa_quando_a_reescrita_falha(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Com o Ollama fora do ar, a execução seria igual à de sem reescrita: o aviso diz isso."""
+    llm = LLMDoComando([{"consulta": "  "}])
+
+    codigo, saida = avaliar_arrependimento(banco_indexado, tmp_path, monkeypatch, llm, "so")
+
+    assert codigo == 0, saida
+    assert "aviso: a reescrita falhou em 1 Perguntas" in saida
+    (destino,) = (tmp_path / "resultados").iterdir()
+    tabela = (destino / "resultados.md").read_text(encoding="utf-8")
+    assert "falhou em 1 Perguntas, que buscaram com a Pergunta original" in tabela
+    assert "| arrependimento | a Pergunta original (consulta vazia) |" in tabela
 
 
 def test_avaliar_recusa_reescrita_que_nao_existe(

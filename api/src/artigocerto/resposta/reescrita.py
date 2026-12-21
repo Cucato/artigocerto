@@ -97,8 +97,9 @@ async def reescrever(llm: LLM, pergunta: str) -> PerguntaReescrita:
     Núcleo do RAG (#108). O que ela garante (conceito, seção 4):
 
     - Nunca levanta exceção por causa do LLM: uma saída que não é um objeto JSON, sem
-      `consulta` de texto, com a consulta vazia ou maior que `TAMANHO_MAXIMO_CONSULTA`, ou um
-      erro de rede ou de HTTP, viram `consulta=None` com o motivo em `falha`. Quem chama busca
+      `consulta` de texto, com a consulta vazia ou maior que `TAMANHO_MAXIMO_CONSULTA`, um
+      erro de rede ou de HTTP, ou uma resposta do Ollama fora do formato, viram `consulta=None`
+      com o motivo em `falha`. Quem chama busca
       com a Pergunta original.
     - A consulta volta sem os espaços das pontas.
     """
@@ -110,6 +111,13 @@ async def reescrever(llm: LLM, pergunta: str) -> PerguntaReescrita:
     except httpx2.HTTPError as erro:
         return PerguntaReescrita(
             None, time.perf_counter() - inicio, f"o LLM não respondeu ({type(erro).__name__})"
+        )
+    except (KeyError, ValueError) as erro:
+        # O corpo da resposta do Ollama sem `message.content`, ou sem ser JSON.
+        return PerguntaReescrita(
+            None,
+            time.perf_counter() - inicio,
+            f"resposta do LLM fora do formato ({type(erro).__name__})",
         )
     segundos = time.perf_counter() - inicio
     consulta = bruto.get("consulta")

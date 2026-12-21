@@ -81,10 +81,12 @@ async def recuperar(
 
     O corte vale para cada Trecho, pela distância vetorial até a Pergunta original, em qualquer
     `busca` e com ou sem reescrita: sem nenhum Trecho dentro dele, a lista fica vazia e a
-    Pergunta vira Recusa sem o LLM. Na híbrida e na `fusao`, a Recusa pelo corte é sempre a da
-    vetorial, porque o 1º da vetorial fica entre os fundidos (docs/conceitos/busca-lexica-e-rrf.md,
-    seção 6); na `so`, a reescrita pode acrescentar uma Recusa, mas nunca tirar uma
-    (docs/conceitos/reescrita-da-pergunta.md, seção 6).
+    Pergunta vira Recusa sem o LLM. A reescrita nunca tira uma Recusa pelo corte, em nenhuma
+    busca: nenhum Trecho fica mais perto da Pergunta que o mais próximo do Acervo. Na `so`, ela
+    pode acrescentar uma; na vetorial com a `fusao`, a Recusa pelo corte é exatamente a de sem
+    reescrita, porque o 1º da vetorial fica entre os fundidos (reescrita-da-pergunta.md, seção
+    6). Na híbrida, sem reescrita, a Recusa pelo corte é a da vetorial (busca-lexica-e-rrf.md,
+    seção 6); com a `fusao`, ela funde duas vezes e só vale a primeira garantia.
     """
     if reescrita is not None and llm is None:
         raise ValueError("a reescrita da Pergunta precisa de um LLM")
