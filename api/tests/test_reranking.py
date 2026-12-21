@@ -17,6 +17,7 @@ import httpx2
 import numpy as np
 import psycopg
 import pytest
+from click import unstyle
 from psycopg import AsyncConnection
 from typer.testing import CliRunner
 
@@ -339,8 +340,11 @@ async def test_calibrar_corte_recusa_execucao_com_reranker(banco_indexado: str) 
 
 
 def texto_corrido(saida: str) -> str:
-    """A saída sem as bordas da caixa de erro do typer, com os espaços juntos."""
-    return " ".join(saida.replace("│", " ").split())
+    """A saída sem cores e sem as bordas da caixa de erro do typer, com os espaços juntos.
+
+    No CI, o rich colore a saída, e as cores quebram a frase no meio.
+    """
+    return " ".join(unstyle(saida).replace("│", " ").split())
 
 
 def test_avaliar_com_reranker_grava_o_nome_dele(
