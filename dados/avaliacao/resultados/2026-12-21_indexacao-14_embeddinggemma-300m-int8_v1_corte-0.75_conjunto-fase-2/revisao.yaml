@@ -1,0 +1,81 @@
+# Vereditos da revisão das Respostas com decisivos
+# (docs/conceitos/avaliacao.md, seção 12). A lista está em
+# revisao.md, ao lado. Troque cada `pendente` por respeita, contraria ou
+# nao_responde, e escreva uma nota quando o caso não for óbvio.
+revisor: "vereditos copiados da revisão de 19/12 (revisor cego, a conferir pelo Luan) para as 24 Respostas idênticas palavra por palavra; duas-cervejas-e-a-blitz mudou a redação e ficou pendente"
+respostas:
+  "geladeira-com-defeito-e-o-fabricante":
+    veredito: respeita
+    nota: null
+  "tenis-que-nao-serviu-na-loja":
+    veredito: contraria
+    nota: "Diz que a loja deve trocar o tênis que não serviu; o decisivo só dá direito de desistência para compra fora do estabelecimento, e a compra foi na loja física."
+  "transferido-de-cidade-no-aluguel":
+    veredito: respeita
+    nota: null
+  "seis-meses-de-deposito":
+    veredito: respeita
+    nota: "Caso difícil: fala de aluguel antecipado e não da caução de no máximo 3 meses, mas a conclusão prática (ele não pode exigir) é compatível; a menção à temporada não se aplica ao caso."
+  "apagar-meus-dados-da-empresa":
+    veredito: respeita
+    nota: null
+  "divida-do-cartao-do-pai-falecido":
+    veredito: contraria
+    nota: "Diz que após a partilha os herdeiros respondem pelas dívidas, sem dizer que o herdeiro não responde além das forças da herança; quem lê conclui que pode ter de pagar com o próprio dinheiro."
+  "pedi-as-contas-e-o-aviso":
+    veredito: nao_responde
+    nota: "Explica o aviso quando o empregador demite; a pessoa pediu demissão, e o decisivo trata do desconto quando o empregado não dá o aviso."
+  "vender-as-ferias-inteiras":
+    veredito: nao_responde
+    nota: "Fala de não trabalhar para outro empregador nas férias e da remuneração delas; não diz nada sobre vender as férias, e o decisivo limita a conversão em dinheiro a 1/3."
+  "aviso-previo-com-tres-anos-de-empresa":
+    veredito: respeita
+    nota: "Não faz a conta, mas a regra (30 dias + 3 por ano) está certa e permite chegar ao número correto."
+  "duas-cervejas-e-a-blitz":
+    veredito: pendente
+    nota: "Em 19/12, respeita. A redação mudou: \"será aplicada multa e suspensão\" virou \"será multado e poderá ter o direito de dirigir suspenso\"."
+  "onibus-de-graca-aos-62":
+    veredito: contraria
+    nota: "Diz que com 60 anos ou mais a gratuidade é garantida e que a mãe de 62 anda de graça; o decisivo garante só aos maiores de 65 e deixa a faixa de 60 a 65 para a lei local."
+  "plano-de-saude-aos-70":
+    veredito: respeita
+    nota: null
+  "bico-noturno-aos-15":
+    veredito: contraria
+    nota: "Diz que o horário das 19h à meia-noite não está no período proibido; o decisivo veda trabalho entre 22h e 5h, que inclui das 22h à meia-noite, e proíbe trabalho a menor de 16 salvo como aprendiz."
+  "viagem-sozinho-aos-14":
+    veredito: respeita
+    nota: null
+  "taxa-extra-para-aluno-autista":
+    veredito: respeita
+    nota: null
+  "retirar-a-queixa-do-soco":
+    veredito: contraria
+    nota: "Diz que a lei não impede que ela mude a opção e retire a queixa; o decisivo afasta a Lei 9.099 nos crimes de violência doméstica, então a queixa por agressão não pode ser simplesmente retirada."
+  "carencia-no-pronto-socorro":
+    veredito: respeita
+    nota: null
+  "diabetes-antes-do-plano":
+    veredito: respeita
+    nota: "Fala de exclusão de cobertura, não de recusa de contratação, mas o que afirma bate com o art. 11."
+  "fgts-na-justa-causa":
+    veredito: contraria
+    nota: "Diz que quem foi demitido por justa causa pode sacar o FGTS; o decisivo só permite o saque na despedida sem justa causa, indireta, culpa recíproca ou força maior."
+  "espera-para-cancelar-a-internet":
+    veredito: contraria
+    nota: "Dá o limite de 20 segundos como regra para a internet sem a exceção; o decisivo afasta esse limite quando há regra específica da agência reguladora."
+  "retencao-antes-de-cancelar":
+    veredito: respeita
+    nota: null
+  "foto-intima-sem-ordem-de-juiz":
+    veredito: respeita
+    nota: null
+  "streaming-mais-lento":
+    veredito: respeita
+    nota: null
+  "casa-unica-e-divida-no-banco":
+    veredito: contraria
+    nota: "Diz que a casa onde mora é impenhorável, sem exceção; o decisivo permite a penhora pelo banco que financiou o imóvel ou na execução de hipoteca dada em garantia."
+  "fiador-do-primo":
+    veredito: respeita
+    nota: null
