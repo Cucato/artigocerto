@@ -103,6 +103,8 @@ Conferidos no Hugging Face em 21/12/2026, na revisão fixada de cada repositóri
 
 O tamanho é o dos arquivos que o `baixar-modelo` baixa. Os tokenizers dos três são o do XLM-RoBERTa, com uns 250 mil tokens: só o `tokenizer.json` tem 17 MB.
 
+Os mesmos repositórios têm o export em float32, na mesma revisão: 488 MB no mMiniLMv2, 2.289 MB no bge (`model.onnx` com `model.onnx_data`) e 1.275 MB no gte, com o tokenizer. Eles entram no catálogo, sem o `-int8` no apelido, pelo motivo da seção 7.1.
+
 **Por que esses três.** O mMiniLMv2 é o menor reranker multilingue com ONNX do próprio autor, e o único treinado com dados em português de busca (o mMARCO foi traduzido pela Unicamp). O bge-reranker-v2-m3 é o reranker multilingue mais usado, e serve de teto: se nem ele ganhar, o problema não é o tamanho do modelo. O gte fica no meio, em tamanho e em custo.
 
 **O export de terceiros.** O bge e o gte não têm ONNX no repositório do autor. Os do `onnx-community` são a mesma origem do EmbeddingGemma em produção (ADR 0005). O do bge foi convertido por um espaço automático. Por isso a conferência com a implementação de referência (seção 9) vale para os três, e não só para o de produção.
@@ -124,7 +126,7 @@ O tamanho é o dos arquivos que o `baixar-modelo` baixa. Os tokenizers dos três
 
 A demo pública da fase 5 roda num container de 512 MB (#50). A API já passa disso sem reranker: 692 MB numa Pergunta, medidos em 10/12 (`test_memoria.py`). O reranker vem por cima, porque fica carregado ao lado do modelo de embedding.
 
-Estimativa antes de medir, para o processo: os pesos int8 ficam na memória mais ou menos do tamanho do arquivo, e o tokenizer do XLM-RoBERTa ocupa algumas dezenas de MB. Por cima, as ativações de um lote de pares (seção 7). O mMiniLMv2 deve acrescentar uns 150 a 250 MB; o gte, uns 400 a 500 MB; o bge, uns 650 a 800 MB.
+Estimativa antes de medir, para o processo: os pesos int8 ficam na memória mais ou menos do tamanho do arquivo, e o tokenizer do XLM-RoBERTa ocupa algumas dezenas de MB. Por cima, as ativações de um par (seção 7). O mMiniLMv2 deve acrescentar uns 150 a 250 MB; o gte, uns 400 a 500 MB; o bge, uns 650 a 800 MB. Em float32, os pesos ocupam quatro vezes isso.
 
 Nenhum cabe junto com a API nos 512 MB de hoje. A decisão 4 da #106 (o que fazer com uma técnica que passa do teto) está em aberto. Por isso, aqui a memória é **medida e registrada**, e não decide: uma técnica que passe do teto só fica se a fase 5 tiver um plano para ela (#105).
 
@@ -134,7 +136,18 @@ O par tem os tokens da Pergunta mais os do Trecho. O mMiniLMv2 lê no máximo 51
 
 O que passa disso é cortado **só do Trecho** (`only_second`): a Pergunta entra inteira. Uma Pergunta tem no máximo 500 caracteres, cerca de 130 tokens, e sobram uns 380 para o Trecho. Na Indexação 14, 162 dos 4.739 Trechos têm mais de 480 tokens no tokenizer do Gemma. Nesses, o reranker vê o cabeçalho e o começo do artigo, que é o caput, e perde o fim. O custo fica medido junto com o resto, como o contexto do e5 na #69.
 
-Os 20 pares de uma Pergunta vão em lotes, com o mesmo orçamento de posições do embedding (`dividir_em_lotes`, 8.192 posições, no máximo 16 pares por lote). O enchimento usa o `<pad>` do tokenizer, e a máscara de atenção manda o modelo ignorá-lo: a pontuação de um par não depende de quem está no mesmo lote.
+Os 20 pares de uma Pergunta passam pelo modelo um por vez (seção 7.1).
+
+### 7.1 O int8 dinâmico
+
+Os três exports int8 são quantizados de forma **dinâmica**: os pesos ficam em int8 no arquivo, e a ativação que entra em cada multiplicação é convertida para int8 na hora, pelo `DynamicQuantizeLinear`, com uma escala calculada a partir dos valores daquele tensor. É o `MatMulInteger` do Arctic (`modelos-de-embedding.md`, seção 2.3), e não o int8 do EmbeddingGemma, que converte os pesos para float32 antes de multiplicar.
+
+Duas coisas apareceram na implementação, antes de rodar qualquer reranker no Conjunto:
+
+- **A pontuação dependia do lote.** A escala é uma só para o tensor inteiro, e num lote o tensor tem todos os pares e o enchimento. A mesma Pergunta com o mesmo Trecho dava notas diferentes conforme os vizinhos: até 0,14 no mMiniLMv2, 0,2 no bge e 0,6 no gte. A ordem de dois Trechos poderia mudar só porque um terceiro veio junto. Por isso o reranker roda **um par por inferência**, sem lote e sem enchimento. O custo é perder o paralelismo do lote; o ONNX Runtime ainda usa vários núcleos dentro de cada inferência.
+- **O int8 se afasta da referência.** Nos seis pares da seção 9, o logit do int8 difere do da referência em float32 em até 0,74 no mMiniLMv2, 0,30 no bge e 0,94 no gte (no gte, 0,60 contra 1,55 no par do arrependimento com o art. 49). A ordem dos Trechos de cada Pergunta foi a mesma nos seis pares, mas eles são poucos. O export float32 do mesmo repositório, no mesmo pipeline, bate com a referência em até 1,5 × 10⁻⁵: o erro é da quantização, e não do nosso código.
+
+No EmbeddingGemma, o int8 deu o mesmo recall@5 que o float32 (ADR 0006). Num reranker, a quantização pesa de outro jeito: ele decide a ordem por diferenças de logit entre Trechos parecidos, e um erro de 0,7 é do tamanho dessas diferenças. Por isso o float32 do int8 de maior MRR também é medido (seção 11).
 
 **Latência, antes de medir.** O custo cresce com parâmetros × tokens. São uns 20 × 300 = 6.000 tokens por Pergunta. Pelo tempo do EmbeddingGemma, que vetoriza uma Pergunta de umas 60 posições em uns 100 ms com 24 camadas de 768, a estimativa grosseira é de umas centenas de milissegundos para o mMiniLMv2, uns segundos para o gte e uns 10 s para o bge. O int8 com `MatMulInteger` pode baixar isso. É a medição que diz.
 
@@ -154,12 +167,24 @@ A variante é medida no reranker de maior MRR (seção 11), com uma execução a
 
 Errar o formato do par, o token separador ou a saída não dá erro: dá uma ordem pior. Por isso, como o ADR 0006 fez com o e5, as pontuações do nosso pipeline (ONNX Runtime e `tokenizers`) são comparadas com as da implementação de referência de cada modelo: `transformers` com PyTorch, `AutoModelForSequenceClassification` e o modelo original em float32, com o tokenizer do próprio modelo.
 
-As pontuações de referência são calculadas uma vez, para seis pares com textos do Acervo (a Pergunta do arrependimento contra o art. 49 do CDC e um artigo de outro assunto; `sair-do-aluguel-antes` contra os arts. 4º e 46 da Lei do Inquilinato; uma Pergunta fora do assunto), e ficam numa fixture pequena (`tests/fixtures/reranking_referencia.json`). O teste confere:
+As pontuações de referência foram calculadas uma vez (transformers 5.27.1, torch 2.16.0, CPU), para seis pares com textos da Indexação 14, e ficam numa fixture pequena (`tests/fixtures/reranking_referencia.json`):
 
-- **a mesma ordem** dos pares que a referência, para cada Pergunta;
-- **a mesma pontuação**, com uma tolerância que cobre a quantização: o ONNX é int8, e a referência, float32. A tolerância vem da diferença medida e fica escrita no teste.
+| Pergunta | Trecho |
+| --- | --- |
+| "Comprei um fone pela internet e me arrependi no dia seguinte. Posso devolver?" | CDC, art. 49 (arrependimento) |
+| a mesma | CDC, art. 42 (cobrança de dívidas) |
+| `sair-do-aluguel-antes` | Lei do Inquilinato, art. 4º (a multa proporcional) |
+| a mesma | art. 46 (os trinta meses) |
+| a mesma | art. 59, com 682 tokens: o par passa de 512, e o fim do Trecho é cortado |
+| "Qual é a receita de bolo de cenoura com cobertura de chocolate?" | CDC, art. 49 |
 
-Como no embedding (`test_embedding.py`), o teste pula sem o modelo baixado. No CI, o `baixar-modelo` baixa o mMiniLMv2, o menor, e a ausência dele é falha (`EXIGIR_RERANKERS`). Os outros dois ficam conferidos na máquina de quem mede.
+O teste confere, para cada modelo do catálogo:
+
+- **a mesma ordem** dos Trechos de cada Pergunta que a referência;
+- **a mesma pontuação**, com tolerância de 10⁻⁴ no float32 e, no int8, uma tolerância acima da diferença medida na seção 7.1 (1,0 no mMiniLMv2, 0,5 no bge, 1,2 no gte), gravada na fixture;
+- que a pontuação de um par não depende dos outros pares da mesma chamada.
+
+Como no embedding (`test_embedding.py`), o teste pula sem o modelo baixado. No CI, o `baixar-modelo` baixa o mMiniLMv2 em int8 e em float32, e a ausência deles é falha (`EXIGIR_RERANKERS`): o float32 confere o pipeline com a tolerância de 10⁻⁴. Os outros quatro ficam conferidos na máquina de quem mede.
 
 ## 10. O que se espera, antes de medir
 
@@ -183,6 +208,8 @@ Cada reranker é comparado com a busca vetorial sem reranker, Pergunta por Pergu
 Se mais de um passar, fica o de maior MRR nas 42; no empate, o de menor p95.
 
 A **memória** é medida e registrada no ADR, contra o teto de 512 MB, mas não decide (seção 6).
+
+O **float32** do int8 de maior MRR é medido também, como um quarto candidato, sob a mesma regra (seção 7.1). Este parágrafo foi acrescentado em 21/12/2026, depois da conferência com a referência e antes de rodar qualquer reranker sobre o Conjunto ou a fumaça.
 
 A **variante agrupada** (seção 8) é medida no reranker de maior MRR, passe ele ou não na regra. Ela entra junto com ele só se ele passar e se, contra ele sem a variante, cumprir os itens 1 e 2.
 
@@ -219,6 +246,7 @@ Preenchida depois da medição.
 - Como o reranker pode piorar uma Pergunta que a busca já acertava?
 - Por que conferir as pontuações com a implementação de referência, se o modelo "roda"?
 - Por que o mesmo limite de 512 tokens para os três candidatos, e por que cortar o Trecho e não a Pergunta?
+- O que é a quantização dinâmica, e por que ela fazia a nota de um par depender dos outros do lote?
 - O que é a ordenação estável, e por que ela importa no empate?
 - Por que agrupar as janelas do mesmo artigo pode ajudar o recall@5 e atrapalhar a Resposta?
 - Por que a regra de decisão foi escrita antes de medir?
