@@ -54,7 +54,7 @@ Números da Indexação ativa ao fim da fase 2, a 14: EmbeddingGemma 300M int8, 
 | Respostas fora do formato | 1 | 0 | ids no texto, marcador sem Citação ou sem marcador |
 | Recusa correta | 1,00 | 1,00 | as não respondíveis terminaram em Recusa |
 | Recusa indevida | 0,03 | 0,14 | 1 respondível terminou em Recusa, nos dois |
-| Respostas contrárias aos decisivos | 8 de 24 (1 pendente) | — | a Resposta diz o contrário do Dispositivo que decide a dúvida ([#44](https://github.com/Cucato/artigocerto/issues/44)) |
+| Respostas contrárias aos decisivos | 8 de 25 | — | a Resposta diz o contrário do Dispositivo que decide a dúvida ([#44](https://github.com/Cucato/artigocerto/issues/44)) |
 | Busca p50 / p95 | 106 / 126 ms | 98 / 166 ms | embedding da Pergunta e busca exata |
 | LLM p50 / p95 | 14,2 / 16,5 s | 12,5 / 15,3 s | só as Perguntas em que o LLM foi chamado |
 
@@ -113,7 +113,7 @@ Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos
 
 - **O Conjunto só detecta diferenças grandes.** Com 35 respondíveis, cada Pergunta vale 3 pontos percentuais, e o teste de sinal precisa de 6 a 0 para ficar abaixo de 5%. "Continua" nos cinco ADRs quer dizer que nenhuma alternativa ganhou de forma detectável, não que a escolha atual seja a melhor possível.
 - **O mesmo Conjunto escolheu e mediu.** Não há um conjunto separado só para o número final. Como as escolhas mantiveram o que já existia, o risco de ajustar ao Conjunto é pequeno, mas os números tendem a ser otimistas para Perguntas novas.
-- **As Respostas contrárias vêm de uma revisão cega feita por um subagente do Claude Code** em 19/12, na Indexação 10, ainda a conferir por uma pessoa. Na Indexação 14, os vereditos foram copiados para as 24 Respostas idênticas, e a que mudou de redação ficou pendente (`revisao.yaml`, ao lado de cada resultado).
+- **As Respostas contrárias vêm de uma revisão cega feita por um subagente do Claude Code** em 19/12, na Indexação 10, ainda a conferir por uma pessoa. Na Indexação 14, os vereditos foram copiados para as 24 Respostas idênticas, e a que mudou de redação foi revisada às cegas na #110 (`revisao.yaml`, ao lado de cada resultado).
 
 ### O que continua aberto
 
