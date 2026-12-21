@@ -42,7 +42,7 @@ No navegador, o front (React) e a API (FastAPI) ficam na mesma origem, atrás do
 
 ## Resultados da avaliação
 
-Números da Indexação ativa ao fim da fase 2, a 14: EmbeddingGemma 300M int8, chunking v1, 19 Normas em 4.739 Trechos, corte de similaridade de 0,75, prompt `base` e qwen3 8B no Ollama local. Execuções de 2026-12-21 no [Conjunto da fase 2](dados/avaliacao/resultados/2026-12-21_indexacao-14_embeddinggemma-300m-int8_v1_corte-0.75_conjunto-fase-2/resultados.md) (43 Perguntas: 35 respondíveis e 8 que devem terminar em Recusa, 2 de cada Tipo) e na [fumaça](dados/avaliacao/resultados/2026-12-21_indexacao-14_embeddinggemma-300m-int8_v1_corte-0.75_fumaca/resultados.md) (11 Perguntas: 7 respondíveis e 4 não respondíveis):
+Números da Indexação ativa ao fim da fase 2, a 14: EmbeddingGemma 300M int8, chunking v1, 19 Normas em 4.739 Trechos, corte de similaridade de 0,75, prompt `base` e qwen3 8B no Ollama local. Execuções de 2026-12-21 no [Conjunto da fase 2](dados/avaliacao/resultados/2026-12-21_indexacao-14_embeddinggemma-300m-int8_v1_corte-0.75_conjunto-fase-2/resultados.md) (43 Perguntas: 35 respondíveis e 8 que devem terminar em Recusa, 2 de cada Tipo de pergunta) e na [fumaça](dados/avaliacao/resultados/2026-12-21_indexacao-14_embeddinggemma-300m-int8_v1_corte-0.75_fumaca/resultados.md) (11 Perguntas: 7 respondíveis e 4 não respondíveis):
 
 | Métrica | Conjunto | Fumaça | O que mede |
 | --- | ---: | ---: | --- |
@@ -54,11 +54,11 @@ Números da Indexação ativa ao fim da fase 2, a 14: EmbeddingGemma 300M int8, 
 | Respostas fora do formato | 1 | 0 | ids no texto, marcador sem Citação ou sem marcador |
 | Recusa correta | 1,00 | 1,00 | as não respondíveis terminaram em Recusa |
 | Recusa indevida | 0,03 | 0,14 | 1 respondível terminou em Recusa, nos dois |
-| Respostas contrárias aos decisivos | 8 de 25, na revisão de 19/12 | — | a Resposta diz o contrário do Dispositivo que decide a dúvida ([#44](https://github.com/Cucato/artigocerto/issues/44)) |
+| Respostas contrárias aos decisivos | 8 de 24 (1 pendente) | — | a Resposta diz o contrário do Dispositivo que decide a dúvida ([#44](https://github.com/Cucato/artigocerto/issues/44)) |
 | Busca p50 / p95 | 106 / 126 ms | 98 / 166 ms | embedding da Pergunta e busca exata |
 | LLM p50 / p95 | 14,2 / 16,5 s | 12,5 / 15,3 s | só as Perguntas em que o LLM foi chamado |
 
-A Indexação 14 tem a mesma configuração da 10, onde rodaram os experimentos, mais as Correções de fonte da 2ª rodada (#95), que mudaram o texto de 63 artigos. As métricas são as mesmas nas duas, e 41 das 43 Respostas do Conjunto se repetiram palavra por palavra ([comparação](dados/avaliacao/resultados/2026-12-21_comparacao-indexacao-final-conjunto.md)). Métricas e decisões de cálculo em [`docs/conceitos/avaliacao.md`](docs/conceitos/avaliacao.md).
+A Indexação 14 tem a mesma configuração da 10, onde rodaram os experimentos, mais as Correções de fonte das duas rodadas da fase 2 (#89 e #95), que mudaram o texto dos Trechos de 63 artigos (contados no banco, comparando os Trechos das duas). As métricas são as mesmas nas duas, e 41 das 43 Respostas do Conjunto se repetiram palavra por palavra ([comparação](dados/avaliacao/resultados/2026-12-21_comparacao-indexacao-final-conjunto.md)). Métricas e decisões de cálculo em [`docs/conceitos/avaliacao.md`](docs/conceitos/avaliacao.md).
 
 ### Da fase 1 para a fase 2
 
@@ -85,21 +85,39 @@ Todos no Conjunto da fase 2, com uma variável por vez, cada alternativa numa In
 
 | Escolha | Comparada com | O que decidiu | ADR |
 | --- | --- | --- | --- |
-| EmbeddingGemma 300M int8 | o mesmo em float32, multilingual-e5 base e small, Arctic Embed M v2.0 | recall@5 de 0,88, igual ao float32; os outros ficaram de 0,44 a 0,68 e perderam de 7 a 15 Perguntas, sem ganhar nenhuma (p ≤ 0,016) | [0006](docs/adr/0006-embeddinggemma-int8-continua.md) |
+| EmbeddingGemma 300M int8 | o mesmo em float32, multilingual-e5 base e small, Arctic Embed M v2.0 | recall@5 de 0,88, igual ao float32, medido com 18 Normas; os outros ficaram de 0,44 a 0,68 e perderam de 7 a 15 Perguntas, sem ganhar nenhuma (p ≤ 0,016) | [0006](docs/adr/0006-embeddinggemma-int8-continua.md) |
 | Busca exata | índice HNSW do pgvector | a exata leva 24 ms no p95 e acerta sempre; o HNSW economiza uns 20 ms numa Resposta de 15 s | [0007](docs/adr/0007-busca-exata-sem-indice-hnsw.md) |
-| Chunking v1 | v1 sem cabeçalho; ingênuo, janelas de 200 tokens | o recall@5 empata, mas o ingênuo põe o artigo certo mais atrás (MRR de 0,84 para 0,69) e corta o sentido | [0008](docs/adr/0008-chunking-v1-continua.md) |
+| Chunking v1 | v1 sem cabeçalho; ingênuo, janelas de 200 tokens | sem cabeçalho, o recall@5 cai de 0,89 para 0,86; o ingênuo empata no recall@5, mas põe o artigo certo mais atrás (MRR de 0,84 para 0,69) e corta o sentido | [0008](docs/adr/0008-chunking-v1-continua.md) |
 | Corte de 0,75 | 7 cortes e 5 limites da diferença entre o 1º e o 10º Trecho | nenhuma regra separa respondível de não respondível sem barrar respondível; sem corte, o LLM recusou as 11 não respondíveis, e o corte fica como economia | [0009](docs/adr/0009-corte-de-similaridade-continua-em-0-75.md) |
 | Prompt `base` | `base` com a regra dos limites | 8 contrárias caíram para 6 (p = 0,625), mas a variante respondeu uma Pergunta de manipulação | [0010](docs/adr/0010-prompt-base-continua.md) |
+
+Os números de cada alternativa, no Conjunto da fase 2, sem corte e só com a busca:
+
+| Modelo de embedding | recall@5 | MRR |
+| --- | ---: | ---: |
+| EmbeddingGemma 300M int8 | 0,88 | 0,83 |
+| EmbeddingGemma 300M float32 | 0,88 | 0,83 |
+| Arctic Embed M v2.0 int8 | 0,68 | 0,51 |
+| multilingual-e5-base | 0,59 | 0,44 |
+| multilingual-e5-small | 0,44 | 0,34 |
+
+| Chunking | recall@5 | MRR |
+| --- | ---: | ---: |
+| v1 | 0,89 | 0,84 |
+| v1 sem cabeçalho | 0,86 | 0,81 |
+| ingênuo, janelas de 200 tokens | 0,89 | 0,69 |
+
+Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos de embedding](dados/avaliacao/resultados/2026-12-16_comparacao-modelos-de-embedding.md), [chunking](dados/avaliacao/resultados/2026-12-16_comparacao-estrategias-de-chunking.md), [calibração do corte](dados/avaliacao/resultados/2026-12-17_calibracao-do-corte.md), [prompt](dados/avaliacao/resultados/2026-12-19_comparacao-prompt-conjunto.md) e [HNSW](dados/avaliacao/resultados/2026-12-21_indexacao-14_embeddinggemma-300m-int8_v1_conjunto-fase-2_hnsw-m16-efc200/hnsw.md).
 
 ### Limites desses números
 
 - **O Conjunto só detecta diferenças grandes.** Com 35 respondíveis, cada Pergunta vale 3 pontos percentuais, e o teste de sinal precisa de 6 a 0 para ficar abaixo de 5%. "Continua" nos cinco ADRs quer dizer que nenhuma alternativa ganhou de forma detectável, não que a escolha atual seja a melhor possível.
 - **O mesmo Conjunto escolheu e mediu.** Não há um conjunto separado só para o número final. Como as escolhas mantiveram o que já existia, o risco de ajustar ao Conjunto é pequeno, mas os números tendem a ser otimistas para Perguntas novas.
-- **As Respostas contrárias vêm de uma revisão cega feita por um subagente do Claude Code**, ainda a conferir por uma pessoa (`revisao.yaml`, ao lado de cada resultado).
+- **As Respostas contrárias vêm de uma revisão cega feita por um subagente do Claude Code** em 19/12, na Indexação 10, ainda a conferir por uma pessoa. Na Indexação 14, os vereditos foram copiados para as 24 Respostas idênticas, e a que mudou de redação ficou pendente (`revisao.yaml`, ao lado de cada resultado).
 
 ### O que continua aberto
 
-- Uma Resposta pode contrariar a lei citando artigos válidos: 8 de 25 com decisivo. Em 6, o decisivo estava no prompt e o LLM respondeu o contrário; em 2, a busca não o trouxe. Fica para a fase 3 ([#44](https://github.com/Cucato/artigocerto/issues/44)).
+- Uma Resposta pode contrariar a lei citando artigos válidos: 8 das 25 Respostas com decisivo, na revisão de 19/12. Em 6, o decisivo estava no prompt e o LLM respondeu o contrário; em 2, a busca não o trouxe. Fica para a fase 3 ([#44](https://github.com/Cucato/artigocerto/issues/44)).
 - A busca se prende à história contada na Pergunta, e não à dúvida. Nem o modelo de embedding nem o chunking resolveram; a fase 3 testa a reescrita da Pergunta e a busca híbrida ([#46](https://github.com/Cucato/artigocerto/issues/46)).
 - A API chega a 692 MB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)).
 
