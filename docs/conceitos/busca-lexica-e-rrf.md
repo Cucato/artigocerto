@@ -191,7 +191,13 @@ As cinco Perguntas da #46 aparecem no ADR uma a uma, com a posição do artigo e
 
 ## 9. O que a medição mostrou
 
-A preencher depois da medição.
+Os números completos e a decisão estão no ADR 0011; as tabelas do `comparar`, em `dados/avaliacao/resultados/2026-12-21_comparacao-busca-lexica-e-hibrida-conjunto.md` e `..._fumaca.md`.
+
+- **A léxica quase nunca acha o artigo certo.** Nas 42 respondíveis, o recall@5 cai de 0,86 para 0,19, e o artigo esperado só vem entre os 20 em 11 Perguntas. Em 10 delas, a vetorial já o punha em 1º. É a lição 1 da seção 2: o Conjunto foi escrito sem abrir a lei, e a Pergunta diz "site", "CNPJ" e "depósito" onde a lei diz "sítio eletrônico", "Cadastro Nacional de Pessoas Jurídicas" e "caução".
+- **A híbrida perde da vetorial.** O MRR cai de 0,81 para 0,56: ganha em 1 Pergunta e perde em 21. O recall@5 cai de 0,86 para 0,74: perde em 5 e não ganha em nenhuma. Pela regra da seção 8.1, ela não é adotada.
+- **A seção 5.2 em ação.** Os Trechos que só a léxica acha se intercalam com os que só a vetorial acha, e o artigo certo perde posições. Em `fiador-e-deposito-juntos`, o art. 62 é o 1º nas duas buscas e continua 1º na híbrida, e o art. 37 cai de 7º para 11º. Em `sair-do-aluguel-antes`, o art. 4º sai dos 20.
+- **A falta de IDF não explica.** Uma BM25 calculada à mão, depois da medição e fora da regra, melhora um pouco a léxica sozinha (recall@5 de 0,19 para 0,26) e piora a híbrida (MRR 0,52). A seção 4 tinha razão sobre a ordem, mas o problema maior é não haver palavra em comum.
+- **A Recusa pelo corte não mudou**, como a seção 6 garantia. As três buscas barram as mesmas 3 Perguntas, as `fora_do_assunto`. A distância do 1º Trecho da híbrida é a da vetorial nas 54 Perguntas, e a da léxica nunca é menor, porque ela nem sempre traz o Trecho mais próximo.
 
 ## 10. Para conseguir explicar numa entrevista
 
