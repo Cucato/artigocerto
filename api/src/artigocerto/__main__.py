@@ -95,7 +95,7 @@ from artigocerto.normas.planalto import ClientePlanalto
 from artigocerto.normas.relatorio_divergencias import escrever_relatorio
 from artigocerto.normas.snapshot import ler_snapshot
 from artigocerto.normas.verificador import TipoDivergencia, verificar_norma
-from artigocerto.resposta.fluxo import LIMITE_TRECHOS
+from artigocerto.resposta.fluxo import LIMITE_TRECHOS, Busca
 from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
 from artigocerto.resposta.prompt import PROMPT_PADRAO, PROMPTS_DE_SISTEMA, montar_prompt
 
@@ -406,12 +406,21 @@ def avaliar(
             f" {PROMPT_PADRAO}). Opções: {', '.join(PROMPTS_DE_SISTEMA)}"
         ),
     ] = None,
+    busca: Annotated[
+        Busca,
+        typer.Option(
+            help="Como achar os Trechos, para um experimento (#107): a vetorial é a da API; a"
+            " léxica procura as palavras da Pergunta; a híbrida funde as duas pelo RRF"
+        ),
+    ] = Busca.VETORIAL,
 ) -> None:
     """Roda o Conjunto de avaliação por uma Indexação e grava JSON e tabela Markdown.
 
     A Pergunta é vetorizada com o modelo que a Indexação registrou, procurado pelo hash no
     catálogo de modelos de embedding. Com o LLM, as Perguntas com decisivos ganham uma lista de
-    revisão ao lado do resultado (docs/conceitos/avaliacao.md, seção 12).
+    revisão ao lado do resultado (docs/conceitos/avaliacao.md, seção 12). Com `--busca`, a
+    recuperação é a léxica ou a híbrida (docs/conceitos/busca-lexica-e-rrf.md); o nome do
+    diretório ganha `busca-lexica` ou `busca-hibrida`.
     """
     if rotulo is not None and not ROTULO.fullmatch(rotulo):
         raise typer.BadParameter(
@@ -456,6 +465,7 @@ def avaliar(
             corte_distancia=configuracao.corte_distancia,
             so_recuperacao=so_recuperacao,
             rotulo=rotulo,
+            busca=busca,
         )
         try:
             destino_livre(diretorio_resultados, nome)
@@ -464,7 +474,9 @@ def avaliar(
     try:
         embedder = _embedder_da_indexacao(configuracao, indexacao)
         coleta = _rodar(
-            _coletar(configuracao, perguntas, embedder, so_recuperacao, indexacao_id, variante)
+            _coletar(
+                configuracao, perguntas, embedder, so_recuperacao, indexacao_id, variante, busca
+            )
         )
     except (
         ModeloAusente,
@@ -488,6 +500,7 @@ def avaliar(
         metricas=calcular_metricas(coleta.resultados),
         rotulo=rotulo,
         prompt=None if so_recuperacao else variante,
+        busca=busca,
     )
     try:
         destino = gravar_resultados(diretorio_resultados, execucao)
@@ -830,6 +843,7 @@ async def _coletar(
     so_recuperacao: bool,
     indexacao_id: int | None,
     prompt: str = PROMPT_PADRAO,
+    busca: Busca = Busca.VETORIAL,
 ) -> Coleta:
     llm = None if so_recuperacao else criar_llm(configuracao)
     try:
@@ -842,6 +856,7 @@ async def _coletar(
                 montar=functools.partial(montar_prompt, prompt=prompt),
                 corte_distancia=configuracao.corte_distancia,
                 indexacao_id=indexacao_id,
+                busca=busca,
             )
     finally:
         if llm is not None:

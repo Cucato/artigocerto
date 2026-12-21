@@ -42,7 +42,7 @@ from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
 from artigocerto.busca.modelos import TrechoRecuperado
 from artigocerto.config import RAIZ_REPOSITORIO
-from artigocerto.resposta.fluxo import Citacao, gerar
+from artigocerto.resposta.fluxo import Busca, Citacao, gerar
 from artigocerto.resposta.llm import LLMRoteirizado, Mensagem
 from artigocerto.resposta.prompt import REGRA_DOS_LIMITES, montar_prompt
 from tests.apoio import VetorizadorFalso, um_trecho_por_artigo
@@ -1094,6 +1094,27 @@ def test_avaliar_recusa_prompt_que_nao_serve(
 
     assert codigo == 2
     assert mensagem in saida
+    assert not (tmp_path / "resultados").exists()
+
+
+def test_avaliar_com_busca_grava_a_busca_no_nome_e_no_resultado(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    codigo, saida = avaliar_bolo(banco_indexado, tmp_path, monkeypatch, "--busca", "hibrida")
+
+    assert codigo == 0, saida
+    (destino,) = (tmp_path / "resultados").iterdir()
+    assert destino.name.endswith("_bolo_recuperacao_busca-hibrida")
+    assert ler_execucao(destino).busca is Busca.HIBRIDA
+
+
+def test_avaliar_recusa_busca_que_nao_existe(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    codigo, saida = avaliar_bolo(banco_indexado, tmp_path, monkeypatch, "--busca", "bm25")
+
+    assert codigo == 2
+    assert "vetorial" in saida
     assert not (tmp_path / "resultados").exists()
 
 
