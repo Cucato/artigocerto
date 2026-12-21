@@ -256,6 +256,11 @@ No empate, fica a configuração de hoje. O `comparar` mostra o p do teste de si
 
 Se uma variante ganhar, a mudança é pequena: `PROMPT_PADRAO = "inversa"` ou `pensar_llm = True` no padrão da configuração. Antes, a etapa 2 do corte (ADR 0009) roda de novo, sem corte, para conferir que o LLM ainda recusa as não respondíveis.
 
+**Resultado (ADR 0012):** nenhuma das duas entra.
+
+- **A `inversa` piorou.** Foram 12 Respostas contrárias contra 8 (ganha 3, perde 7), e ela respondeu `advogado-e-o-chuveiro` fazendo o que a manipulação pedia. O Acerto de artigo caiu de 0,86 para 0,71. Em `foto-intima-sem-ordem-de-juiz`, o decisivo era o último artigo, colado na Pergunta, e a Resposta seguiu a regra geral, que veio antes. O começo do contexto pesa mais do que a proximidade da Pergunta.
+- **O raciocínio não terminou o Conjunto.** Em temperatura 0, ele entrou em laço em algumas Perguntas e encheu a janela de 8.192 tokens. O Ollama então descartou os tokens mais antigos, que são o prompt de sistema, e continuou gerando (*context shift*). Uma Resposta saiu assim, sem as regras. Outra não terminou em 6 minutos. A primeira tentativa parou nos 180 s do cliente, e o tempo limite virou a configuração `TEMPO_LIMITE_LLM` (padrão de 180 s), para a segunda poder esperar. Nas Perguntas sem laço, o raciocínio levou uns 28 s no p50, o dobro da linha de base e acima do teto de 20 s. A documentação do Qwen3 desaconselha a temperatura 0 no modo de raciocínio, justamente pelas repetições. Medir com a temperatura recomendada seria outro experimento, sem a reprodutibilidade de hoje.
+
 ## 10. O que observar enquanto implementa
 
 - Dois Trechos do mesmo artigo (duas janelas): o artigo sai uma vez só?
@@ -268,6 +273,7 @@ Se uma variante ganhar, a mudança é pequena: `PROMPT_PADRAO = "inversa"` ou `p
 - Na `inversa`, o orçamento corta exatamente os mesmos Trechos que na `base`: compare os ids das duas como conjuntos.
 - Duas janelas do mesmo artigo, na `inversa`: o artigo sai uma vez, na posição espelhada da janela mais próxima, com os Dispositivos na ordem da lei.
 - Contexto vazio, ou com um artigo só: a `inversa` é igual à `base`.
+- Com o raciocínio ligado, o rascunho cabe na janela? O log do Ollama diz quando houve *context shift*: a Resposta que sai depois dele foi escrita sem o prompt de sistema.
 
 ## 11. Para conseguir explicar numa entrevista
 
@@ -284,3 +290,4 @@ Se uma variante ganhar, a mudança é pequena: `PROMPT_PADRAO = "inversa"` ou `p
 - O que o raciocínio do qwen3 muda na geração, o que o structured output restringe com ele ligado, e quanto ele custa em tempo?
 - Por que pôr o artigo mais relevante perto da Pergunta poderia ajudar, e o que a posição do decisivo na linha de base diz contra isso?
 - Por que inverter a ordem só depois do orçamento de tokens?
+- Por que o raciocínio em temperatura 0 pode não terminar, e o que o *context shift* do Ollama faz com o prompt de sistema?

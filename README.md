@@ -117,7 +117,7 @@ Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos
 
 ### O que continua aberto
 
-- Uma Resposta pode contrariar a lei citando artigos válidos: 8 das 25 Respostas com decisivo, na revisão de 19/12. Em 6, o decisivo estava no prompt e o LLM respondeu o contrário; em 2, a busca não o trouxe. Fica para a fase 3 ([#44](https://github.com/Cucato/artigocerto/issues/44)).
+- Uma Resposta pode contrariar a lei citando artigos válidos: 8 das 25 Respostas com decisivo, na revisão de 19/12. Em 6, o decisivo estava no prompt e o LLM respondeu o contrário; em 2, a busca não o trouxe. Fica para a fase 3 ([#44](https://github.com/Cucato/artigocerto/issues/44)). O raciocínio do qwen3 e a ordem inversa do contexto não ajudaram ([ADR 0012](docs/adr/0012-sem-raciocinio-e-ordem-do-contexto-continua.md)).
 - A busca se prende à história contada na Pergunta, e não à dúvida. Nem o modelo de embedding nem o chunking resolveram; a fase 3 testa a reescrita da Pergunta e a busca híbrida ([#46](https://github.com/Cucato/artigocerto/issues/46)).
 - A API chega a 692 MB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)).
 
@@ -135,6 +135,7 @@ Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos
 | [0008](docs/adr/0008-chunking-v1-continua.md) | O chunking v1 continua, com o cabeçalho de contexto |
 | [0009](docs/adr/0009-corte-de-similaridade-continua-em-0-75.md) | O corte de similaridade continua em 0,75, como economia e não como defesa |
 | [0010](docs/adr/0010-prompt-base-continua.md) | O prompt `base` continua; a regra dos limites fica medida e guardada |
+| [0012](docs/adr/0012-sem-raciocinio-e-ordem-do-contexto-continua.md) | Sem o raciocínio do qwen3, e o contexto continua do mais relevante para o menos relevante |
 
 ## Como rodar
 
