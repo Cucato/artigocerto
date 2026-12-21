@@ -529,6 +529,23 @@ def test_latencias_da_busca_e_do_llm_ficam_separadas() -> None:
     assert metricas.latencia_llm_p95_ms == 4000.0
 
 
+def test_latencia_da_reescrita_conta_tambem_quando_ela_falha() -> None:
+    reescritas = [
+        dataclasses.replace(
+            resultado(BOLO), consulta_reescrita="bolo", latencia_reescrita_ms=900.0
+        ),
+        dataclasses.replace(
+            resultado(IPTU), falha_da_reescrita="consulta vazia", latencia_reescrita_ms=1100.0
+        ),
+    ]
+
+    com = calcular_metricas(reescritas)
+    sem = calcular_metricas([resultado(BOLO)])
+
+    assert (com.latencia_reescrita_p50_ms, com.latencia_reescrita_p95_ms) == (900.0, 1100.0)
+    assert (sem.latencia_reescrita_p50_ms, sem.latencia_reescrita_p95_ms) == (None, None)
+
+
 def test_pergunta_barrada_pelo_corte_fica_fora_das_latencias_do_llm() -> None:
     # Decisão (#42): sem Trecho depois do corte, o LLM não rodou e a coleta grava None. A Recusa
     # conta, a latência da busca conta; só a latência do LLM fica de fora.

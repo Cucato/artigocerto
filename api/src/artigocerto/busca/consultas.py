@@ -171,6 +171,41 @@ async def buscar_lexicos(
     return [TrechoSimilar(*linha) for linha in await cursor.fetchall()]
 
 
+# Reescrita da Pergunta (#108): o corte vale pela distância até a Pergunta original, também para
+# os Trechos que a busca achou com o texto reescrito (docs/conceitos/reescrita-da-pergunta.md,
+# seção 6). Dimensão e Indexação são literais, como em `_SIMILARES`.
+_DISTANCIAS = sql.SQL("""
+SELECT id, embedding::vector({dimensao}) <=> %(pergunta)s AS distancia
+FROM trecho
+WHERE indexacao_id = {indexacao} AND id = ANY(%(ids)s)
+""")
+
+
+async def distancias_ate(
+    conexao: AsyncConnection,
+    indexacao: IndexacaoAtiva,
+    vetor_pergunta: Vetores,
+    trechos: list[TrechoSimilar],
+) -> list[TrechoSimilar]:
+    """Os mesmos Trechos, na mesma ordem, com a distância de cosseno até `vetor_pergunta`.
+
+    Um Trecho que não é da Indexação é erro de quem chama: `ValueError`.
+    """
+    _conferir_dimensao(indexacao, vetor_pergunta)
+    if not trechos:
+        return []
+    consulta = _DISTANCIAS.format(
+        dimensao=sql.Literal(indexacao.dimensao), indexacao=sql.Literal(indexacao.id)
+    )
+    cursor = await conexao.execute(
+        consulta, {"pergunta": vetor_pergunta, "ids": [t.trecho_id for t in trechos]}
+    )
+    distancias: dict[int, float] = dict(await cursor.fetchall())
+    if faltam := [t.trecho_id for t in trechos if t.trecho_id not in distancias]:
+        raise ValueError(f"Trechos fora da Indexação {indexacao.id}: {faltam}")
+    return [TrechoSimilar(t.trecho_id, distancias[t.trecho_id]) for t in trechos]
+
+
 _HIDRATAR = """
 SELECT t.id, n.urn, n.nome_oficial, n.slug, a.id_local, a.rotulo, a.contexto,
        d.id_local, d.tipo, d.rotulo, d.texto_vigente, d.ordem

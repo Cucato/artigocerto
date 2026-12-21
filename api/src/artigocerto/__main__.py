@@ -99,6 +99,7 @@ from artigocerto.normas.verificador import TipoDivergencia, verificar_norma
 from artigocerto.resposta.fluxo import LIMITE_TRECHOS
 from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
 from artigocerto.resposta.prompt import PROMPT_PADRAO, PROMPTS_DE_SISTEMA, montar_prompt
+from artigocerto.resposta.reescrita import Reescrita
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -414,6 +415,15 @@ def avaliar(
             " léxica procura as palavras da Pergunta; a híbrida funde as duas pelo RRF"
         ),
     ] = Busca.VETORIAL,
+    reescrita: Annotated[
+        Reescrita | None,
+        typer.Option(
+            help="Reescreve a Pergunta com o LLM antes da busca, para um experimento (#108): so"
+            " busca só com a reescrita; fusao funde a busca da Pergunta e a da reescrita pelo"
+            " RRF. A Resposta continua com a Pergunta original. Roda também com"
+            " --so-recuperacao, e aí o LLM só reescreve"
+        ),
+    ] = None,
 ) -> None:
     """Roda o Conjunto de avaliação por uma Indexação e grava JSON e tabela Markdown.
 
@@ -421,7 +431,9 @@ def avaliar(
     catálogo de modelos de embedding. Com o LLM, as Perguntas com decisivos ganham uma lista de
     revisão ao lado do resultado (docs/conceitos/avaliacao.md, seção 12). Com `--busca`, a
     recuperação é a léxica ou a híbrida (docs/conceitos/busca-lexica-e-rrf.md); o nome do
-    diretório ganha `busca-lexica` ou `busca-hibrida`.
+    diretório ganha `busca-lexica` ou `busca-hibrida`. Com `--reescrita`, o LLM reescreve a
+    Pergunta antes da busca (docs/conceitos/reescrita-da-pergunta.md), e o nome ganha
+    `reescrita-so` ou `reescrita-fusao`.
     """
     if rotulo is not None and not ROTULO.fullmatch(rotulo):
         raise typer.BadParameter(
@@ -467,6 +479,7 @@ def avaliar(
             so_recuperacao=so_recuperacao,
             rotulo=rotulo,
             busca=busca,
+            reescrita=reescrita,
         )
         try:
             destino_livre(diretorio_resultados, nome)
@@ -476,7 +489,14 @@ def avaliar(
         embedder = _embedder_da_indexacao(configuracao, indexacao)
         coleta = _rodar(
             _coletar(
-                configuracao, perguntas, embedder, so_recuperacao, indexacao_id, variante, busca
+                configuracao,
+                perguntas,
+                embedder,
+                so_recuperacao,
+                indexacao_id,
+                variante,
+                busca,
+                reescrita,
             )
         )
     except (
@@ -502,6 +522,8 @@ def avaliar(
         rotulo=rotulo,
         prompt=None if so_recuperacao else variante,
         busca=busca,
+        reescrita=reescrita,
+        modelo_da_reescrita=None if reescrita is None else configuracao.modelo_llm,
     )
     try:
         destino = gravar_resultados(diretorio_resultados, execucao)
@@ -845,19 +867,23 @@ async def _coletar(
     indexacao_id: int | None,
     prompt: str = PROMPT_PADRAO,
     busca: Busca = Busca.VETORIAL,
+    reescrita: Reescrita | None = None,
 ) -> Coleta:
-    llm = None if so_recuperacao else criar_llm(configuracao)
+    # Um LLM só, para a reescrita e para a Resposta: as mesmas opções, sem recarregar o modelo.
+    llm = None if so_recuperacao and reescrita is None else criar_llm(configuracao)
     try:
         async with _conectar(configuracao) as conexao:
             return await coletar(
                 conexao,
                 perguntas,
                 embedder,
-                llm,
+                None if so_recuperacao else llm,
                 montar=functools.partial(montar_prompt, prompt=prompt),
                 corte_distancia=configuracao.corte_distancia,
                 indexacao_id=indexacao_id,
                 busca=busca,
+                reescrita=reescrita,
+                llm_da_reescrita=llm,
             )
     finally:
         if llm is not None:

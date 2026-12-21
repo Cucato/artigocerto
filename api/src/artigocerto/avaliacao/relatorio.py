@@ -37,6 +37,7 @@ from artigocerto.avaliacao.revisao import (
 )
 from artigocerto.busca.modelos import Busca
 from artigocerto.resposta.fluxo import Citacao
+from artigocerto.resposta.reescrita import Reescrita
 
 ROTULOS = {
     "recall_em_5": "recall@5",
@@ -51,6 +52,8 @@ ROTULOS = {
     "latencia_busca_p95_ms": "Latência da busca p95 (ms)",
     "latencia_llm_p50_ms": "Latência do LLM p50 (ms)",
     "latencia_llm_p95_ms": "Latência do LLM p95 (ms)",
+    "latencia_reescrita_p50_ms": "Latência da reescrita p50 (ms)",
+    "latencia_reescrita_p95_ms": "Latência da reescrita p95 (ms)",
 }
 
 ARQUIVO_JSON = "resultados.json"
@@ -77,6 +80,11 @@ class Execucao:
     há o arquivo, ou se ele não foi lido."""
     busca: Busca = Busca.VETORIAL
     """Como a recuperação achou os Trechos (#107); os resultados de antes dela são da vetorial."""
+    reescrita: Reescrita | None = None
+    """A variante da reescrita da Pergunta (#108); None sem ela, como nos resultados antigos."""
+    modelo_da_reescrita: str | None = None
+    """O LLM que reescreveu; None sem reescrita. Vale também no modo só de recuperação, em que
+    `modelo_llm` é None."""
 
     @property
     def so_recuperacao(self) -> bool:
@@ -127,6 +135,7 @@ def nome_do_diretorio(
     so_recuperacao: bool,
     rotulo: str | None,
     busca: Busca = Busca.VETORIAL,
+    reescrita: Reescrita | None = None,
 ) -> str:
     """Data, configuração, Conjunto, modo, busca e rótulo (docs/conceitos/avaliacao.md, 11.1).
 
@@ -136,7 +145,8 @@ def nome_do_diretorio(
     Conjunto da fase 2 rodam sobre a mesma Indexação, às vezes no mesmo dia. O rótulo, quando
     há, vai no fim e separa duas execuções da mesma configuração, como um experimento de prompt.
     A busca entra antes dele (`busca-hibrida`), só quando não é a vetorial: os nomes de antes da
-    #107 continuam valendo.
+    #107 continuam valendo. A reescrita da Pergunta vem depois da busca (`reescrita-fusao`), só
+    quando há (#108).
     """
     partes = [
         f"{quando:%Y-%m-%d}",
@@ -152,6 +162,8 @@ def nome_do_diretorio(
         partes.append("recuperacao")
     if busca is not Busca.VETORIAL:
         partes.append(f"busca-{busca}")
+    if reescrita is not None:
+        partes.append(f"reescrita-{reescrita}")
     if rotulo:
         partes.append(rotulo)
     return "_".join(partes)
@@ -184,6 +196,7 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
         so_recuperacao=execucao.so_recuperacao,
         rotulo=execucao.rotulo,
         busca=execucao.busca,
+        reescrita=execucao.reescrita,
     )
     diretorio_resultados.mkdir(parents=True, exist_ok=True)
     try:
@@ -229,7 +242,8 @@ def ler_execucao(diretorio: Path, *, com_vereditos: bool = False) -> Execucao:
     Campos que não existiam quando a execução rodou ficam None ou vazios: as Respostas fora do
     formato (antes da #41), o rótulo (antes da #65), as distâncias, o corte e o arquivo do
     modelo (antes da #68), o prompt e o que entrou nele (antes da #73). Sem a busca (antes da
-    #107), a execução é da vetorial, a única que existia.
+    #107), a execução é da vetorial, a única que existia; sem a reescrita (antes da #108), não
+    houve reescrita.
 
     Com `com_vereditos`, lê também o `revisao.yaml`, quando há, e para se ele não fecha com a
     lista. Só o `comparar` precisa disso: uma revisão pela metade não deve travar o
@@ -301,6 +315,8 @@ def _para_json(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> dic
         "rotulo": execucao.rotulo,
         "prompt": execucao.prompt,
         "busca": execucao.busca.value,
+        "reescrita": None if execucao.reescrita is None else execucao.reescrita.value,
+        "modelo_da_reescrita": execucao.modelo_da_reescrita,
         "corte_distancia": execucao.coleta.corte_distancia,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
         "metricas": dataclasses.asdict(execucao.metricas),
@@ -345,6 +361,8 @@ def _execucao_do_json(dados: dict[str, Any]) -> Execucao:
         rotulo=dados.get("rotulo"),
         prompt=dados.get("prompt"),
         busca=Busca(dados.get("busca", Busca.VETORIAL)),
+        reescrita=None if dados.get("reescrita") is None else Reescrita(dados["reescrita"]),
+        modelo_da_reescrita=dados.get("modelo_da_reescrita"),
     )
 
 
@@ -372,6 +390,9 @@ def _resultado_do_json(dados: dict[str, Any]) -> ResultadoColetado:
         latencia_llm_ms=dados["latencia_llm_ms"],
         distancias=tuple(dados.get("distancias", ())),
         dispositivos_no_prompt=_tupla_ou_none(dados.get("dispositivos_no_prompt")),
+        consulta_reescrita=dados.get("consulta_reescrita"),
+        latencia_reescrita_ms=dados.get("latencia_reescrita_ms"),
+        falha_da_reescrita=dados.get("falha_da_reescrita"),
     )
 
 
@@ -395,6 +416,11 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
         f", criada em {indexacao.criada_em:%Y-%m-%d}",
         f"- Corte de similaridade: {formatar_corte(corte)}",
         f"- Busca: {execucao.busca}",
+        *(
+            [f"- Reescrita da Pergunta: {execucao.reescrita}, com {execucao.modelo_da_reescrita}"]
+            if execucao.reescrita
+            else []
+        ),
         f"- LLM: {execucao.modelo_llm or 'nenhum (modo só de recuperação)'}",
         *([f"- Prompt: {execucao.prompt}"] if execucao.prompt else []),
         f"- Conjunto: `{execucao.conjunto}` ({len(execucao.coleta.resultados)} Perguntas,"
@@ -415,8 +441,31 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
         "| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: |",
     ]
     linhas += [_linha(r) for r in execucao.coleta.resultados]
+    if execucao.reescrita is not None:
+        linhas += _secao_da_reescrita(execucao.coleta.resultados)
     linhas += _secao_de_distancias(execucao.coleta.resultados, distribuicao)
     return "\n".join(linhas) + "\n"
+
+
+def _secao_da_reescrita(resultados: Sequence[ResultadoColetado]) -> list[str]:
+    """O texto com que a busca procurou em cada Pergunta, para ler ao lado das posições (#108)."""
+    linhas = [
+        "",
+        "## Reescrita da Pergunta",
+        "",
+        "A busca procurou com a consulta; a Resposta, quando houve, viu a Pergunta original.",
+        "",
+        "| Pergunta | Consulta da busca | Reescrita (ms) |",
+        "| --- | --- | ---: |",
+    ]
+    for r in resultados:
+        if r.consulta_reescrita is not None:
+            consulta = r.consulta_reescrita.replace("|", "\\|")
+        else:
+            consulta = f"a Pergunta original ({r.falha_da_reescrita or 'sem reescrita'})"
+        latencia = "—" if r.latencia_reescrita_ms is None else f"{r.latencia_reescrita_ms:.0f}"
+        linhas.append(f"| {r.pergunta.id} | {consulta} | {latencia} |")
+    return linhas
 
 
 def _secao_de_distancias(
