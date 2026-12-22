@@ -44,7 +44,7 @@ Por conjunto, o MRR da vetorial é 0,84 no Conjunto e 0,64 na fumaça; o do bge 
 
 ## Consequências
 
-- A API e a produção não mudam. O `recuperar` e o `avaliar` ganham o `--rerank` e o `--uma-janela-por-artigo`; o `baixar-modelo --reranker` baixa os seis do catálogo com o hash conferido. O CI baixa o mMiniLMv2 em int8 e em float32 e exige os dois no teste de consistência.
+- A API e a produção não mudam. O `recuperar` e o `avaliar` ganham o `--rerank` e o `--uma-janela-por-artigo`; o `baixar-modelo --reranker` baixa os seis do catálogo com o hash conferido. O CI não baixa nenhum reranker: o teste de consistência pula sem eles, e os testes com o reranker falso continuam. Em troca, uma mudança no `reranking.py` pode quebrar o pipeline real sem o CI ver; quem mexer nele roda a consistência com os modelos baixados (seção 9 do conceito).
 - **A #46 fica com um número novo.** O bge sobe as três Perguntas com história que estão entre os 20 (16º → 6º, 18º → 5º, 7º → 5º), sem resolver as duas que estão fora. A complementaridade sugere uma fusão das duas ordens, por exemplo pelo RRF da #107, que só tiraria o 1º da vetorial quando o reranker discordasse muito. Isso não foi medido: escolhida depois de ver estes números, a ideia teria de ser medida no Conjunto de validação, ou com uma regra própria, numa issue nova.
 - **Memória.** O reranker mais leve acrescenta uns 210 MB ao processo (1.011 contra 803 MB); o bge em int8, uns 970 MB. Com a API já acima dos 512 MB da fase 5 (#50), nenhum caberia sem um plano próprio.
 - **Latência.** Mesmo o mMiniLMv2, o menor, leva mais de 1 s no p95, porque são 20 inferências por Pergunta, uma por par (seção 7.1 do conceito). Em lote, o float32 seria mais rápido, mas o float32 é o maior em memória.

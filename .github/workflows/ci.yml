@@ -29,9 +29,8 @@ jobs:
       TEST_DATABASE_URL: postgresql://artigocerto:artigocerto@127.0.0.1:5432/artigocerto_teste
       # O teste de consistência do embedding falha (em vez de pular) se o modelo faltar.
       EXIGIR_MODELO: "1"
-      # O mesmo para o reranker menor, em int8 e em float32 (#109): o float32 confere o pipeline
-      # contra a referência com tolerância de 1e-4. Os outros do catálogo pulam sem o modelo.
-      EXIGIR_RERANKERS: mmarco-mminilmv2-l12-h384-v1-int8,mmarco-mminilmv2-l12-h384-v1
+      # Os rerankers (#109) não são baixados: o reranker não entra (ADR 0013), e o teste de
+      # consistência dele pula sem o modelo.
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -47,15 +46,6 @@ jobs:
           path: dados/modelos
           key: embeddinggemma-${{ hashFiles('api/src/artigocerto/busca/embedding.py') }}
       - run: uv run python -m artigocerto baixar-modelo
-      - name: Cache dos rerankers
-        uses: actions/cache@v4
-        with:
-          path: |
-            dados/modelos/mmarco-mminilmv2-l12-h384-v1-int8
-            dados/modelos/mmarco-mminilmv2-l12-h384-v1
-          key: rerankers-${{ hashFiles('api/src/artigocerto/busca/reranking.py') }}
-      - run: uv run python -m artigocerto baixar-modelo --reranker mmarco-mminilmv2-l12-h384-v1-int8
-      - run: uv run python -m artigocerto baixar-modelo --reranker mmarco-mminilmv2-l12-h384-v1
       - run: uv run pytest
 
   web:

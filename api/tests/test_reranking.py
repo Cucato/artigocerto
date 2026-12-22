@@ -3,7 +3,8 @@
 O `recuperar` roda com um reranker falso, para fixar a ordem que ele devolve; os rerankers de
 verdade têm o teste de consistência no fim, contra as pontuações da implementação de referência
 (transformers e PyTorch, em float32), gravadas em `fixtures/reranking_referencia.json`. Sem o
-modelo baixado, esse teste pula, exceto para os apelidos de EXIGIR_RERANKERS (o CI define).
+modelo baixado, esse teste pula, exceto para os apelidos de EXIGIR_RERANKERS. O CI não baixa
+nenhum (ADR 0013): a conferência é feita na máquina de quem mexe no reranker.
 Conceito em docs/conceitos/reranking.md.
 """
 

@@ -184,7 +184,7 @@ O teste confere, para cada modelo do catálogo:
 - **a mesma pontuação**, com tolerância de 10⁻⁴ no float32 e, no int8, uma tolerância acima da diferença medida na seção 7.1 (1,0 no mMiniLMv2, 0,5 no bge, 1,2 no gte), gravada na fixture;
 - que a pontuação de um par não depende dos outros pares da mesma chamada.
 
-Como no embedding (`test_embedding.py`), o teste pula sem o modelo baixado. No CI, o `baixar-modelo` baixa o mMiniLMv2 em int8 e em float32, e a ausência deles é falha (`EXIGIR_RERANKERS`): o float32 confere o pipeline com a tolerância de 10⁻⁴. Os outros quatro ficam conferidos na máquina de quem mede.
+Como no embedding (`test_embedding.py`), o teste pula sem o modelo baixado, e `EXIGIR_RERANKERS` (uma lista de apelidos) transforma a ausência em falha. O CI não baixa nenhum reranker: como ele não entra (ADR 0013), os 600 MB por execução não se pagam. Os testes com o reranker falso continuam no CI. Quem mexer no `reranking.py` roda a consistência na própria máquina, com os modelos baixados; o float32 do mMiniLMv2 confere o pipeline com a tolerância de 10⁻⁴.
 
 ## 10. O que se espera, antes de medir
 
