@@ -72,6 +72,10 @@ _Evitar_: referência, fonte (sozinha)
 O que a pessoa escreve em linguagem natural sobre a legislação federal.
 _Evitar_: consulta, query, prompt
 
+**Consulta reescrita**:
+O texto que o LLM escreve a partir da Pergunta, só para a busca: a dúvida sem a história, com as palavras da lei (#108, uma opção do `avaliar`). Nunca substitui a Pergunta: a pessoa e o prompt da Resposta continuam vendo a Pergunta original, e o corte de similaridade mede a distância até ela. É o único uso de "consulta" no domínio, sempre com "reescrita".
+_Evitar_: nova Pergunta, Pergunta limpa, query
+
 **Resposta**:
 Texto curto em linguagem simples que responde a uma Pergunta apoiado em pelo menos uma Citação válida.
 _Evitar_: parecer, orientação, consultoria

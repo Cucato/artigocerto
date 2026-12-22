@@ -58,6 +58,9 @@ class Metricas:
     latencia_busca_p95_ms: float
     latencia_llm_p50_ms: float | None
     latencia_llm_p95_ms: float | None
+    latencia_reescrita_p50_ms: float | None = None
+    """Só a chamada ao LLM da reescrita (#108); None sem reescrita e nos resultados antigos."""
+    latencia_reescrita_p95_ms: float | None = None
 
 
 def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
@@ -84,6 +87,8 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
       busca usam todas as Perguntas da execução; os do LLM, só as em que o LLM rodou. Uma
       Pergunta barrada pelo corte de similaridade (Recusa sem chamada ao LLM) tem
       `latencia_llm_ms` None e fica fora deles, mas conta na Recusa e na latência da busca.
+      Os da reescrita (#108) usam as Perguntas que foram reescritas, inclusive as em que a
+      reescrita falhou e a busca voltou para a Pergunta original: o tempo foi gasto.
     """
     if not resultados:
         raise ValueError("nenhum resultado para medir")
@@ -93,6 +98,9 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     nao_respondiveis_com_llm = [r for r in com_llm if not r.pergunta.respondivel]
     latencias_busca = [r.latencia_busca_ms for r in resultados]
     latencias_llm = [r.latencia_llm_ms for r in com_llm if r.latencia_llm_ms is not None]
+    latencias_reescrita = [
+        r.latencia_reescrita_ms for r in resultados if r.latencia_reescrita_ms is not None
+    ]
 
     return Metricas(
         recall_em_5=_media([acertou_em_k(r) for r in respondiveis]),
@@ -118,6 +126,12 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
         latencia_busca_p95_ms=percentil(latencias_busca, 95),
         latencia_llm_p50_ms=percentil(latencias_llm, 50) if latencias_llm else None,
         latencia_llm_p95_ms=percentil(latencias_llm, 95) if latencias_llm else None,
+        latencia_reescrita_p50_ms=percentil(latencias_reescrita, 50)
+        if latencias_reescrita
+        else None,
+        latencia_reescrita_p95_ms=percentil(latencias_reescrita, 95)
+        if latencias_reescrita
+        else None,
     )
 
 

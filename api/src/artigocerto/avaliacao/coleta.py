@@ -29,6 +29,7 @@ from artigocerto.resposta.fluxo import (
 )
 from artigocerto.resposta.llm import LLM
 from artigocerto.resposta.prompt import ids_no_contexto, montar_prompt
+from artigocerto.resposta.reescrita import Reescrita
 
 
 class AvaliacaoImpossivel(Exception):
@@ -70,6 +71,13 @@ class ResultadoColetado:
     """Os ids que entraram no contexto do LLM, na ordem do prompt, depois do orçamento de tokens
     (#73). Vazio quando o LLM rodou e nada entrou: o corte barrou a Pergunta, ou o orçamento
     cortou tudo. None sem o LLM e nos resultados antigos, que não gravavam o prompt."""
+    consulta_reescrita: str | None = None
+    """O texto com que a busca procurou, no lugar da Pergunta (#108). None sem reescrita, e
+    quando ela falhou e a busca voltou para a Pergunta original."""
+    latencia_reescrita_ms: float | None = None
+    """Só a chamada ao LLM da reescrita; None sem reescrita."""
+    falha_da_reescrita: str | None = None
+    """Por que a busca voltou para a Pergunta original; None quando a reescrita valeu."""
 
 
 @dataclass(frozen=True)
@@ -121,15 +129,25 @@ async def coletar(
     corte_distancia: float = CORTE_DISTANCIA,
     indexacao_id: int | None = None,
     busca: Busca = Busca.VETORIAL,
+    reescrita: Reescrita | None = None,
+    llm_da_reescrita: LLM | None = None,
     reranking: Reranking | None = None,
 ) -> Coleta:
     """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno).
 
     Mede a Indexação ativa ou, com `indexacao_id`, qualquer outra, ativa ou não: a comparação de
     modelos (#69) mede Indexações lado a lado sem trocar a que responde na API. Com `busca`, mede
-    a léxica ou a híbrida no lugar da vetorial, que é a da API (#107). Com `reranking`, os
-    Trechos que passaram do corte são reordenados pelo reranker (#109), que a API não usa.
+    a léxica ou a híbrida no lugar da vetorial, que é a da API (#107). Com `reescrita`, o
+    `llm_da_reescrita` (ou, sem ele, o `llm`) reescreve cada Pergunta antes da busca (#108); a
+    Resposta continua com a Pergunta original. A reescrita roda também sem o `llm` da Resposta,
+    no modo só de recuperação. Com `reranking`, os Trechos que passaram do corte são
+    reordenados pelo reranker (#109), que a API não usa.
     """
+    if reescrita is not None:
+        if llm_da_reescrita is None:
+            llm_da_reescrita = llm
+        if llm_da_reescrita is None:
+            raise AvaliacaoImpossivel("a reescrita da Pergunta precisa de um LLM")
     if indexacao_id is None:
         indexacao = await descrever_indexacao_ativa(conexao)
         if indexacao is None:
@@ -167,8 +185,11 @@ async def coletar(
             buscar=buscar,
             corte_distancia=corte_distancia,
             busca=busca,
+            reescrita=reescrita,
+            llm=llm_da_reescrita,
             reranking=reranking,
         )
+        feita = recuperacao.reescrita
         resultado = ResultadoColetado(
             pergunta=pergunta,
             trechos=tuple(
@@ -182,6 +203,9 @@ async def coletar(
             ),
             latencia_busca_ms=recuperacao.segundos * 1000,
             distancias=recuperacao.distancias,
+            consulta_reescrita=None if feita is None else feita.consulta,
+            latencia_reescrita_ms=None if feita is None else feita.segundos * 1000,
+            falha_da_reescrita=None if feita is None else feita.falha,
         )
         if llm is not None:
             geracao = await gerar(llm, pergunta.pergunta, recuperacao.trechos, montar)

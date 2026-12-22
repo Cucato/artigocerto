@@ -132,16 +132,21 @@ def juntar(execucoes: Sequence[Execucao], maior_corte: float) -> list[ResultadoC
     não se misturam), se alguma não tiver as distâncias (antes da #68), se alguma tiver rodado
     com um corte menor que `maior_corte` (os Trechos acima dele não foram gravados, e não se sabe
     se o artigo esperado estava lá), se a mesma Pergunta vier diferente em duas execuções, ou se
-    alguma não for da busca vetorial (a calibração supõe os Trechos mais próximos da Pergunta, e
-    a léxica e a híbrida devolvem outros, #107), ou se alguma tiver reranker (a poda do contexto
-    olha o primeiro Trecho do artigo esperado na ordem da busca vetorial, e o reranker muda essa
-    ordem, #109).
+    alguma não for da busca vetorial com a Pergunta original (a calibração supõe os Trechos mais
+    próximos da Pergunta, e a léxica, a híbrida e a reescrita da Pergunta devolvem outros, #107,
+    #108), ou se alguma tiver reranker (a poda do contexto olha o primeiro Trecho do artigo
+    esperado na ordem da busca vetorial, e o reranker muda essa ordem, #109).
     """
     if not execucoes:
         raise ValueError("nenhuma execução para calibrar")
     if outras := sorted({e.busca for e in execucoes if e.busca is not Busca.VETORIAL}):
         raise CalibracaoImpossivel(
             f"a calibração do corte só usa a busca vetorial, e há execuções da {', '.join(outras)}"
+        )
+    if reescritas := sorted({str(e.reescrita) for e in execucoes if e.reescrita is not None}):
+        raise CalibracaoImpossivel(
+            "a calibração do corte só usa a busca com a Pergunta original, e há execuções com a"
+            f" reescrita {', '.join(reescritas)}"
         )
     if rerankers := sorted({e.reranker for e in execucoes if e.reranker is not None}):
         raise CalibracaoImpossivel(
