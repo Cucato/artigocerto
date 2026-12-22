@@ -133,13 +133,18 @@ def juntar(execucoes: Sequence[Execucao], maior_corte: float) -> list[ResultadoC
     com um corte menor que `maior_corte` (os Trechos acima dele não foram gravados, e não se sabe
     se o artigo esperado estava lá), se a mesma Pergunta vier diferente em duas execuções, ou se
     alguma não for da busca vetorial: a calibração supõe os Trechos mais próximos da Pergunta, e
-    a léxica e a híbrida devolvem outros (#107).
+    a léxica, a híbrida e a reescrita da Pergunta devolvem outros (#107, #108).
     """
     if not execucoes:
         raise ValueError("nenhuma execução para calibrar")
     if outras := sorted({e.busca for e in execucoes if e.busca is not Busca.VETORIAL}):
         raise CalibracaoImpossivel(
             f"a calibração do corte só usa a busca vetorial, e há execuções da {', '.join(outras)}"
+        )
+    if reescritas := sorted({str(e.reescrita) for e in execucoes if e.reescrita is not None}):
+        raise CalibracaoImpossivel(
+            "a calibração do corte só usa a busca com a Pergunta original, e há execuções com a"
+            f" reescrita {', '.join(reescritas)}"
         )
     indexacoes = {(e.coleta.indexacao.id, e.coleta.indexacao.hash_modelo) for e in execucoes}
     if len(indexacoes) > 1:

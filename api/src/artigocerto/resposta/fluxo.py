@@ -17,6 +17,7 @@ from artigocerto.busca.consultas import (
     TrechoSimilar,
     buscar_lexicos,
     buscar_similares,
+    distancias_ate,
     hidratar_trechos,
 )
 from artigocerto.busca.embedding import Vetores, Vetorizador
@@ -24,6 +25,7 @@ from artigocerto.busca.fusao import fundir_por_rrf
 from artigocerto.busca.modelos import Busca, TrechoRecuperado
 from artigocerto.resposta.llm import ESQUEMA_SAIDA_LLM, LLM, Mensagem, SaidaInvalidaDoLLM
 from artigocerto.resposta.prompt import montar_prompt
+from artigocerto.resposta.reescrita import PerguntaReescrita, Reescrita, reescrever
 
 TAMANHO_MAXIMO_PERGUNTA = 500
 LIMITE_TRECHOS = 20
@@ -45,11 +47,14 @@ class Recuperacao:
     """Na ordem da busca (na vetorial, do mais próximo ao mais distante da Pergunta); só os que
     passaram do corte."""
     segundos: float
-    """Embedding da Pergunta, consulta e hidratação."""
+    """Embedding da Pergunta, consulta e hidratação; sem a reescrita, que tem o seu tempo."""
     distancias: tuple[float, ...] = ()
-    """Distâncias de tudo o que a busca devolveu, na ordem dela e antes do corte (#68): a
-    avaliação as grava para calibrar o corte, inclusive quando ele barra a Pergunta inteira.
-    Na léxica e na híbrida, a ordem não é por distância (#107)."""
+    """Distâncias até a Pergunta original de tudo o que a busca devolveu, na ordem dela e antes
+    do corte (#68): a avaliação as grava para calibrar o corte, inclusive quando ele barra a
+    Pergunta inteira. Na léxica, na híbrida e com a reescrita, a ordem não é por distância
+    (#107, #108)."""
+    reescrita: PerguntaReescrita | None = None
+    """O que a reescrita produziu (#108); None quando ela está desligada, como na API."""
 
 
 async def recuperar(
@@ -61,40 +66,91 @@ async def recuperar(
     buscar: Buscador = buscar_similares,
     corte_distancia: float = CORTE_DISTANCIA,
     busca: Busca = Busca.VETORIAL,
+    reescrita: Reescrita | None = None,
+    llm: LLM | None = None,
 ) -> Recuperacao:
-    """Embedding da Pergunta, busca, corte de similaridade e hidratação.
+    """Reescrita opcional, embedding da Pergunta, busca, corte de similaridade e hidratação.
 
     `buscar` é a busca vetorial, trocável nos testes; ela roda na vetorial e na híbrida. A
     léxica é sempre `buscar_lexicos`, e a híbrida pede as duas com o mesmo `limite`.
 
-    O corte vale para cada Trecho, pela distância vetorial, em qualquer `busca`: sem nenhum
-    Trecho dentro dele, a lista fica vazia e a Pergunta vira Recusa sem o LLM. Na híbrida, a
-    Recusa é sempre a da vetorial, porque o 1º da vetorial fica entre os fundidos
-    (docs/conceitos/busca-lexica-e-rrf.md, seção 6).
+    Com `reescrita`, o `llm` reescreve a Pergunta antes da busca (#108,
+    docs/conceitos/reescrita-da-pergunta.md): na `so`, a busca usa só o texto reescrito; na
+    `fusao`, funde pelo RRF a busca da Pergunta e a da reescrita, e a da Pergunta desempata. Se
+    a reescrita falha, a busca é a da Pergunta original, como sem reescrita.
+
+    O corte vale para cada Trecho, pela distância vetorial até a Pergunta original, em qualquer
+    `busca` e com ou sem reescrita: sem nenhum Trecho dentro dele, a lista fica vazia e a
+    Pergunta vira Recusa sem o LLM. A reescrita nunca tira uma Recusa pelo corte, em nenhuma
+    busca: nenhum Trecho fica mais perto da Pergunta que o mais próximo do Acervo. Na `so`, ela
+    pode acrescentar uma; na vetorial com a `fusao`, a Recusa pelo corte é exatamente a de sem
+    reescrita, porque o 1º da vetorial fica entre os fundidos (reescrita-da-pergunta.md, seção
+    6). Na híbrida, sem reescrita, a Recusa pelo corte é a da vetorial (busca-lexica-e-rrf.md,
+    seção 6); com a `fusao`, ela funde duas vezes e só vale a primeira garantia.
     """
+    if reescrita is not None and llm is None:
+        raise ValueError("a reescrita da Pergunta precisa de um LLM")
+    reescrita_feita = None if llm is None or reescrita is None else await reescrever(llm, pergunta)
+    consulta = None if reescrita_feita is None else reescrita_feita.consulta
+
     inicio = time.perf_counter()
-    # O embedding ocupa a CPU por dezenas de milissegundos: fora do laço de eventos.
-    vetores = await asyncio.to_thread(vetorizador.vetorizar_perguntas, [pergunta])
-    if busca is Busca.VETORIAL:
-        similares = await buscar(conexao, indexacao, vetores[0], limite)
+    # O embedding ocupa a CPU por dezenas de milissegundos: fora do laço de eventos. A Pergunta
+    # vai sozinha, como sem reescrita, para que o vetor dela seja exatamente o de sempre.
+    vetor = (await asyncio.to_thread(vetorizador.vetorizar_perguntas, [pergunta]))[0]
+    if consulta is None:
+        similares = await _buscar(conexao, indexacao, pergunta, vetor, limite, buscar, busca)
     else:
-        lexicos = await buscar_lexicos(conexao, indexacao, pergunta, vetores[0], limite)
-        if busca is Busca.LEXICA:
-            similares = lexicos
+        vetor_da_consulta = (await asyncio.to_thread(vetorizador.vetorizar_perguntas, [consulta]))[
+            0
+        ]
+        achados = await _buscar(
+            conexao, indexacao, consulta, vetor_da_consulta, limite, buscar, busca
+        )
+        # A distância de cada Trecho passa a ser até a Pergunta original: é ela que o corte vê.
+        da_reescrita = await distancias_ate(conexao, indexacao, vetor, achados)
+        if reescrita is Reescrita.SO:
+            similares = da_reescrita
         else:
-            vetoriais = await buscar(conexao, indexacao, vetores[0], limite)
-            similares = _fundir(vetoriais, lexicos, limite)
+            da_pergunta = await _buscar(conexao, indexacao, pergunta, vetor, limite, buscar, busca)
+            similares = _fundir(da_pergunta, da_reescrita, limite)
     proximos = [s for s in similares if s.distancia <= corte_distancia]
     trechos = await hidratar_trechos(conexao, proximos)
-    return Recuperacao(trechos, time.perf_counter() - inicio, tuple(s.distancia for s in similares))
+    return Recuperacao(
+        trechos,
+        time.perf_counter() - inicio,
+        tuple(s.distancia for s in similares),
+        reescrita_feita,
+    )
+
+
+async def _buscar(
+    conexao: AsyncConnection,
+    indexacao: IndexacaoAtiva,
+    texto: str,
+    vetor: Vetores,
+    limite: int,
+    buscar: Buscador,
+    busca: Busca,
+) -> list[TrechoSimilar]:
+    """Os Trechos de uma busca, com a distância até `vetor`."""
+    if busca is Busca.VETORIAL:
+        return await buscar(conexao, indexacao, vetor, limite)
+    lexicos = await buscar_lexicos(conexao, indexacao, texto, vetor, limite)
+    if busca is Busca.LEXICA:
+        return lexicos
+    vetoriais = await buscar(conexao, indexacao, vetor, limite)
+    return _fundir(vetoriais, lexicos, limite)
 
 
 def _fundir(
-    vetoriais: list[TrechoSimilar], lexicos: list[TrechoSimilar], limite: int
+    primeira: list[TrechoSimilar], segunda: list[TrechoSimilar], limite: int
 ) -> list[TrechoSimilar]:
-    """Os `limite` primeiros do RRF, com a distância que as duas buscas calcularam."""
-    distancias = {s.trecho_id: s.distancia for s in (*vetoriais, *lexicos)}
-    ordem = fundir_por_rrf([[s.trecho_id for s in vetoriais], [s.trecho_id for s in lexicos]])
+    """Os `limite` primeiros do RRF das duas listas; a primeira desempata.
+
+    Um Trecho nas duas listas tem a mesma distância nas duas: é sempre até o mesmo vetor.
+    """
+    distancias = {s.trecho_id: s.distancia for s in (*primeira, *segunda)}
+    ordem = fundir_por_rrf([[s.trecho_id for s in primeira], [s.trecho_id for s in segunda]])
     return [TrechoSimilar(i, distancias[i]) for i in ordem[:limite]]
 
 

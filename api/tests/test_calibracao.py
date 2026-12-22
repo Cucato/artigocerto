@@ -24,6 +24,7 @@ from artigocerto.avaliacao.consultas import DescricaoDaIndexacao
 from artigocerto.avaliacao.metricas import calcular_metricas
 from artigocerto.avaliacao.relatorio import Execucao, gravar_resultados
 from artigocerto.busca.modelos import Busca
+from artigocerto.resposta.reescrita import Reescrita
 
 INDEXACAO = DescricaoDaIndexacao(
     id=10,
@@ -207,6 +208,14 @@ def test_juntar_recusa_execucao_que_nao_e_da_busca_vetorial(busca: Busca) -> Non
     outra = dataclasses.replace(execucao([BOLO]), busca=busca)
 
     with pytest.raises(CalibracaoImpossivel, match=f"só usa a busca vetorial.*{busca}"):
+        juntar([execucao([PENSAO]), outra], maior_corte=0.75)
+
+
+@pytest.mark.parametrize("reescrita", list(Reescrita))
+def test_juntar_recusa_execucao_com_reescrita(reescrita: Reescrita) -> None:
+    outra = dataclasses.replace(execucao([BOLO]), reescrita=reescrita)
+
+    with pytest.raises(CalibracaoImpossivel, match=f"com a reescrita {reescrita}"):
         juntar([execucao([PENSAO]), outra], maior_corte=0.75)
 
 

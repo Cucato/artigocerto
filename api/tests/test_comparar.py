@@ -32,6 +32,7 @@ from artigocerto.avaliacao.revisao import Revisao, Veredito
 from artigocerto.busca.modelos import Busca
 from artigocerto.config import RAIZ_REPOSITORIO
 from artigocerto.resposta.fluxo import Citacao
+from artigocerto.resposta.reescrita import Reescrita
 
 ANTIGO = Path(__file__).parent / "fixtures" / "resultados" / "2026-12-09_indexacao-3"
 """Recorte de um resultado versionado de antes da #41: sem Respostas fora do formato, sem
@@ -181,11 +182,42 @@ def test_a_busca_entra_no_nome_e_no_resultado(
     assert ler_execucao(destino) == execucao
 
 
+@pytest.mark.parametrize(
+    ("busca", "reescrita", "rotulo", "fim"),
+    [
+        (Busca.VETORIAL, Reescrita.SO, None, "_conjunto-fase-2_reescrita-so"),
+        (Busca.HIBRIDA, Reescrita.FUSAO, "k-60", "_busca-hibrida_reescrita-fusao_k-60"),
+    ],
+    ids=["so", "depois-da-busca-e-antes-do-rotulo"],
+)
+def test_a_reescrita_entra_no_nome_e_no_resultado(
+    tmp_path: Path, busca: Busca, reescrita: Reescrita, rotulo: str | None, fim: str
+) -> None:
+    execucao = dataclasses.replace(
+        uma_execucao(),
+        busca=busca,
+        reescrita=reescrita,
+        modelo_da_reescrita="qwen3:8b-q4_K_M",
+        rotulo=rotulo,
+    )
+
+    destino = gravar_resultados(tmp_path, execucao)
+
+    assert destino.name.endswith(fim)
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["reescrita"] == reescrita.value
+    assert ler_execucao(destino) == execucao
+    tabela = comparar([("antes", uma_execucao()), ("depois", execucao)])
+    assert linha(tabela, "Reescrita") == f"| Reescrita | nenhuma | {reescrita} |"
+
+
 def test_le_resultado_antigo_sem_os_campos_novos() -> None:
     execucao = ler_execucao(ANTIGO)
 
     assert execucao.rotulo is None
     assert execucao.busca is Busca.VETORIAL
+    assert execucao.reescrita is None and execucao.modelo_da_reescrita is None
+    assert execucao.metricas.latencia_reescrita_p50_ms is None
     assert execucao.coleta.corte_distancia is None
     assert execucao.coleta.indexacao.arquivo_modelo is None
     assert execucao.metricas.respostas_fora_do_formato is None
@@ -235,6 +267,7 @@ def test_comparar_uma_coluna_por_execucao_com_a_configuracao() -> None:
     )
     assert linha(tabela, "Corte de similaridade") == "| Corte de similaridade | 0,75 | 0,75 |"
     assert linha(tabela, "Busca") == "| Busca | vetorial | vetorial |"
+    assert linha(tabela, "Reescrita") == "| Reescrita | nenhuma | nenhuma |"
     assert linha(tabela, "Conjunto") == (
         "| Conjunto | `dados/avaliacao/conjunto-fase-2.yaml` (2 Perguntas)"
         " | `dados/avaliacao/conjunto-fase-2.yaml` (2 Perguntas) |"

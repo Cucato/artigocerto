@@ -118,7 +118,7 @@ Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos
 ### O que continua aberto
 
 - Uma Resposta pode contrariar a lei citando artigos válidos: 8 das 25 Respostas com decisivo, na revisão de 19/12. Em 6, o decisivo estava no prompt e o LLM respondeu o contrário; em 2, a busca não o trouxe. Fica para a fase 3 ([#44](https://github.com/Cucato/artigocerto/issues/44)). O raciocínio do qwen3 e a ordem inversa do contexto não ajudaram ([ADR 0012](docs/adr/0012-sem-raciocinio-e-ordem-do-contexto-continua.md)).
-- A busca se prende à história contada na Pergunta, e não à dúvida. Nem o modelo de embedding nem o chunking resolveram, e a busca híbrida, medida na fase 3, piorou a busca ([ADR 0011](docs/adr/0011-busca-continua-so-vetorial.md)); faltam a reescrita da Pergunta e o reranking ([#46](https://github.com/Cucato/artigocerto/issues/46)).
+- A busca se prende à história contada na Pergunta, e não à dúvida. Nem o modelo de embedding nem o chunking resolveram, e a busca híbrida, medida na fase 3, piorou a busca ([ADR 0011](docs/adr/0011-busca-continua-so-vetorial.md)). A reescrita da Pergunta pelo qwen3 tira a história, mas não troca o vocabulário leigo pelo da lei, e não entrou ([ADR 0014](docs/adr/0014-reescrita-da-pergunta-nao-entra.md)); falta o reranking ([#46](https://github.com/Cucato/artigocerto/issues/46)).
 - A API chega a 692 MB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)).
 
 ## Decisões
@@ -137,6 +137,7 @@ Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos
 | [0010](docs/adr/0010-prompt-base-continua.md) | O prompt `base` continua; a regra dos limites fica medida e guardada |
 | [0011](docs/adr/0011-busca-continua-so-vetorial.md) | A busca continua só vetorial: a léxica do PostgreSQL e a fusão RRF não acham o que a vetorial perde |
 | [0012](docs/adr/0012-sem-raciocinio-e-ordem-do-contexto-continua.md) | Sem o raciocínio do qwen3, e o contexto continua do mais relevante para o menos relevante |
+| [0014](docs/adr/0014-reescrita-da-pergunta-nao-entra.md) | A reescrita da Pergunta pelo LLM não entra: o qwen3 8B tira a história, mas não troca o vocabulário, e estoura a latência |
 
 ## Como rodar
 
@@ -253,12 +254,18 @@ CORTE_DISTANCIA=2 uv run python -m artigocerto avaliar --conjunto ../dados/avali
 uv run python -m artigocerto calibrar-corte ../dados/avaliacao/resultados/<execução sem corte> ../dados/avaliacao/resultados/<outra> --saida calibracao.md
 ```
 
-O `calibrar-corte` simula regras de Recusa sobre as distâncias gravadas, sem o banco e sem o LLM: o corte pela distância do 1º Trecho, o limite da diferença entre o 1º e o 10º e os dois juntos. Para cada regra, conta as não respondíveis e as respondíveis barradas e as respondíveis que passam sem o artigo esperado; também mostra a distribuição das duas medidas por Tipo de pergunta. Ele junta execuções da mesma Indexação, cada Pergunta uma vez, e recusa uma execução com corte menor que o maior candidato (0,75), porque os Trechos acima do corte dela não foram gravados: rode o `avaliar` sem corte (`CORTE_DISTANCIA=2`). Ele também recusa execuções da léxica e da híbrida, que não trazem os Trechos mais próximos da Pergunta. O corte continua em 0,75 (ADR 0009); o conceito está em [`docs/conceitos/corte-de-similaridade.md`](docs/conceitos/corte-de-similaridade.md).
+O `calibrar-corte` simula regras de Recusa sobre as distâncias gravadas, sem o banco e sem o LLM: o corte pela distância do 1º Trecho, o limite da diferença entre o 1º e o 10º e os dois juntos. Para cada regra, conta as não respondíveis e as respondíveis barradas e as respondíveis que passam sem o artigo esperado; também mostra a distribuição das duas medidas por Tipo de pergunta. Ele junta execuções da mesma Indexação, cada Pergunta uma vez, e recusa uma execução com corte menor que o maior candidato (0,75), porque os Trechos acima do corte dela não foram gravados: rode o `avaliar` sem corte (`CORTE_DISTANCIA=2`). Ele também recusa execuções da léxica, da híbrida e da reescrita, que não trazem os Trechos mais próximos da Pergunta. O corte continua em 0,75 (ADR 0009); o conceito está em [`docs/conceitos/corte-de-similaridade.md`](docs/conceitos/corte-de-similaridade.md).
 
 O `avaliar --busca` mede outra busca no lugar da vetorial, sem mudar a da API: `lexica`, a busca textual do PostgreSQL em português (o OU das palavras da Pergunta, ordenado pelo `ts_rank`), ou `hibrida`, as duas listas de 20 Trechos fundidas pela Reciprocal Rank Fusion. O corte de similaridade continua valendo para cada Trecho pela distância vetorial, e o nome do diretório ganha `busca-lexica` ou `busca-hibrida`. A busca continua só vetorial ([ADR 0011](docs/adr/0011-busca-continua-so-vetorial.md)); o conceito está em [`docs/conceitos/busca-lexica-e-rrf.md`](docs/conceitos/busca-lexica-e-rrf.md).
 
 ```sh
 uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase-2.yaml --so-recuperacao --busca hibrida
+```
+
+O `avaliar --reescrita` pede ao LLM, antes da busca, a dúvida da Pergunta com as palavras da lei: `so` busca só com a consulta reescrita, e `fusao` funde pelo RRF a busca da Pergunta e a da reescrita. A Resposta continua vendo a Pergunta original, o corte mede a distância até ela, e uma saída inválida do LLM volta para a busca sem reescrita. Ela roda também com `--so-recuperacao`, e aí o LLM só reescreve. O resultado grava a consulta e a latência da reescrita de cada Pergunta, e o nome do diretório ganha `reescrita-so` ou `reescrita-fusao`. A reescrita não entrou ([ADR 0014](docs/adr/0014-reescrita-da-pergunta-nao-entra.md)); o conceito está em [`docs/conceitos/reescrita-da-pergunta.md`](docs/conceitos/reescrita-da-pergunta.md).
+
+```sh
+uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase-2.yaml --so-recuperacao --reescrita fusao
 ```
 
 O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa com a configuração de produção, roda o Conjunto da fase 2 e a fumaça, e põe as tabelas de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
