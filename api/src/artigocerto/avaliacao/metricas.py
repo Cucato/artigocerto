@@ -118,7 +118,7 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     return Metricas(
         recall_em_5=_media([acertou_em_k(r) for r in respondiveis]),
         mrr=_media([reciproca(r) for r in respondiveis]),
-        acerto_de_artigo=_media([_citou_artigo_esperado(r) for r in respondiveis_com_llm]),
+        acerto_de_artigo=_media([citou_artigo_esperado(r) for r in respondiveis_com_llm]),
         acerto_de_dispositivo=_media(
             [
                 _citou_dispositivo_esperado(r)
@@ -317,7 +317,8 @@ def _ids_citados(resultado: ResultadoColetado) -> set[str]:
     return {i for citacao in resultado.citacoes for i in citacao.dispositivos}
 
 
-def _citou_artigo_esperado(resultado: ResultadoColetado) -> bool:
+def citou_artigo_esperado(resultado: ResultadoColetado) -> bool:
+    """Alguma Citação válida de um artigo esperado; uma Recusa ou uma falha do LLM não citam."""
     return not resultado.recusa and any(
         pertence_ao_artigo(i, artigo)
         for i in _ids_citados(resultado)

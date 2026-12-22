@@ -241,13 +241,14 @@ class LLMPorAPI:
                     status = int(erro_no_corpo.get("code") or 502)
                 if status == 200:
                     return corpo, tentativa, time.perf_counter() - inicio
+                # Só a mensagem é cortada: o `quotaId` do Gemini vem depois dos 300 caracteres.
                 texto = retorno.text[:300]
                 if status in (401, 403):
                     raise ChaveRecusada(
                         f"{self.modelo.provedor} recusou a chave ({status}); confira a"
                         f" {VARIAVEL_DA_CHAVE[self.modelo.provedor]} no .env"
                     )
-                if status == 429 and any(m in texto.casefold() for m in _COTA_DO_DIA):
+                if status == 429 and any(m in retorno.text.casefold() for m in _COTA_DO_DIA):
                     raise CotaEsgotada(
                         f"a cota gratuita do dia de {self.modelo.apelido} acabou: {texto}"
                     )

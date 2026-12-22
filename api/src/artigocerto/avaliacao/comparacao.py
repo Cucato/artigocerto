@@ -12,6 +12,7 @@ from artigocerto.avaliacao.conjunto import CasoDificil
 from artigocerto.avaliacao.metricas import (
     acertou_em_k,
     chance_de_acaso,
+    citou_artigo_esperado,
     diferenca_do_1o_ao_10o,
     distancia_do_1o,
     posicao_do_esperado,
@@ -47,7 +48,8 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
 
     Para a comparação de modelos (#69): recall@5 e MRR só das Perguntas com cada caso difícil
     (#46), e cada coluna contra a primeira, Pergunta por Pergunta, com o teste de sinal; para o
-    corte (#71), também a Recusa correta e a indevida; para o prompt (#73), a variante e os
+    corte (#71), também a Recusa correta e a indevida; para o LLM (#114), o Acerto de artigo;
+    para o prompt (#73), a variante e os
     vereditos da revisão dos decisivos; para o raciocínio (#110), se ele estava ligado. Depois
     da tabela principal, a posição do artigo esperado em cada Pergunta respondível.
     """
@@ -82,6 +84,7 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     primeira = todas[0]
     linha("recall@5 contra a 1ª coluna", partial(_contra, primeira=primeira, medida=acertou_em_k))
     linha("MRR contra a 1ª coluna", partial(_contra, primeira=primeira, medida=reciproca))
+    linha("Acerto de artigo contra a 1ª coluna", partial(_contra_no_acerto, primeira=primeira))
     linha(
         "Recusa correta contra a 1ª coluna",
         partial(_contra_na_recusa, primeira=primeira, respondiveis=False),
@@ -184,6 +187,14 @@ def _contra(execucao: Execucao, primeira: Execucao, medida: Pontuacao) -> str:
             ganhos += agora > antes
             perdas += agora < antes
     return _placar(ganhos, perdas)
+
+
+def _contra_no_acerto(execucao: Execucao, primeira: Execucao) -> str:
+    """Em quantas respondíveis a coluna cita o artigo esperado onde a primeira não citou, e o
+    contrário (#114, llm-por-api.md, seção 14). "—" quando uma das duas não rodou o LLM."""
+    if execucao.so_recuperacao or primeira.so_recuperacao:
+        return "—"
+    return _contra(execucao, primeira, lambda r: float(citou_artigo_esperado(r)))
 
 
 def _contra_na_recusa(execucao: Execucao, primeira: Execucao, respondiveis: bool) -> str:

@@ -252,13 +252,25 @@ async def test_erro_do_provedor_dentro_de_um_200_tambem_tenta_de_novo() -> None:
 @pytest.mark.parametrize(
     "corpo",
     [
-        # O Gemini: o quotaId diz que o limite é o do dia.
+        # O Gemini, como respondeu em 22/12/2026: a mensagem longa vem antes, e o quotaId que diz
+        # que o limite é o do dia só aparece depois dos 300 caracteres que vão para a mensagem.
         [
             {
                 "error": {
                     "code": 429,
+                    "message": "You exceeded your current quota, please check your plan and"
+                    " billing details. For more information on this error, head to:"
+                    " https://aistudio.google.com/docs/rate-limits. To monitor your current"
+                    " usage, head to: https://aistudio.google.com/rate-limit.",
                     "status": "RESOURCE_EXHAUSTED",
-                    "details": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}],
+                    "details": [
+                        {
+                            "quotaMetric": "generativelanguage.googleapis.com/"
+                            "generate_content_free_tier_requests",
+                            "quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                        },
+                        {"retryDelay": "45816s"},
+                    ],
                 }
             }
         ],
