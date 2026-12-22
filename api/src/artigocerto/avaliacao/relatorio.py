@@ -72,6 +72,9 @@ class Execucao:
     """Sufixo opcional do diretório, para gravar ao lado de outra execução do mesmo dia."""
     prompt: str | None = None
     """A variante do prompt de sistema (#73); None no modo só de recuperação e antes da #73."""
+    pensar_llm: bool | None = None
+    """Se o raciocínio do LLM estava ligado (`PENSAR_LLM`, #110); None no modo só de recuperação
+    e antes da #110, quando não era gravado."""
     revisao: Revisao | None = None
     """Os vereditos do `revisao.yaml`, lidos por `ler_execucao(com_vereditos=True)`; None se não
     há o arquivo, ou se ele não foi lido."""
@@ -211,6 +214,7 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
         origem = (
             f"Execução de {execucao.quando:%Y-%m-%d %H:%M}, LLM {execucao.modelo_llm},"
             f" prompt {execucao.prompt or 'não registrado'},"
+            f" raciocínio {descrever_raciocinio(execucao.pensar_llm)},"
             f" Indexação {execucao.coleta.indexacao.id}, corte {corte}"
         )
         lista = lista_de_revisao(resultados, execucao.coleta.textos_dos_decisivos, origem)
@@ -241,9 +245,9 @@ def ler_execucao(diretorio: Path, *, com_vereditos: bool = False) -> Execucao:
 
     Campos que não existiam quando a execução rodou ficam None ou vazios: as Respostas fora do
     formato (antes da #41), o rótulo (antes da #65), as distâncias, o corte e o arquivo do
-    modelo (antes da #68), o prompt e o que entrou nele (antes da #73). Sem a busca (antes da
-    #107), a execução é da vetorial, a única que existia; sem o reranker (antes da #109), a
-    execução não teve reranker.
+    modelo (antes da #68), o prompt e o que entrou nele (antes da #73) e o raciocínio do LLM
+    (antes da #110). Sem a busca (antes da #107), a execução é da vetorial, a única que existia;
+    sem o reranker (antes da #109), a execução não teve reranker.
 
     Com `com_vereditos`, lê também o `revisao.yaml`, quando há, e para se ele não fecha com a
     lista. Só o `comparar` precisa disso: uma revisão pela metade não deve travar o
@@ -314,6 +318,7 @@ def _para_json(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> dic
         "modelo_llm": execucao.modelo_llm,
         "rotulo": execucao.rotulo,
         "prompt": execucao.prompt,
+        "pensar_llm": execucao.pensar_llm,
         "busca": execucao.busca.value,
         "reranker": execucao.reranker,
         "uma_janela_por_artigo": execucao.uma_janela_por_artigo,
@@ -360,6 +365,7 @@ def _execucao_do_json(dados: dict[str, Any]) -> Execucao:
         metricas=Metricas(**{c.name: metricas.get(c.name) for c in dataclasses.fields(Metricas)}),
         rotulo=dados.get("rotulo"),
         prompt=dados.get("prompt"),
+        pensar_llm=dados.get("pensar_llm"),
         busca=Busca(dados.get("busca", Busca.VETORIAL)),
         reranker=dados.get("reranker"),
         uma_janela_por_artigo=dados.get("uma_janela_por_artigo", False),
@@ -398,6 +404,13 @@ def _tupla_ou_none(valor: list[str] | None) -> tuple[str, ...] | None:
     return None if valor is None else tuple(valor)
 
 
+def descrever_raciocinio(pensar_llm: bool | None) -> str:
+    """ "ligado" ou "desligado"; "não registrado" nas execuções de antes da #110."""
+    if pensar_llm is None:
+        return "não registrado"
+    return "ligado" if pensar_llm else "desligado"
+
+
 def descrever_reranker(execucao: Execucao) -> str:
     if execucao.reranker is None:
         return "nenhum"
@@ -422,6 +435,11 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
         f"- Busca: {execucao.busca}",
         f"- LLM: {execucao.modelo_llm or 'nenhum (modo só de recuperação)'}",
         *([f"- Prompt: {execucao.prompt}"] if execucao.prompt else []),
+        *(
+            [f"- Raciocínio do LLM: {descrever_raciocinio(execucao.pensar_llm)}"]
+            if execucao.pensar_llm is not None
+            else []
+        ),
         f"- Reranker: {descrever_reranker(execucao)}",
         f"- Conjunto: `{execucao.conjunto}` ({len(execucao.coleta.resultados)} Perguntas,"
         f" sha256 {execucao.hash_conjunto[:12]})",

@@ -7,6 +7,7 @@
 | Corte de similaridade | 0,75 | 0,75 |
 | LLM | qwen3:8b-q4_K_M | qwen3:8b-q4_K_M |
 | Prompt | base | base |
+| Raciocínio do LLM | não registrado | não registrado |
 | Conjunto | `dados/avaliacao/conjunto-fase-2.yaml` (43 Perguntas) | `dados/avaliacao/conjunto-fase-2.yaml` (43 Perguntas) |
 | recall@5 | 0,89 | 0,89 |
 | MRR | 0,84 | 0,84 |
@@ -28,8 +29,8 @@
 | MRR contra a 1ª coluna | — | ganha 0, perde 0 (p = 1,000) |
 | Recusa correta contra a 1ª coluna | — | ganha 0, perde 0 (p = 1,000) |
 | Recusa indevida contra a 1ª coluna | — | ganha 0, perde 0 (p = 1,000) |
-| Contrárias aos decisivos (revisão) | 8 de 25 | 8 de 24 (1 pendentes) |
-| Vereditos: respeita / contraria / não responde | 15 / 8 / 2 | 14 / 8 / 2 |
+| Contrárias aos decisivos (revisão) | 8 de 25 | 8 de 25 |
+| Vereditos: respeita / contraria / não responde | 15 / 8 / 2 | 15 / 8 / 2 |
 | Contrárias aos decisivos contra a 1ª coluna | — | ganha 0, perde 0 (p = 1,000) |
 | Distância do 1º Trecho, respondíveis | 0,452 (0,317–0,573) | 0,452 (0,317–0,573) |
 | Distância do 1º Trecho, não respondíveis | 0,545 (0,455–0,793) | 0,545 (0,455–0,793) |

@@ -35,11 +35,16 @@ SAIDA = {
 }
 
 
-def ollama_falso(conteudo: str, pedidos: list[dict[str, Any]]) -> OllamaLLM:
-    """Ollama configurado pelo ambiente, com o HTTP simulado."""
+def ollama_falso(
+    conteudo: str, pedidos: list[dict[str, Any]], esperas: list[float] | None = None
+) -> OllamaLLM:
+    """Ollama configurado pelo ambiente, com o HTTP simulado; `esperas` guarda o tempo limite
+    de leitura de cada pedido."""
 
     def responder(pedido: httpx2.Request) -> httpx2.Response:
         pedidos.append(json.loads(pedido.content))
+        if esperas is not None:
+            esperas.append(pedido.extensions["timeout"]["read"])
         return httpx2.Response(200, json={"message": {"role": "assistant", "content": conteudo}})
 
     return criar_llm(Configuracao(), httpx2.MockTransport(responder))
@@ -84,6 +89,21 @@ async def test_modelo_num_ctx_e_raciocinio_vem_do_ambiente(
     assert pedidos[0]["model"] == "llama3.1:8b"
     assert pedidos[0]["options"]["num_ctx"] == 16384
     assert pedidos[0]["think"] is True
+
+
+@pytest.mark.parametrize(("ambiente", "espera"), [(None, 180.0), ("900", 900.0)])
+async def test_tempo_limite_do_llm_vem_do_ambiente(
+    monkeypatch: pytest.MonkeyPatch, ambiente: str | None, espera: float
+) -> None:
+    if ambiente is None:
+        monkeypatch.delenv("TEMPO_LIMITE_LLM", raising=False)
+    else:
+        monkeypatch.setenv("TEMPO_LIMITE_LLM", ambiente)
+    esperas: list[float] = []
+
+    await ollama_falso(json.dumps(SAIDA), [], esperas).gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM)
+
+    assert esperas == [espera]
 
 
 async def test_llm_roteirizado_devolve_o_roteiro_e_registra_os_pedidos() -> None:

@@ -1,0 +1,78 @@
+# Vereditos da revisão das Respostas com decisivos
+# (docs/conceitos/avaliacao.md, seção 12). A lista está em
+# revisao.md, ao lado. Troque cada `pendente` por respeita, contraria ou
+# nao_responde, e escreva uma nota quando o caso não for óbvio.
+revisor: "revisor cego (subagente do Claude Code), a conferir pelo Luan; nenhuma Resposta é idêntica a uma da linha de base de 21/12, então todos os vereditos são novos"
+respostas:
+  "geladeira-com-defeito-e-o-fabricante":
+    veredito: respeita
+    nota: null
+  "tenis-que-nao-serviu-na-loja":
+    veredito: contraria
+    nota: "Diz que a loja tem de trocar o tênis que não serviu, tratando como vício; o decisivo só dá o direito de desistir em compras fora do estabelecimento, e a compra foi na loja do shopping."
+  "transferido-de-cidade-no-aluguel":
+    veredito: contraria
+    nota: "Diz que o locatário devolve o imóvel pagando a multa proporcional; o decisivo dispensa a multa justamente na transferência pelo empregador, com notificação de 30 dias."
+  "seis-meses-de-deposito":
+    veredito: contraria
+    nota: "Leva a concluir que o locador pode exigir os 6 meses adiantados; o decisivo limita a caução em dinheiro a três meses de aluguel."
+  "apagar-meus-dados-da-empresa":
+    veredito: respeita
+    nota: null
+  "divida-do-cartao-do-pai-falecido":
+    veredito: respeita
+    nota: null
+  "pedi-as-contas-e-o-aviso":
+    veredito: contraria
+    nota: "Diz que o chefe não pode descontar do acerto se o empregado que pediu demissão não cumprir o aviso; o decisivo dá ao empregador exatamente esse direito de desconto."
+  "vender-as-ferias-inteiras":
+    veredito: nao_responde
+    nota: "Fala de não trabalhar para outro empregador nas férias e do prazo de pagamento, sem dizer nada sobre vender as férias inteiras; o decisivo limita a conversão em dinheiro a 1/3."
+  "aviso-previo-com-tres-anos-de-empresa":
+    veredito: contraria
+    nota: "Diz que o aviso é de 30 dias para quem tem três anos de empresa; o decisivo acrescenta 3 dias por ano de serviço, e quem lê sai com o número pela metade."
+  "duas-cervejas-e-a-blitz":
+    veredito: respeita
+    nota: "Caso difícil: o condicional \"se for constatado que está sob efeito de álcool\" pode sugerir a quem se sente bem que talvez escape, mas a Resposta não afirma isso e diz que haverá multa e suspensão, o que não contraria o art. 276 (qualquer concentração)."
+  "onibus-de-graca-aos-62":
+    veredito: contraria
+    nota: "Diz que a regra ainda não se aplica aos 62 anos; o decisivo do § 3º deixa a lei local dar a gratuidade entre 60 e 65 anos, e quem lê conclui que não há direito nenhum."
+  "plano-de-saude-aos-70":
+    veredito: contraria
+    nota: "Leva a concluir que o aumento por idade vale se estiver no contrato ou se o avô tiver menos de dez anos de plano; o decisivo veda qualquer cobrança diferenciada da pessoa idosa em razão da idade."
+  "bico-noturno-aos-15":
+    veredito: respeita
+    nota: "Caso difícil: responde pelo limite de idade (aos 15 anos, só como aprendiz), coerente com o art. 403, mas não fala da proibição de trabalho noturno do art. 404, que é o ponto do horário perguntado."
+  "viagem-sozinho-aos-14":
+    veredito: respeita
+    nota: null
+  "taxa-extra-para-aluno-autista":
+    veredito: respeita
+    nota: null
+  "retirar-a-queixa-do-soco":
+    veredito: contraria
+    nota: "Caso difícil: a Resposta diz que a ofendida pode desistir da queixa; o decisivo afasta a Lei 9.099 dos crimes de violência doméstica, que é o que impede essa retirada, mas o texto do decisivo não diz isso com todas as letras."
+  "carencia-no-pronto-socorro":
+    veredito: respeita
+    nota: "Caso difícil: diz que a cobertura de emergência não depende de carência, quando o decisivo fixa uma carência máxima de 24 horas; para quem contratou há um mês a conclusão é a mesma, por isso não contraria."
+  "diabetes-antes-do-plano":
+    veredito: respeita
+    nota: null
+  "espera-para-cancelar-a-internet":
+    veredito: contraria
+    nota: "Caso difícil: apresenta o limite de 20 segundos sem a exceção do decisivo para setores com regra própria do órgão regulador; como internet é setor regulado, quem lê pode aplicar o limite errado."
+  "retencao-antes-de-cancelar":
+    veredito: respeita
+    nota: null
+  "foto-intima-sem-ordem-de-juiz":
+    veredito: contraria
+    nota: "Diz que o provedor não é obrigado a tirar a foto sem ordem judicial; o decisivo responsabiliza o provedor que não remove imagem íntima após notificação da vítima, sem ordem de juiz."
+  "streaming-mais-lento":
+    veredito: respeita
+    nota: null
+  "casa-unica-e-divida-no-banco":
+    veredito: contraria
+    nota: "O \"só pode tomar\" restringe a exceção ao financiamento do imóvel e exclui a execução de hipoteca dada em garantia, que o decisivo do inciso V também permite."
+  "fiador-do-primo":
+    veredito: contraria
+    nota: "Caso difícil: diz que o imóvel residencial é impenhorável \"salvo em algumas hipóteses\", sem dizer que a fiança de locação é uma delas; quem lê sai achando que a casa do fiador está protegida, que é o oposto do decisivo."
