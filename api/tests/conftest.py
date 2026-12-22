@@ -49,6 +49,13 @@ def _recriar_banco(url: str) -> None:
         conexao.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(nome)))
 
 
+@pytest.fixture(autouse=True)
+def sem_chaves_de_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Os testes nunca leem as chaves reais do `.env` da raiz (#114): o ambiente vale por cima."""
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+
+
 @pytest.fixture(scope="session")
 def url_banco() -> str:
     _recriar_banco(URL_TESTE)

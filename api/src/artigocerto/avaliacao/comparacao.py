@@ -53,6 +53,8 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     """
     if not execucoes:
         raise ValueError("nenhuma execução para comparar")
+    if incompletas := [nome for nome, e in execucoes if not e.completa]:
+        raise ValueError(f"execuções incompletas não se comparam: {', '.join(incompletas)}")
     todas = [e for _, e in execucoes]
     linhas = ["| Execução | " + " | ".join(nome for nome, _ in execucoes) + " |"]
     linhas.append("| --- |" + " --- |" * len(execucoes))
@@ -68,7 +70,7 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     linha("Busca", lambda e: str(e.busca))
     linha("Reescrita", lambda e: "nenhuma" if e.reescrita is None else str(e.reescrita))
     linha("Reranker", descrever_reranker)
-    linha("LLM", lambda e: e.modelo_llm or "nenhum (só recuperação)")
+    linha("LLM", lambda e: e.apelido_do_llm or "nenhum (só recuperação)")
     linha("Prompt", _prompt)
     linha("Raciocínio do LLM", _raciocinio)
     linha("Conjunto", lambda e: f"`{e.conjunto}` ({len(e.coleta.resultados)} Perguntas)")
@@ -134,7 +136,8 @@ def _modelo(execucao: Execucao) -> str:
 
 
 def _metrica(campo: str, execucao: Execucao) -> str:
-    return formatar_metrica(campo, getattr(execucao.metricas, campo))
+    # `ler_execucao` recusa as incompletas, as únicas sem métricas.
+    return formatar_metrica(campo, getattr(execucao.metricas, campo, None))
 
 
 def _faixa(execucao: Execucao, medida: Medida, respondiveis: bool) -> str:

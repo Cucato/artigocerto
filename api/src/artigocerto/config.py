@@ -1,9 +1,28 @@
 from pathlib import Path
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings
 
 # config.py → artigocerto → src → api → raiz do repositório
 RAIZ_REPOSITORIO = Path(__file__).resolve().parents[3]
+
+
+def _do_arquivo_env(nome: str) -> SecretStr:
+    """Uma variável do `.env` da raiz; vazia se o arquivo ou a variável não existem.
+
+    Só para as chaves de API (#114): o resto da configuração vem só do ambiente, porque o
+    `.env.example` traz valores do Compose (como o `OLLAMA_URL` de dentro do Docker) que
+    quebrariam a CLI no Windows (docs/conceitos/llm-por-api.md, seção 11).
+    """
+    try:
+        linhas = (RAIZ_REPOSITORIO / ".env").read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return SecretStr("")
+    for linha in linhas:
+        chave, separador, valor = linha.partition("=")
+        if separador and chave.strip() == nome:
+            return SecretStr(valor.strip().strip("\"'"))
+    return SecretStr("")
 
 
 class Configuracao(BaseSettings):
@@ -27,6 +46,12 @@ class Configuracao(BaseSettings):
     tempo_limite_llm: float = 180.0
     # Só para o teste de ponta a ponta (web/e2e): troca o Ollama por um roteiro JSON.
     llm_roteiro: Path | None = None
+    # Chaves dos LLMs por API, usadas só pelo `avaliar --llm` (#114). Saem do ambiente ou, sem
+    # ele, do `.env` da raiz; SecretStr imprime asteriscos em vez da chave.
+    gemini_api_key: SecretStr = Field(default_factory=lambda: _do_arquivo_env("GEMINI_API_KEY"))
+    openrouter_api_key: SecretStr = Field(
+        default_factory=lambda: _do_arquivo_env("OPENROUTER_API_KEY")
+    )
     # Chunking v1 (issue #5): limites em tokens do tokenizer do modelo de embedding.
     limite_artigo_tokens: int = 800
     tamanho_janela_tokens: int = 400

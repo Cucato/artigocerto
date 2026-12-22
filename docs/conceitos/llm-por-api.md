@@ -169,7 +169,9 @@ Para a demo, pesa. Uma pessoa pode escrever um caso real, com nomes. Se a fase 5
 
 ## 11. Chaves
 
-As chaves ficam no `.env` da raiz, que o `.gitignore` já ignora: `GEMINI_API_KEY` e `OPENROUTER_API_KEY`. A `Configuracao` passa a ler esse arquivo, além das variáveis de ambiente, que continuam valendo por cima dele.
+As chaves ficam no `.env` da raiz, que o `.gitignore` já ignora: `GEMINI_API_KEY` e `OPENROUTER_API_KEY`. A `Configuracao` lê **só essas duas** do arquivo, e uma variável de ambiente com o mesmo nome vale por cima dele.
+
+Por que só as duas: hoje a `Configuracao` não lê o `.env`, só variáveis de ambiente, e o `.env.example` traz `OLLAMA_URL=http://host.docker.internal:11434`, que é o endereço do Ollama visto de dentro do Docker. Se a `Configuracao` passasse a ler o arquivo inteiro, quem copiou o exemplo veria a CLI no Windows procurar o Ollama num endereço que lá não existe, e o `avaliar` de sempre quebraria.
 
 - **As chaves nunca aparecem** em mensagem de erro, log ou resultado gravado. Elas ficam como `SecretStr`, que imprime `**********`.
 - **Sem a chave do provedor escolhido**, o `avaliar` para antes da primeira Pergunta, dizendo qual variável falta.

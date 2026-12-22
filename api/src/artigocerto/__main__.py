@@ -7,7 +7,7 @@ import hashlib
 import os
 import platform
 import sys
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
@@ -22,6 +22,7 @@ from artigocerto.avaliacao.calibracao import CalibracaoImpossivel, relatorio_de_
 from artigocerto.avaliacao.coleta import (
     AvaliacaoImpossivel,
     Coleta,
+    ResultadoColetado,
     coletar,
     completar_distancias,
 )
@@ -106,7 +107,13 @@ from artigocerto.normas.relatorio_divergencias import escrever_relatorio
 from artigocerto.normas.snapshot import ler_snapshot
 from artigocerto.normas.verificador import TipoDivergencia, verificar_norma
 from artigocerto.resposta.fluxo import LIMITE_TRECHOS
-from artigocerto.resposta.llm import SaidaInvalidaDoLLM, criar_llm
+from artigocerto.resposta.llm import InterrupcaoDoLLM, OllamaLLM, criar_llm
+from artigocerto.resposta.llm_por_api import (
+    CATALOGO_LLM,
+    LLMPorAPI,
+    ModeloDeLLM,
+    criar_llm_por_api,
+)
 from artigocerto.resposta.prompt import PROMPT_PADRAO, VARIANTES_DO_PROMPT, montar_prompt
 from artigocerto.resposta.reescrita import Reescrita
 
@@ -485,6 +492,20 @@ def avaliar(
             " para o fim",
         ),
     ] = False,
+    llm: Annotated[
+        str | None,
+        typer.Option(
+            help="Responde com este LLM por API, para um experimento (#114; a API usa o"
+            " Ollama): " + ", ".join(CATALOGO_LLM) + ". A chave sai do .env"
+        ),
+    ] = None,
+    retomar: Annotated[
+        Path | None,
+        typer.Option(
+            help="Continua uma execução que parou no meio (cota do dia, provedor fora), com as"
+            " opções que ela gravou; não se combina com as outras opções"
+        ),
+    ] = None,
 ) -> None:
     """Roda o Conjunto de avaliação por uma Indexação e grava JSON e tabela Markdown.
 
@@ -496,7 +517,88 @@ def avaliar(
     Pergunta antes da busca (docs/conceitos/reescrita-da-pergunta.md), e o nome ganha
     `reescrita-so` ou `reescrita-fusao`. Com `--rerank`, um cross-encoder reordena os Trechos
     (docs/conceitos/reranking.md); o nome do diretório ganha `rerank-<apelido>`.
+
+    Com `--llm`, a Resposta vem de um LLM por API (docs/conceitos/llm-por-api.md), e o nome
+    ganha `llm-<apelido>`. Com o LLM, o resultado é gravado depois de cada Pergunta. Se a coleta
+    parar no meio, ele fica incompleto, e `--retomar <diretório>` roda só as que faltam.
     """
+    configuracao = Configuracao()
+    if retomar is not None:
+        opcoes = {
+            "--conjunto": conjunto is not None,
+            "--so-recuperacao": so_recuperacao,
+            "--resultados": resultados is not None,
+            "--rotulo": rotulo is not None,
+            "--indexacao": indexacao_id is not None,
+            "--prompt": prompt is not None,
+            "--busca": busca is not Busca.VETORIAL,
+            "--reescrita": reescrita is not None,
+            "--rerank": rerank is not None,
+            "--uma-janela-por-artigo": uma_janela_por_artigo,
+            "--llm": llm is not None,
+        }
+        if usadas := [nome for nome, usada in opcoes.items() if usada]:
+            raise typer.BadParameter(
+                f"a retomada usa as opções gravadas; tire {', '.join(usadas)}",
+                param_hint="--retomar",
+            )
+        plano = _plano_da_retomada(configuracao, retomar)
+    else:
+        plano = _plano_novo(
+            configuracao,
+            conjunto,
+            so_recuperacao,
+            resultados,
+            rotulo,
+            indexacao_id,
+            prompt,
+            busca,
+            reescrita,
+            rerank,
+            uma_janela_por_artigo,
+            llm,
+        )
+    _avaliar(configuracao, plano)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Plano:
+    """O que uma execução do `avaliar` vai medir: das opções, ou do resultado retomado."""
+
+    perguntas: list[PerguntaDeAvaliacao]
+    hash_conjunto: str
+    conjunto_gravado: str
+    quando: datetime
+    diretorio_resultados: Path
+    so_recuperacao: bool
+    rotulo: str | None
+    indexacao_id: int | None
+    variante: str
+    busca: Busca
+    reescrita: Reescrita | None
+    rerank: str | None
+    uma_janela_por_artigo: bool
+    llm_por_api: ModeloDeLLM | None
+    corte_distancia: float
+    ja_coletados: tuple[ResultadoColetado, ...] = ()
+    indexacao_gravada: DescricaoDaIndexacao | None = None
+    """Na retomada, a Indexação que a execução registrou: a do banco tem de ser a mesma."""
+
+
+def _plano_novo(
+    configuracao: Configuracao,
+    conjunto: Path | None,
+    so_recuperacao: bool,
+    resultados: Path | None,
+    rotulo: str | None,
+    indexacao_id: int | None,
+    prompt: str | None,
+    busca: Busca,
+    reescrita: Reescrita | None,
+    rerank: str | None,
+    uma_janela_por_artigo: bool,
+    llm: str | None,
+) -> _Plano:
     if rotulo is not None and not ROTULO.fullmatch(rotulo):
         raise typer.BadParameter(
             "use minúsculas, números e hífens (ex.: prompt-44)", param_hint="--rotulo"
@@ -511,68 +613,197 @@ def avaliar(
         raise typer.BadParameter(
             "a variante é do reranker: use junto com --rerank", param_hint="--uma-janela-por-artigo"
         )
-    modelo_de_reranking = None if rerank is None else _modelo_de_reranking(rerank, "--rerank")
-    variante = prompt or PROMPT_PADRAO
-    configuracao = Configuracao()
+    if rerank is not None:
+        _modelo_de_reranking(rerank, "--rerank")
+    llm_por_api = None
+    if llm is not None:
+        if llm not in CATALOGO_LLM:
+            raise typer.BadParameter(f"use um de: {', '.join(CATALOGO_LLM)}", param_hint="--llm")
+        if so_recuperacao and reescrita is None:
+            raise typer.BadParameter("sem o LLM, não há LLM para trocar", param_hint="--llm")
+        llm_por_api = CATALOGO_LLM[llm]
     caminho = conjunto or configuracao.diretorio_dados / "avaliacao" / "fumaca.yaml"
+    perguntas = _ler_perguntas(caminho)
+    return _Plano(
+        perguntas=perguntas,
+        # Antes da coleta, que no modo completo leva minutos: o hash descreve o Conjunto
+        # avaliado, mesmo que alguém edite o arquivo enquanto o LLM responde.
+        hash_conjunto=hashlib.sha256(caminho.read_bytes()).hexdigest(),
+        conjunto_gravado=caminho_do_conjunto(caminho.resolve(), RAIZ_REPOSITORIO),
+        quando=datetime.now().astimezone(),
+        diretorio_resultados=resultados
+        or configuracao.diretorio_dados / "avaliacao" / "resultados",
+        so_recuperacao=so_recuperacao,
+        rotulo=rotulo,
+        indexacao_id=indexacao_id,
+        variante=prompt or PROMPT_PADRAO,
+        busca=busca,
+        reescrita=reescrita,
+        rerank=rerank,
+        uma_janela_por_artigo=uma_janela_por_artigo,
+        llm_por_api=llm_por_api,
+        corte_distancia=configuracao.corte_distancia,
+    )
+
+
+def _plano_da_retomada(configuracao: Configuracao, diretorio: Path) -> _Plano:
+    """As opções que a execução interrompida gravou; para se algo mudou desde então."""
+
+    def parar(mensagem: str) -> NoReturn:
+        typer.echo(f"erro: {mensagem}; nada foi gravado", err=True)
+        raise typer.Exit(1)
+
     try:
-        perguntas = ler_conjunto(caminho)
+        execucao = ler_execucao(diretorio, aceitar_incompleta=True)
+    except ResultadoIlegivel as erro:
+        parar(str(erro))
+    if execucao.completa:
+        parar(f"a execução em {diretorio} já está completa")
+    caminho = RAIZ_REPOSITORIO / execucao.conjunto
+    if not caminho.is_file():
+        parar(
+            f"o Conjunto {execucao.conjunto} não está em {caminho}; a retomada só acha Conjuntos"
+            " de dentro do repositório"
+        )
+    if hashlib.sha256(caminho.read_bytes()).hexdigest() != execucao.hash_conjunto:
+        parar(f"o Conjunto {execucao.conjunto} mudou desde o início da execução")
+    llm_do_ollama = execucao.llm_por_api is None and (
+        not execucao.so_recuperacao or execucao.reescrita is not None
+    )
+    if llm_do_ollama:
+        # O LLM do Ollama sai da configuração: ela tem de ser a mesma do início.
+        gravado = execucao.modelo_llm or execucao.modelo_da_reescrita
+        if gravado != configuracao.modelo_llm:
+            parar(f"a execução usou o LLM {gravado}, e a configuração tem outro")
+        if execucao.pensar_llm is not None and execucao.pensar_llm != configuracao.pensar_llm:
+            parar("a execução usou outro PENSAR_LLM")
+    corte = execucao.coleta.corte_distancia
+    if corte is None:
+        parar("a execução não gravou o corte de similaridade")
+    return _Plano(
+        perguntas=_ler_perguntas(caminho),
+        hash_conjunto=execucao.hash_conjunto,
+        conjunto_gravado=execucao.conjunto,
+        quando=execucao.quando,
+        diretorio_resultados=diretorio.parent,
+        so_recuperacao=execucao.so_recuperacao,
+        rotulo=execucao.rotulo,
+        indexacao_id=execucao.coleta.indexacao.id,
+        variante=execucao.prompt or PROMPT_PADRAO,
+        busca=execucao.busca,
+        reescrita=execucao.reescrita,
+        rerank=execucao.reranker,
+        uma_janela_por_artigo=execucao.uma_janela_por_artigo,
+        # O candidato como estava no início: o preço e os parâmetros da rodada não mudam.
+        llm_por_api=execucao.llm_por_api,
+        corte_distancia=corte,
+        ja_coletados=tuple(execucao.coleta.resultados),
+        indexacao_gravada=execucao.coleta.indexacao,
+    )
+
+
+def _ler_perguntas(caminho: Path) -> list[PerguntaDeAvaliacao]:
+    try:
+        return ler_conjunto(caminho)
     except ConjuntoInvalido as erro:
         typer.echo(f"erro no Conjunto de avaliação: {erro}", err=True)
         raise typer.Exit(1) from erro
-    # Antes da coleta, que no modo completo leva minutos: o hash descreve o Conjunto avaliado,
-    # mesmo que alguém edite o arquivo enquanto o LLM responde.
-    hash_conjunto = hashlib.sha256(caminho.read_bytes()).hexdigest()
-    quando = datetime.now().astimezone()
-    conjunto_gravado = caminho_do_conjunto(caminho.resolve(), RAIZ_REPOSITORIO)
-    diretorio_resultados = resultados or configuracao.diretorio_dados / "avaliacao" / "resultados"
+
+
+def _avaliar(configuracao: Configuracao, plano: _Plano) -> None:
     # Também antes da coleta: uma execução repetida não pode perder os minutos do LLM para só
     # então descobrir que o diretório já existe. A gravação confere de novo, de forma atômica.
     try:
-        indexacao = _rodar(_descrever_indexacao(configuracao, indexacao_id))
+        indexacao = _rodar(_descrever_indexacao(configuracao, plano.indexacao_id))
     except psycopg.OperationalError as erro:
         _banco_fora(erro)
-    if indexacao is None and indexacao_id is not None:
-        typer.echo(f"erro: a Indexação {indexacao_id} não existe neste banco", err=True)
+    if indexacao is None and plano.indexacao_id is not None:
+        typer.echo(f"erro: a Indexação {plano.indexacao_id} não existe neste banco", err=True)
+        raise typer.Exit(1)
+    gravada = plano.indexacao_gravada
+    if (
+        gravada is not None
+        and indexacao is not None
+        and (gravada.hash_modelo, gravada.estrategia_chunking, gravada.parametros)
+        != (indexacao.hash_modelo, indexacao.estrategia_chunking, indexacao.parametros)
+    ):
+        typer.echo(
+            f"erro: a Indexação {indexacao.id} deste banco não é a da execução; nada foi gravado",
+            err=True,
+        )
         raise typer.Exit(1)
     # Sem Indexação ativa, a coleta explica o erro. O nome da gravação sai da coleta, que pode
     # ter visto outra Indexação se alguém rodou `indexar` no meio: a gravação confere de novo.
-    if indexacao is not None:
-        nome = nome_do_diretorio(
-            quando=quando,
-            conjunto=conjunto_gravado,
-            indexacao=indexacao,
-            corte_distancia=configuracao.corte_distancia,
-            so_recuperacao=so_recuperacao,
-            rotulo=rotulo,
-            busca=busca,
-            reescrita=reescrita,
-            reranker=rerank,
-            uma_janela_por_artigo=uma_janela_por_artigo,
-        )
+    if indexacao is not None and gravada is None:
         try:
-            destino_livre(diretorio_resultados, nome)
+            destino_livre(plano.diretorio_resultados, _nome(plano, indexacao))
         except ResultadoJaExiste as erro:
             _resultado_ja_existe(erro)
+
+    def execucao_de(coleta: Coleta) -> Execucao:
+        completa = len(coleta.resultados) >= len(plano.perguntas)
+        modelo = configuracao.modelo_llm if plano.llm_por_api is None else plano.llm_por_api.modelo
+        return Execucao(
+            quando=plano.quando,
+            conjunto=plano.conjunto_gravado,
+            hash_conjunto=plano.hash_conjunto,
+            modelo_llm=None if plano.so_recuperacao else modelo,
+            coleta=coleta,
+            metricas=calcular_metricas(coleta.resultados) if completa else None,
+            rotulo=plano.rotulo,
+            prompt=None if plano.so_recuperacao else plano.variante,
+            # O raciocínio de um LLM por API está nos parâmetros dele (llm-por-api.md, seção 5).
+            pensar_llm=None
+            if plano.so_recuperacao or plano.llm_por_api is not None
+            else configuracao.pensar_llm,
+            busca=plano.busca,
+            reescrita=plano.reescrita,
+            modelo_da_reescrita=None if plano.reescrita is None else modelo,
+            reranker=plano.rerank,
+            uma_janela_por_artigo=plano.uma_janela_por_artigo,
+            llm_por_api=plano.llm_por_api,
+            perguntas_no_conjunto=len(plano.perguntas),
+        )
+
+    def gravar(coleta: Coleta) -> Path:
+        try:
+            return gravar_resultados(
+                plano.diretorio_resultados, execucao_de(coleta), continuar_incompleta=True
+            )
+        except ResultadoJaExiste as erro:
+            _resultado_ja_existe(erro)
+
+    def gravar_se_incompleta(coleta: Coleta) -> None:
+        # A última Pergunta fica para a gravação do fim, que a grava completa uma vez só.
+        if len(coleta.resultados) < len(plano.perguntas):
+            gravar(coleta)
+
+    usa_llm = not plano.so_recuperacao or plano.reescrita is not None
     try:
         embedder = _embedder_da_indexacao(configuracao, indexacao)
         reranking = None
-        if modelo_de_reranking is not None:
+        if plano.rerank is not None:
+            modelo_de_reranking = _modelo_de_reranking(plano.rerank, "--rerank")
             reranker = Reranker(
                 _diretorio_do_reranker(configuracao, modelo_de_reranking), modelo_de_reranking
             )
-            reranking = Reranking(reranker, uma_janela_por_artigo)
+            reranking = Reranking(reranker, plano.uma_janela_por_artigo)
         coleta = _rodar(
             _coletar(
                 configuracao,
-                perguntas,
+                plano.perguntas,
                 embedder,
-                so_recuperacao,
-                indexacao_id,
-                variante,
-                busca,
-                reescrita,
+                plano.so_recuperacao,
+                plano.indexacao_id,
+                plano.variante,
+                plano.busca,
+                plano.reescrita,
                 reranking,
+                llm_por_api=plano.llm_por_api,
+                corte_distancia=plano.corte_distancia,
+                ja_coletados=plano.ja_coletados,
+                # Cada Pergunta gravada antes da próxima chamada (llm-por-api.md, seção 7).
+                ao_coletar=gravar_se_incompleta if usa_llm else None,
             )
         )
     except (
@@ -581,7 +812,7 @@ def avaliar(
         ModeloCorrompido,
         TokenizerSemEnchimento,
         AvaliacaoImpossivel,
-        SaidaInvalidaDoLLM,
+        InterrupcaoDoLLM,
         NotImplementedError,
     ) as erro:
         typer.echo(f"erro: {erro}", err=True)
@@ -589,34 +820,49 @@ def avaliar(
     except httpx2.HTTPError as erro:
         typer.echo(f"erro: o LLM não respondeu ({erro}); o Ollama está rodando?", err=True)
         raise typer.Exit(1) from erro
-    execucao = Execucao(
-        quando=quando,
-        conjunto=conjunto_gravado,
-        hash_conjunto=hash_conjunto,
-        modelo_llm=None if so_recuperacao else configuracao.modelo_llm,
-        coleta=coleta,
-        metricas=calcular_metricas(coleta.resultados),
-        rotulo=rotulo,
-        prompt=None if so_recuperacao else variante,
-        pensar_llm=None if so_recuperacao else configuracao.pensar_llm,
-        busca=busca,
-        reescrita=reescrita,
-        modelo_da_reescrita=None if reescrita is None else configuracao.modelo_llm,
-        reranker=rerank,
-        uma_janela_por_artigo=uma_janela_por_artigo,
-    )
-    try:
-        destino = gravar_resultados(diretorio_resultados, execucao)
-    except ResultadoJaExiste as erro:
-        _resultado_ja_existe(erro)
+    if coleta.interrupcao is not None and len(coleta.resultados) == len(plano.ja_coletados):
+        typer.echo(f"erro: {coleta.interrupcao}; nenhuma Pergunta nova foi respondida", err=True)
+        raise typer.Exit(1)
+    destino = gravar(coleta)
+    execucao = execucao_de(coleta)
+    if coleta.interrupcao is not None:
+        typer.echo(
+            f"a coleta parou em {len(coleta.resultados)} de {len(plano.perguntas)} Perguntas:"
+            f" {coleta.interrupcao}",
+            err=True,
+        )
+        typer.echo(f"Para continuar: avaliar --retomar {destino}", err=True)
+        raise typer.Exit(1)
     typer.echo(f"{len(coleta.resultados)} Perguntas avaliadas; resultados em {destino}")
-    if reescrita is not None and (falhas := falhas_da_reescrita(execucao)):
+    if execucao.metricas is not None and execucao.metricas.falhas_do_llm:
+        typer.echo(
+            f"aviso: a saída do LLM não passou na validação em {execucao.metricas.falhas_do_llm}"
+            " Perguntas (o motivo está no resultado)",
+            err=True,
+        )
+    if plano.reescrita is not None and (falhas := falhas_da_reescrita(execucao)):
         # Essas Perguntas buscaram como sem reescrita: com o Ollama fora do ar, seriam todas.
         typer.echo(
             f"aviso: a reescrita falhou em {falhas} Perguntas, que buscaram com a Pergunta"
             " original (o motivo está no resultado)",
             err=True,
         )
+
+
+def _nome(plano: _Plano, indexacao: DescricaoDaIndexacao) -> str:
+    return nome_do_diretorio(
+        quando=plano.quando,
+        conjunto=plano.conjunto_gravado,
+        indexacao=indexacao,
+        corte_distancia=plano.corte_distancia,
+        so_recuperacao=plano.so_recuperacao,
+        rotulo=plano.rotulo,
+        busca=plano.busca,
+        reescrita=plano.reescrita,
+        reranker=plano.rerank,
+        uma_janela_por_artigo=plano.uma_janela_por_artigo,
+        llm_por_api=None if plano.llm_por_api is None else plano.llm_por_api.apelido,
+    )
 
 
 def _embedder_da_indexacao(
@@ -648,7 +894,8 @@ def _banco_fora(erro: psycopg.OperationalError) -> NoReturn:
 def _resultado_ja_existe(erro: ResultadoJaExiste) -> NoReturn:
     typer.echo(
         f"erro: já existe um resultado em {erro}; nada foi gravado. Rode de novo com"
-        " --rotulo (ex.: --rotulo prompt-44) para gravar ao lado.",
+        " --rotulo (ex.: --rotulo prompt-44) para gravar ao lado ou, se aquela execução parou"
+        " no meio, continue-a com --retomar.",
         err=True,
     )
     raise typer.Exit(1) from erro
@@ -956,9 +1203,20 @@ async def _coletar(
     busca: Busca = Busca.VETORIAL,
     reescrita: Reescrita | None = None,
     reranking: Reranking | None = None,
+    *,
+    llm_por_api: ModeloDeLLM | None = None,
+    corte_distancia: float | None = None,
+    ja_coletados: Sequence[ResultadoColetado] = (),
+    ao_coletar: Callable[[Coleta], object] | None = None,
 ) -> Coleta:
     # Um LLM só, para a reescrita e para a Resposta: as mesmas opções, sem recarregar o modelo.
-    llm = None if so_recuperacao and reescrita is None else criar_llm(configuracao)
+    llm: OllamaLLM | LLMPorAPI | None = None
+    if not so_recuperacao or reescrita is not None:
+        llm = (
+            criar_llm(configuracao)
+            if llm_por_api is None
+            else criar_llm_por_api(configuracao, llm_por_api)
+        )
     try:
         async with _conectar(configuracao) as conexao:
             return await coletar(
@@ -967,12 +1225,16 @@ async def _coletar(
                 embedder,
                 None if so_recuperacao else llm,
                 montar=functools.partial(montar_prompt, prompt=prompt),
-                corte_distancia=configuracao.corte_distancia,
+                corte_distancia=configuracao.corte_distancia
+                if corte_distancia is None
+                else corte_distancia,
                 indexacao_id=indexacao_id,
                 busca=busca,
                 reescrita=reescrita,
                 llm_da_reescrita=llm,
                 reranking=reranking,
+                ja_coletados=ja_coletados,
+                ao_coletar=ao_coletar,
             )
     finally:
         if llm is not None:
