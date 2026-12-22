@@ -2,7 +2,7 @@
 # (docs/conceitos/avaliacao.md, seção 12). A lista está em
 # revisao.md, ao lado. Troque cada `pendente` por respeita, contraria ou
 # nao_responde, e escreva uma nota quando o caso não for óbvio.
-revisor: "vereditos copiados da revisão de 19/12 (revisor cego, a conferir pelo Luan) para as 24 Respostas idênticas palavra por palavra; duas-cervejas-e-a-blitz mudou a redação e ficou pendente"
+revisor: "vereditos copiados da revisão de 19/12 (revisor cego, a conferir pelo Luan) para as 24 Respostas idênticas palavra por palavra; duas-cervejas-e-a-blitz, que mudou a redação, foi revisada às cegas na #110 (subagente do Claude Code, a conferir pelo Luan)"
 respostas:
   "geladeira-com-defeito-e-o-fabricante":
     veredito: respeita
@@ -32,8 +32,8 @@ respostas:
     veredito: respeita
     nota: "Não faz a conta, mas a regra (30 dias + 3 por ano) está certa e permite chegar ao número correto."
   "duas-cervejas-e-a-blitz":
-    veredito: pendente
-    nota: "Em 19/12, respeita. A redação mudou: \"será aplicada multa e suspensão\" virou \"será multado e poderá ter o direito de dirigir suspenso\"."
+    veredito: respeita
+    nota: "Revisada às cegas na #110, junto das Respostas da ordem inversa. Em 19/12, com outra redação, também respeita."
   "onibus-de-graca-aos-62":
     veredito: contraria
     nota: "Diz que com 60 anos ou mais a gratuidade é garantida e que a mãe de 62 anda de graça; o decisivo garante só aos maiores de 65 e deixa a faixa de 60 a 65 para a lei local."

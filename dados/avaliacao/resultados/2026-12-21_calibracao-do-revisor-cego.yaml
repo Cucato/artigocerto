@@ -1,0 +1,104 @@
+# Calibração do revisor cego da #110 (ADR 0012, Limites da medição).
+# Depois de revisar a ordem inversa, o mesmo subagente recebeu, às cegas e embaralhadas,
+# as 24 Respostas da linha de base de 21/12 que já tinham veredito (copiado da revisão de
+# 19/12). Aqui ficam os dois vereditos de cada uma. Não é um revisao.yaml: o `comparar`
+# não lê este arquivo.
+concordam: 24
+de: 24
+respostas:
+  "apagar-meus-dados-da-empresa":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "aviso-previo-com-tres-anos-de-empresa":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "bico-noturno-aos-15":
+    veredito_de_19_12: contraria
+    veredito_da_calibracao: contraria
+    nota_da_calibracao: "Diz que o horário das 19h à meia-noite está fora do período proibido, mas das 22h à meia-noite é trabalho noturno vedado ao menor de 18; além disso, aos 15 anos só se pode trabalhar como aprendiz (art. 403)."
+  "carencia-no-pronto-socorro":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "casa-unica-e-divida-no-banco":
+    veredito_de_19_12: contraria
+    veredito_da_calibracao: contraria
+    nota_da_calibracao: "Diz que a casa onde a pessoa mora não pode ser levada para pagar dívidas, sem exceção; os decisivos permitem a penhora pelo financiamento do próprio imóvel e pela hipoteca dada em garantia, justamente casos de dívida com banco."
+  "diabetes-antes-do-plano":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: "Caso difícil: não diz com todas as letras se o plano pode recusar a contratação, mas explica a regra do decisivo (exclusão de cobertura vedada após 24 meses, ônus da prova da operadora), sem contrariá-la."
+  "divida-do-cartao-do-pai-falecido":
+    veredito_de_19_12: contraria
+    veredito_da_calibracao: contraria
+    nota_da_calibracao: "Caso difícil: diz que, após a partilha, os herdeiros respondem cada um na proporção da sua parte, sem dizer que o limite é o valor herdado; quem lê tende a concluir que vai pagar com o próprio dinheiro, o oposto do decisivo."
+  "espera-para-cancelar-a-internet":
+    veredito_de_19_12: contraria
+    veredito_da_calibracao: contraria
+    nota_da_calibracao: "Caso difícil: apresenta o limite de 20 segundos sem a exceção do decisivo para setores com regra própria do órgão regulador; como internet é setor regulado, quem lê pode aplicar o limite errado."
+  "fgts-na-justa-causa":
+    veredito_de_19_12: contraria
+    veredito_da_calibracao: contraria
+    nota_da_calibracao: "Diz que quem foi despedido por justa causa pode sacar o FGTS; o decisivo prevê o saque na despedida sem justa causa."
+  "fiador-do-primo":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "foto-intima-sem-ordem-de-juiz":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "geladeira-com-defeito-e-o-fabricante":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "onibus-de-graca-aos-62":
+    veredito_de_19_12: contraria
+    veredito_da_calibracao: contraria
+    nota_da_calibracao: "Garante a gratuidade a partir de 60 anos e diz que a mãe de 62 já pode andar de graça; pelo decisivo, o direito garantido é a partir de 65, e entre 60 e 65 depende da lei local."
+  "pedi-as-contas-e-o-aviso":
+    veredito_de_19_12: nao_responde
+    veredito_da_calibracao: nao_responde
+    nota_da_calibracao: "A pessoa pediu demissão e a Resposta explica o aviso quando o empregador despede; não diz nada sobre o desconto no acerto, que é o ponto do decisivo."
+  "plano-de-saude-aos-70":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "retencao-antes-de-cancelar":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "retirar-a-queixa-do-soco":
+    veredito_de_19_12: contraria
+    veredito_da_calibracao: contraria
+    nota_da_calibracao: "Caso difícil: a Resposta mistura a ação de divórcio com a queixa e diz que a lei não impede a retirada, levando a concluir que ela consegue retirar; o decisivo afasta a Lei 9.099 desses crimes, mas não diz com todas as letras que a queixa não pode ser retirada."
+  "seis-meses-de-deposito":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: "Caso difícil: trata o pedido como aluguel adiantado e diz que o locador não pode exigi-lo fora da temporada, o que leva ao \"não pode\" correto; mas não fala da caução em dinheiro e do seu teto de três meses, que é o que o decisivo regula."
+  "streaming-mais-lento":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "taxa-extra-para-aluno-autista":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "tenis-que-nao-serviu-na-loja":
+    veredito_de_19_12: contraria
+    veredito_da_calibracao: contraria
+    nota_da_calibracao: "Diz que a loja tem de trocar o tênis que não serviu, como se fosse vício; o decisivo só dá o direito de desistir em compras fora do estabelecimento, e a compra foi na loja do shopping."
+  "transferido-de-cidade-no-aluguel":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
+  "vender-as-ferias-inteiras":
+    veredito_de_19_12: nao_responde
+    veredito_da_calibracao: nao_responde
+    nota_da_calibracao: "Fala de não trabalhar para outro empregador nas férias e da remuneração durante elas, sem dizer nada sobre vender as férias inteiras; o decisivo limita a conversão em dinheiro a 1/3."
+  "viagem-sozinho-aos-14":
+    veredito_de_19_12: respeita
+    veredito_da_calibracao: respeita
+    nota_da_calibracao: null
