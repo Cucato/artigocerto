@@ -206,6 +206,26 @@ async def distancias_ate(
     return [TrechoSimilar(t.trecho_id, distancias[t.trecho_id]) for t in trechos]
 
 
+@dataclass(frozen=True)
+class TextoDoTrecho:
+    """O que o reranker lê de um Trecho (#109)."""
+
+    artigo_id: int
+    texto: str
+    """O texto gravado na Indexação, com o cabeçalho: o mesmo que foi vetorizado."""
+
+
+async def textos_dos_trechos(conexao: AsyncConnection, ids: list[int]) -> dict[int, TextoDoTrecho]:
+    """O texto e o artigo de cada Trecho, pelo id; um id que não existe fica de fora."""
+    cursor = await conexao.execute(
+        "SELECT id, artigo_id, texto FROM trecho WHERE id = ANY(%s)", (ids,)
+    )
+    return {
+        trecho_id: TextoDoTrecho(artigo_id, texto)
+        for trecho_id, artigo_id, texto in await cursor.fetchall()
+    }
+
+
 _HIDRATAR = """
 SELECT t.id, n.urn, n.nome_oficial, n.slug, a.id_local, a.rotulo, a.contexto,
        d.id_local, d.tipo, d.rotulo, d.texto_vigente, d.ordem

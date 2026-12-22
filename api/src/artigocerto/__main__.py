@@ -81,6 +81,14 @@ from artigocerto.busca.embedding import (
 )
 from artigocerto.busca.indexacao import TrechoInvalido, indexar
 from artigocerto.busca.modelos import Busca
+from artigocerto.busca.reranking import (
+    CATALOGO_RERANKING,
+    ModeloDeReranking,
+    Reranker,
+    RerankerAusente,
+    Reranking,
+    baixar_reranker,
+)
 from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
 from artigocerto.normas.carga import carregar_acervo
 from artigocerto.normas.cliente import ClienteNormasLegBr, UrnInexistente
@@ -125,6 +133,20 @@ def _modelo(apelido: str | None) -> ModeloDeEmbedding:
             f"{apelido!r} não está no catálogo: {', '.join(CATALOGO)}", param_hint="--modelo"
         )
     return CATALOGO[apelido]
+
+
+def _modelo_de_reranking(apelido: str, opcao: str) -> ModeloDeReranking:
+    if apelido not in CATALOGO_RERANKING:
+        raise typer.BadParameter(
+            f"{apelido!r} não está no catálogo de rerankers: {', '.join(CATALOGO_RERANKING)}",
+            param_hint=opcao,
+        )
+    return CATALOGO_RERANKING[apelido]
+
+
+def _diretorio_do_reranker(configuracao: Configuracao, modelo: ModeloDeReranking) -> Path:
+    """Ao lado dos modelos de embedding, com o apelido (`dados/modelos/<apelido>`)."""
+    return configuracao.diretorio_modelo.parent / modelo.apelido
 
 
 def _chunking(estrategia: str, configuracao: Configuracao) -> Chunking:
@@ -283,12 +305,35 @@ def verificar(
 
 
 @app.command("baixar-modelo")
-def baixar_modelo_de_embedding(modelo: OpcaoModelo = None) -> None:
-    """Baixa um modelo de embedding ONNX na revisão fixada e confere os hashes."""
-    escolhido = _modelo(modelo)
-    destino = _diretorio_do_modelo(Configuracao(), escolhido)
+def baixar_modelo_onnx(
+    modelo: OpcaoModelo = None,
+    reranker: Annotated[
+        str | None,
+        typer.Option(
+            help="Baixa este reranker do catálogo, pelo apelido, em vez de um modelo de"
+            " embedding (#109): " + ", ".join(CATALOGO_RERANKING)
+        ),
+    ] = None,
+) -> None:
+    """Baixa um modelo ONNX na revisão fixada e confere os hashes.
+
+    Sem opção, o modelo de embedding de produção; com `--modelo`, outro do catálogo; com
+    `--reranker`, um reranker, que a API não usa (docs/conceitos/reranking.md).
+    """
+    configuracao = Configuracao()
     try:
-        baixados = baixar_modelo(destino, escolhido)
+        if reranker is not None:
+            if modelo is not None:
+                raise typer.BadParameter(
+                    "baixe um modelo por vez: --modelo ou --reranker", param_hint="--reranker"
+                )
+            do_reranker = _modelo_de_reranking(reranker, "--reranker")
+            destino = _diretorio_do_reranker(configuracao, do_reranker)
+            baixados = baixar_reranker(destino, do_reranker)
+        else:
+            escolhido = _modelo(modelo)
+            destino = _diretorio_do_modelo(configuracao, escolhido)
+            baixados = baixar_modelo(destino, escolhido)
     except (ModeloCorrompido, GrafoInesperado) as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro
@@ -425,6 +470,21 @@ def avaliar(
             " --so-recuperacao, e aí o LLM só reescreve"
         ),
     ] = None,
+    rerank: Annotated[
+        str | None,
+        typer.Option(
+            help="Reordena os Trechos que passaram do corte com este reranker, para um"
+            " experimento (#109; a API não usa reranker): " + ", ".join(CATALOGO_RERANKING)
+        ),
+    ] = None,
+    uma_janela_por_artigo: Annotated[
+        bool,
+        typer.Option(
+            "--uma-janela-por-artigo",
+            help="Com --rerank: a melhor janela de cada artigo fica no lugar, e as outras vão"
+            " para o fim",
+        ),
+    ] = False,
 ) -> None:
     """Roda o Conjunto de avaliação por uma Indexação e grava JSON e tabela Markdown.
 
@@ -434,7 +494,8 @@ def avaliar(
     recuperação é a léxica ou a híbrida (docs/conceitos/busca-lexica-e-rrf.md); o nome do
     diretório ganha `busca-lexica` ou `busca-hibrida`. Com `--reescrita`, o LLM reescreve a
     Pergunta antes da busca (docs/conceitos/reescrita-da-pergunta.md), e o nome ganha
-    `reescrita-so` ou `reescrita-fusao`.
+    `reescrita-so` ou `reescrita-fusao`. Com `--rerank`, um cross-encoder reordena os Trechos
+    (docs/conceitos/reranking.md); o nome do diretório ganha `rerank-<apelido>`.
     """
     if rotulo is not None and not ROTULO.fullmatch(rotulo):
         raise typer.BadParameter(
@@ -446,6 +507,11 @@ def avaliar(
         )
     if prompt is not None and so_recuperacao:
         raise typer.BadParameter("sem o LLM, não há prompt para trocar", param_hint="--prompt")
+    if uma_janela_por_artigo and rerank is None:
+        raise typer.BadParameter(
+            "a variante é do reranker: use junto com --rerank", param_hint="--uma-janela-por-artigo"
+        )
+    modelo_de_reranking = None if rerank is None else _modelo_de_reranking(rerank, "--rerank")
     variante = prompt or PROMPT_PADRAO
     configuracao = Configuracao()
     caminho = conjunto or configuracao.diretorio_dados / "avaliacao" / "fumaca.yaml"
@@ -481,6 +547,8 @@ def avaliar(
             rotulo=rotulo,
             busca=busca,
             reescrita=reescrita,
+            reranker=rerank,
+            uma_janela_por_artigo=uma_janela_por_artigo,
         )
         try:
             destino_livre(diretorio_resultados, nome)
@@ -488,6 +556,12 @@ def avaliar(
             _resultado_ja_existe(erro)
     try:
         embedder = _embedder_da_indexacao(configuracao, indexacao)
+        reranking = None
+        if modelo_de_reranking is not None:
+            reranker = Reranker(
+                _diretorio_do_reranker(configuracao, modelo_de_reranking), modelo_de_reranking
+            )
+            reranking = Reranking(reranker, uma_janela_por_artigo)
         coleta = _rodar(
             _coletar(
                 configuracao,
@@ -498,10 +572,12 @@ def avaliar(
                 variante,
                 busca,
                 reescrita,
+                reranking,
             )
         )
     except (
         ModeloAusente,
+        RerankerAusente,
         ModeloCorrompido,
         TokenizerSemEnchimento,
         AvaliacaoImpossivel,
@@ -526,6 +602,8 @@ def avaliar(
         busca=busca,
         reescrita=reescrita,
         modelo_da_reescrita=None if reescrita is None else configuracao.modelo_llm,
+        reranker=rerank,
+        uma_janela_por_artigo=uma_janela_por_artigo,
     )
     try:
         destino = gravar_resultados(diretorio_resultados, execucao)
@@ -877,6 +955,7 @@ async def _coletar(
     prompt: str = PROMPT_PADRAO,
     busca: Busca = Busca.VETORIAL,
     reescrita: Reescrita | None = None,
+    reranking: Reranking | None = None,
 ) -> Coleta:
     # Um LLM só, para a reescrita e para a Resposta: as mesmas opções, sem recarregar o modelo.
     llm = None if so_recuperacao and reescrita is None else criar_llm(configuracao)
@@ -893,6 +972,7 @@ async def _coletar(
                 busca=busca,
                 reescrita=reescrita,
                 llm_da_reescrita=llm,
+                reranking=reranking,
             )
     finally:
         if llm is not None:

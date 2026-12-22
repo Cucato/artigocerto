@@ -88,6 +88,10 @@ class Execucao:
     modelo_da_reescrita: str | None = None
     """O LLM que reescreveu; None sem reescrita. Vale também no modo só de recuperação, em que
     `modelo_llm` é None."""
+    reranker: str | None = None
+    """O apelido do reranker que reordenou os Trechos (#109); None sem reranker e antes dele."""
+    uma_janela_por_artigo: bool = False
+    """A variante do reranker que deixa uma janela por artigo no topo (reranking.md, seção 8)."""
 
     @property
     def so_recuperacao(self) -> bool:
@@ -139,8 +143,10 @@ def nome_do_diretorio(
     rotulo: str | None,
     busca: Busca = Busca.VETORIAL,
     reescrita: Reescrita | None = None,
+    reranker: str | None = None,
+    uma_janela_por_artigo: bool = False,
 ) -> str:
-    """Data, configuração, Conjunto, modo, busca e rótulo (docs/conceitos/avaliacao.md, 11.1).
+    """Data, configuração, Conjunto, modo, busca, reranker e rótulo (avaliacao.md, seção 11.1).
 
     `2026-12-15_indexacao-4_embeddinggemma-300m-int8_v1_corte-0.75_fumaca_recuperacao_prompt-44`.
     O id da Indexação é local do banco; o modelo, o chunking e o corte dizem a quem lê o
@@ -149,7 +155,8 @@ def nome_do_diretorio(
     há, vai no fim e separa duas execuções da mesma configuração, como um experimento de prompt.
     A busca entra antes dele (`busca-hibrida`), só quando não é a vetorial: os nomes de antes da
     #107 continuam valendo. A reescrita da Pergunta vem depois da busca (`reescrita-fusao`), só
-    quando há (#108).
+    quando há (#108). O reranker vem depois dela (`rerank-<apelido>`, e `janela-por-artigo` na
+    variante), só quando há (#109). Os nomes de antes de cada um continuam valendo.
     """
     partes = [
         f"{quando:%Y-%m-%d}",
@@ -167,6 +174,10 @@ def nome_do_diretorio(
         partes.append(f"busca-{busca}")
     if reescrita is not None:
         partes.append(f"reescrita-{reescrita}")
+    if reranker:
+        partes.append(f"rerank-{reranker}")
+        if uma_janela_por_artigo:
+            partes.append("janela-por-artigo")
     if rotulo:
         partes.append(rotulo)
     return "_".join(partes)
@@ -200,6 +211,8 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
         rotulo=execucao.rotulo,
         busca=execucao.busca,
         reescrita=execucao.reescrita,
+        reranker=execucao.reranker,
+        uma_janela_por_artigo=execucao.uma_janela_por_artigo,
     )
     diretorio_resultados.mkdir(parents=True, exist_ok=True)
     try:
@@ -247,7 +260,8 @@ def ler_execucao(diretorio: Path, *, com_vereditos: bool = False) -> Execucao:
     formato (antes da #41), o rótulo (antes da #65), as distâncias, o corte e o arquivo do
     modelo (antes da #68), o prompt e o que entrou nele (antes da #73) e o raciocínio do LLM
     (antes da #110). Sem a busca (antes da #107), a execução é da vetorial, a única que existia;
-    sem a reescrita (antes da #108), não houve reescrita.
+    sem a reescrita (antes da #108), não houve reescrita; sem o reranker (antes da #109), a
+    execução não teve reranker.
 
     Com `com_vereditos`, lê também o `revisao.yaml`, quando há, e para se ele não fecha com a
     lista. Só o `comparar` precisa disso: uma revisão pela metade não deve travar o
@@ -322,6 +336,8 @@ def _para_json(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> dic
         "busca": execucao.busca.value,
         "reescrita": None if execucao.reescrita is None else execucao.reescrita.value,
         "modelo_da_reescrita": execucao.modelo_da_reescrita,
+        "reranker": execucao.reranker,
+        "uma_janela_por_artigo": execucao.uma_janela_por_artigo,
         "corte_distancia": execucao.coleta.corte_distancia,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
         "metricas": dataclasses.asdict(execucao.metricas),
@@ -369,6 +385,8 @@ def _execucao_do_json(dados: dict[str, Any]) -> Execucao:
         busca=Busca(dados.get("busca", Busca.VETORIAL)),
         reescrita=None if dados.get("reescrita") is None else Reescrita(dados["reescrita"]),
         modelo_da_reescrita=dados.get("modelo_da_reescrita"),
+        reranker=dados.get("reranker"),
+        uma_janela_por_artigo=dados.get("uma_janela_por_artigo", False),
     )
 
 
@@ -414,6 +432,13 @@ def descrever_raciocinio(pensar_llm: bool | None) -> str:
     return "ligado" if pensar_llm else "desligado"
 
 
+def descrever_reranker(execucao: Execucao) -> str:
+    if execucao.reranker is None:
+        return "nenhum"
+    variante = ", uma janela por artigo no topo" if execucao.uma_janela_por_artigo else ""
+    return execucao.reranker + variante
+
+
 def descrever_chunking(indexacao: DescricaoDaIndexacao) -> str:
     parametros = ", ".join(f"{k}={v}" for k, v in sorted(indexacao.parametros.items()))
     return f"{indexacao.estrategia_chunking} ({parametros})"
@@ -445,6 +470,7 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
             if execucao.pensar_llm is not None
             else []
         ),
+        f"- Reranker: {descrever_reranker(execucao)}",
         f"- Conjunto: `{execucao.conjunto}` ({len(execucao.coleta.resultados)} Perguntas,"
         f" sha256 {execucao.hash_conjunto[:12]})",
         "",

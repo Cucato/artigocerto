@@ -23,6 +23,7 @@ from artigocerto.avaliacao.relatorio import (
     Execucao,
     descrever_chunking,
     descrever_raciocinio,
+    descrever_reranker,
     formatar_corte,
     formatar_distancia,
     formatar_metrica,
@@ -39,10 +40,10 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     """Uma coluna por execução (com o nome do diretório) e uma linha por item.
 
     Função pura. Configuração primeiro (Indexação, modelo, chunking, corte, busca, reescrita,
-    LLM, Conjunto), depois as métricas gravadas e, por fim, as distâncias, nas respondíveis e
-    nas não respondíveis: "mediana (mín.–máx.)". O que uma execução não mediu (uma métrica mais
-    nova que ela, ou distâncias de antes da #68) fica "—", nunca 0. Avisa, acima da tabela,
-    quando os Conjuntos ou os modelos de embedding são diferentes.
+    reranker, LLM, Conjunto), depois as métricas gravadas e, por fim, as distâncias, nas
+    respondíveis e nas não respondíveis: "mediana (mín.–máx.)". O que uma execução não mediu
+    (uma métrica mais nova que ela, ou distâncias de antes da #68) fica "—", nunca 0. Avisa,
+    acima da tabela, quando os Conjuntos ou os modelos de embedding são diferentes.
 
     Para a comparação de modelos (#69): recall@5 e MRR só das Perguntas com cada caso difícil
     (#46), e cada coluna contra a primeira, Pergunta por Pergunta, com o teste de sinal; para o
@@ -66,6 +67,7 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     linha("Corte de similaridade", lambda e: formatar_corte(e.coleta.corte_distancia))
     linha("Busca", lambda e: str(e.busca))
     linha("Reescrita", lambda e: "nenhuma" if e.reescrita is None else str(e.reescrita))
+    linha("Reranker", descrever_reranker)
     linha("LLM", lambda e: e.modelo_llm or "nenhum (só recuperação)")
     linha("Prompt", _prompt)
     linha("Raciocínio do LLM", _raciocinio)

@@ -19,10 +19,12 @@ from artigocerto.busca.consultas import (
     buscar_similares,
     distancias_ate,
     hidratar_trechos,
+    textos_dos_trechos,
 )
 from artigocerto.busca.embedding import Vetores, Vetorizador
 from artigocerto.busca.fusao import fundir_por_rrf
 from artigocerto.busca.modelos import Busca, TrechoRecuperado
+from artigocerto.busca.reranking import Reranking, reordenar, uma_janela_por_artigo
 from artigocerto.resposta.llm import ESQUEMA_SAIDA_LLM, LLM, Mensagem, SaidaInvalidaDoLLM
 from artigocerto.resposta.prompt import montar_prompt
 from artigocerto.resposta.reescrita import PerguntaReescrita, Reescrita, reescrever
@@ -44,15 +46,16 @@ Montador = Callable[[str, Sequence[TrechoRecuperado]], list[Mensagem]]
 @dataclass(frozen=True)
 class Recuperacao:
     trechos: list[TrechoRecuperado]
-    """Na ordem da busca (na vetorial, do mais próximo ao mais distante da Pergunta); só os que
-    passaram do corte."""
+    """Na ordem da busca (na vetorial, do mais próximo ao mais distante da Pergunta) ou, com o
+    reranker, na ordem dele; só os que passaram do corte."""
     segundos: float
-    """Embedding da Pergunta, consulta e hidratação; sem a reescrita, que tem o seu tempo."""
+    """Embedding da Pergunta, consulta, reranker (se houver) e hidratação; sem a reescrita, que
+    tem o seu tempo."""
     distancias: tuple[float, ...] = ()
     """Distâncias até a Pergunta original de tudo o que a busca devolveu, na ordem dela e antes
     do corte (#68): a avaliação as grava para calibrar o corte, inclusive quando ele barra a
     Pergunta inteira. Na léxica, na híbrida e com a reescrita, a ordem não é por distância
-    (#107, #108)."""
+    (#107, #108). O reranker não mexe nelas (#109)."""
     reescrita: PerguntaReescrita | None = None
     """O que a reescrita produziu (#108); None quando ela está desligada, como na API."""
 
@@ -68,8 +71,9 @@ async def recuperar(
     busca: Busca = Busca.VETORIAL,
     reescrita: Reescrita | None = None,
     llm: LLM | None = None,
+    reranking: Reranking | None = None,
 ) -> Recuperacao:
-    """Reescrita opcional, embedding da Pergunta, busca, corte de similaridade e hidratação.
+    """Reescrita opcional, embedding, busca, corte de similaridade, reranker opcional e hidratação.
 
     `buscar` é a busca vetorial, trocável nos testes; ela roda na vetorial e na híbrida. A
     léxica é sempre `buscar_lexicos`, e a híbrida pede as duas com o mesmo `limite`.
@@ -87,6 +91,11 @@ async def recuperar(
     reescrita, porque o 1º da vetorial fica entre os fundidos (reescrita-da-pergunta.md, seção
     6). Na híbrida, sem reescrita, a Recusa pelo corte é a da vetorial (busca-lexica-e-rrf.md,
     seção 6); com a `fusao`, ela funde duas vezes e só vale a primeira garantia.
+
+    O reranker roda depois do corte e só reordena o que passou dele (docs/conceitos/reranking.md,
+    seção 4): os Trechos são os mesmos, e a Recusa pelo corte também. Com nenhum Trecho ou um só,
+    não há o que reordenar, e o modelo não roda. Com a reescrita, o reranker lê a Pergunta
+    original, como o corte e a Resposta. A API não usa reranker (#109).
     """
     if reescrita is not None and llm is None:
         raise ValueError("a reescrita da Pergunta precisa de um LLM")
@@ -114,6 +123,8 @@ async def recuperar(
             da_pergunta = await _buscar(conexao, indexacao, pergunta, vetor, limite, buscar, busca)
             similares = _fundir(da_pergunta, da_reescrita, limite)
     proximos = [s for s in similares if s.distancia <= corte_distancia]
+    if reranking is not None and len(proximos) > 1:
+        proximos = await _reordenar(conexao, reranking, pergunta, proximos)
     trechos = await hidratar_trechos(conexao, proximos)
     return Recuperacao(
         trechos,
@@ -152,6 +163,26 @@ def _fundir(
     distancias = {s.trecho_id: s.distancia for s in (*primeira, *segunda)}
     ordem = fundir_por_rrf([[s.trecho_id for s in primeira], [s.trecho_id for s in segunda]])
     return [TrechoSimilar(i, distancias[i]) for i in ordem[:limite]]
+
+
+async def _reordenar(
+    conexao: AsyncConnection,
+    reranking: Reranking,
+    pergunta: str,
+    similares: list[TrechoSimilar],
+) -> list[TrechoSimilar]:
+    textos = await textos_dos_trechos(conexao, [s.trecho_id for s in similares])
+    # Um Trecho apagado entre a busca e esta consulta sairia na hidratação, como sem o reranker.
+    presentes = [s for s in similares if s.trecho_id in textos]
+    # As 20 inferências ocupam a CPU por centenas de milissegundos: fora do laço de eventos.
+    pontuacoes = await asyncio.to_thread(
+        reranking.reordenador.pontuar, pergunta, [textos[s.trecho_id].texto for s in presentes]
+    )
+    reordenados = reordenar(presentes, pontuacoes.tolist())
+    if reranking.uma_janela_por_artigo:
+        artigos = [textos[s.trecho_id].artigo_id for s in reordenados]
+        reordenados = uma_janela_por_artigo(reordenados, artigos)
+    return reordenados
 
 
 class _CitacaoDoLLM(BaseModel):

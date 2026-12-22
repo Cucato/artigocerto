@@ -18,6 +18,7 @@ from artigocerto.busca.chunking import ChunkingIngenuo
 from artigocerto.busca.consultas import buscar_similares
 from artigocerto.busca.embedding import Vetorizador
 from artigocerto.busca.modelos import Busca, TrechoRecuperado
+from artigocerto.busca.reranking import Reranking
 from artigocerto.resposta.fluxo import (
     CORTE_DISTANCIA,
     Buscador,
@@ -50,7 +51,8 @@ class ResultadoColetado:
 
     pergunta: PerguntaDeAvaliacao
     trechos: tuple[TrechoColetado, ...]
-    """Na ordem da busca: na vetorial, o primeiro é o mais próximo da Pergunta."""
+    """Na ordem da busca: na vetorial, o primeiro é o mais próximo da Pergunta. Com o reranker, na
+    ordem dele (#109)."""
     latencia_busca_ms: float
     recusa: bool | None = None
     """None no modo só de recuperação (o LLM não rodou), como os campos abaixo."""
@@ -129,6 +131,7 @@ async def coletar(
     busca: Busca = Busca.VETORIAL,
     reescrita: Reescrita | None = None,
     llm_da_reescrita: LLM | None = None,
+    reranking: Reranking | None = None,
 ) -> Coleta:
     """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno).
 
@@ -137,7 +140,8 @@ async def coletar(
     a léxica ou a híbrida no lugar da vetorial, que é a da API (#107). Com `reescrita`, o
     `llm_da_reescrita` (ou, sem ele, o `llm`) reescreve cada Pergunta antes da busca (#108); a
     Resposta continua com a Pergunta original. A reescrita roda também sem o `llm` da Resposta,
-    no modo só de recuperação.
+    no modo só de recuperação. Com `reranking`, os Trechos que passaram do corte são
+    reordenados pelo reranker (#109), que a API não usa.
     """
     if reescrita is not None:
         if llm_da_reescrita is None:
@@ -183,6 +187,7 @@ async def coletar(
             busca=busca,
             reescrita=reescrita,
             llm=llm_da_reescrita,
+            reranking=reranking,
         )
         feita = recuperacao.reescrita
         resultado = ResultadoColetado(

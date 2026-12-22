@@ -118,7 +118,7 @@ Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos
 ### O que continua aberto
 
 - Uma Resposta pode contrariar a lei citando artigos válidos: 8 das 25 Respostas com decisivo, na revisão de 19/12. Em 6, o decisivo estava no prompt e o LLM respondeu o contrário; em 2, a busca não o trouxe. Fica para a fase 3 ([#44](https://github.com/Cucato/artigocerto/issues/44)). O raciocínio do qwen3 e a ordem inversa do contexto não ajudaram ([ADR 0012](docs/adr/0012-sem-raciocinio-e-ordem-do-contexto-continua.md)).
-- A busca se prende à história contada na Pergunta, e não à dúvida. Nem o modelo de embedding nem o chunking resolveram, e a busca híbrida, medida na fase 3, piorou a busca ([ADR 0011](docs/adr/0011-busca-continua-so-vetorial.md)). A reescrita da Pergunta pelo qwen3 tira a história, mas não troca o vocabulário leigo pelo da lei, e não entrou ([ADR 0014](docs/adr/0014-reescrita-da-pergunta-nao-entra.md)); falta o reranking ([#46](https://github.com/Cucato/artigocerto/issues/46)).
+- A busca se prende à história contada na Pergunta, e não à dúvida. Nem o modelo de embedding nem o chunking resolveram, e a busca híbrida, medida na fase 3, piorou a busca ([ADR 0011](docs/adr/0011-busca-continua-so-vetorial.md)). A reescrita da Pergunta pelo qwen3 tira a história, mas não troca o vocabulário leigo pelo da lei, e não entrou ([ADR 0014](docs/adr/0014-reescrita-da-pergunta-nao-entra.md)). Um reranker (o bge-reranker-v2-m3) sobe as Perguntas com história, mas tira o 1º lugar de outras e também não entrou ([ADR 0013](docs/adr/0013-reranker-nao-entra.md)). O problema continua aberto ([#46](https://github.com/Cucato/artigocerto/issues/46)).
 - A API chega a 692 MB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)).
 
 ## Decisões
@@ -137,6 +137,7 @@ Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos
 | [0010](docs/adr/0010-prompt-base-continua.md) | O prompt `base` continua; a regra dos limites fica medida e guardada |
 | [0011](docs/adr/0011-busca-continua-so-vetorial.md) | A busca continua só vetorial: a léxica do PostgreSQL e a fusão RRF não acham o que a vetorial perde |
 | [0012](docs/adr/0012-sem-raciocinio-e-ordem-do-contexto-continua.md) | Sem o raciocínio do qwen3, e o contexto continua do mais relevante para o menos relevante |
+| [0013](docs/adr/0013-reranker-nao-entra.md) | O reranker não entra: os três cross-encoders medidos perdem da busca vetorial no MRR e passam de 1 s na busca |
 | [0014](docs/adr/0014-reescrita-da-pergunta-nao-entra.md) | A reescrita da Pergunta pelo LLM não entra: o qwen3 8B tira a história, mas não troca o vocabulário, e estoura a latência |
 
 ## Como rodar
@@ -267,6 +268,13 @@ O `avaliar --reescrita` pede ao LLM, antes da busca, a dúvida da Pergunta com a
 ```sh
 uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase-2.yaml --so-recuperacao --reescrita fusao
 ```
+
+```sh
+uv run python -m artigocerto baixar-modelo --reranker mmarco-mminilmv2-l12-h384-v1-int8
+uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase-2.yaml --so-recuperacao --rerank mmarco-mminilmv2-l12-h384-v1-int8
+```
+
+O `avaliar --rerank` reordena, com um cross-encoder em ONNX, os Trechos que passaram do corte; o corte e a Recusa continuam sobre a distância vetorial. O catálogo tem o mMiniLMv2 do mMARCO, o bge-reranker-v2-m3 e o gte-multilingual-reranker-base, cada um em int8 e em float32, e o `baixar-modelo --reranker` confere o hash de cada arquivo. Com `--uma-janela-por-artigo`, as outras janelas de um artigo vão para o fim da lista. O nome do diretório ganha `rerank-<apelido>`. A API não usa reranker (ADR 0013); o conceito está em [`docs/conceitos/reranking.md`](docs/conceitos/reranking.md).
 
 O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa com a configuração de produção, roda o Conjunto da fase 2 e a fumaça, e põe as tabelas de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
 
