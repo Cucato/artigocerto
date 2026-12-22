@@ -70,6 +70,8 @@ Só existem no modo completo, com o LLM:
 
 As duas Recusas só fazem sentido juntas. Um sistema que recusa tudo tem Recusa correta = 1,0 e Recusa indevida = 1,0; um que nunca recusa tem 0 e 0. O bom é a primeira alta e a segunda baixa.
 
+Com um LLM por API (#114), entra também a **Falha do LLM**: a saída que não passou na validação. Ela conta como erro no Acerto e fica no denominador da Recusa correta sem contar como Recusa, para que um modelo que falha muito não fique melhor só porque suas falhas saíram da conta. Os detalhes estão em `llm-por-api.md`, seção 6.
+
 ## 6. Respostas fora do formato
 
 As métricas da seção 5 olham só as Citações. Na primeira avaliação (#35), o Acerto de artigo deu 0,67, e as 6 Respostas saíram do LLM assim:
