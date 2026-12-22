@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -118,7 +119,10 @@ class Execucao:
 
     @property
     def apelido_do_llm(self) -> str | None:
-        """O apelido do LLM por API, ou o modelo do Ollama; None no modo só de recuperação."""
+        """O apelido do LLM por API, ou o modelo do Ollama; None no modo só de recuperação, mesmo
+        com a reescrita, como na linha "LLM" da tabela."""
+        if self.modelo_llm is None:
+            return None
         return self.llm_por_api.apelido if self.llm_por_api is not None else self.modelo_llm
 
 
@@ -365,10 +369,19 @@ def _escrever(destino: Path, execucao: Execucao) -> None:
     # Uma distribuição só para os dois arquivos: o JSON e o Markdown nunca discordam.
     distribuicao = distancias_por_tipo(execucao.coleta.resultados)
     json_serializado = _serializar(_para_json(execucao, distribuicao))
-    (destino / ARQUIVO_JSON).write_text(json_serializado, encoding="utf-8", newline="\n")
-    (destino / ARQUIVO_MD).write_text(
-        _tabela(execucao, distribuicao), encoding="utf-8", newline="\n"
-    )
+    _escrever_atomico(destino / ARQUIVO_JSON, json_serializado)
+    _escrever_atomico(destino / ARQUIVO_MD, _tabela(execucao, distribuicao))
+
+
+def _escrever_atomico(arquivo: Path, conteudo: str) -> None:
+    """Escreve ao lado e troca de uma vez: um Ctrl+C no meio deixa o arquivo antigo inteiro.
+
+    Com o LLM, o resultado é regravado depois de cada Pergunta (#114); um `resultados.json`
+    cortado no meio perderia a rodada inteira, e a cota gasta com ela.
+    """
+    temporario = arquivo.with_name(arquivo.name + ".tmp")
+    temporario.write_text(conteudo, encoding="utf-8", newline="\n")
+    os.replace(temporario, arquivo)
 
 
 def _primeira_alteracao(antigo: Any, novo: Any, caminho: str) -> str | None:

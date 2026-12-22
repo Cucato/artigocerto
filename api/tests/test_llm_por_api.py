@@ -240,10 +240,22 @@ async def test_erro_de_rede_tambem_e_sobrecarga() -> None:
     assert len(provedor.pedidos) == 2
 
 
-async def test_erro_do_provedor_dentro_de_um_200_tambem_tenta_de_novo() -> None:
-    # O OpenRouter às vezes devolve 200 com o erro do provedor no corpo.
-    erro = httpx2.Response(200, json={"error": {"code": 502, "message": "upstream error"}})
-    provedor = ProvedorFalso(erro, resposta_ok())
+@pytest.mark.parametrize(
+    "erro",
+    [
+        # O OpenRouter às vezes devolve 200 com o erro do provedor no corpo.
+        {"error": {"code": 502, "message": "upstream error"}},
+        # No estilo da OpenAI, o código vem em texto.
+        {"error": {"code": "server_error", "message": "upstream error"}},
+        # O provedor caiu no meio da geração: infraestrutura, e não falha do modelo.
+        {"choices": [{"message": {"content": ""}, "finish_reason": "error"}]},
+    ],
+    ids=["codigo-numero", "codigo-texto", "finish-reason-error"],
+)
+async def test_erro_do_provedor_dentro_de_um_200_tambem_tenta_de_novo(
+    erro: dict[str, Any],
+) -> None:
+    provedor = ProvedorFalso(httpx2.Response(200, json=erro), resposta_ok())
 
     assert await cliente(provedor, NEMOTRON).gerar_json(MENSAGENS, ESQUEMA_SAIDA_LLM) == SAIDA
     assert len(provedor.pedidos) == 2
@@ -362,7 +374,7 @@ def test_chaves_saem_do_env_da_raiz_e_nada_mais_sai_dele(
 ) -> None:
     (tmp_path / ".env").write_text(
         "OLLAMA_URL=http://host.docker.internal:11434\n"
-        'GEMINI_API_KEY="AQ.chave-do-arquivo"\n'
+        'GEMINI_API_KEY="AQ.chave-do-arquivo"  # a do projeto sem faturamento\n'
         "OPENROUTER_API_KEY=sk-or-chave-do-arquivo\n",
         encoding="utf-8",
     )

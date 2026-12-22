@@ -740,6 +740,8 @@ def _avaliar(configuracao: Configuracao, plano: _Plano) -> None:
         except ResultadoJaExiste as erro:
             _resultado_ja_existe(erro)
 
+    usa_llm = not plano.so_recuperacao or plano.reescrita is not None
+
     def execucao_de(coleta: Coleta) -> Execucao:
         completa = len(coleta.resultados) >= len(plano.perguntas)
         modelo = configuracao.modelo_llm if plano.llm_por_api is None else plano.llm_por_api.modelo
@@ -752,10 +754,9 @@ def _avaliar(configuracao: Configuracao, plano: _Plano) -> None:
             metricas=calcular_metricas(coleta.resultados) if completa else None,
             rotulo=plano.rotulo,
             prompt=None if plano.so_recuperacao else plano.variante,
-            # O raciocínio de um LLM por API está nos parâmetros dele (llm-por-api.md, seção 5).
-            pensar_llm=None
-            if plano.so_recuperacao or plano.llm_por_api is not None
-            else configuracao.pensar_llm,
+            # O raciocínio de um LLM por API está nos parâmetros dele (llm-por-api.md, seção 5);
+            # o do Ollama vale também para a reescrita, no modo só de recuperação.
+            pensar_llm=configuracao.pensar_llm if usa_llm and plano.llm_por_api is None else None,
             busca=plano.busca,
             reescrita=plano.reescrita,
             modelo_da_reescrita=None if plano.reescrita is None else modelo,
@@ -765,20 +766,26 @@ def _avaliar(configuracao: Configuracao, plano: _Plano) -> None:
             perguntas_no_conjunto=len(plano.perguntas),
         )
 
+    # Só esta rodada continua o diretório que ela mesma criou, ou o que veio retomar: duas
+    # rodadas iguais em dois terminais esbarram no mkdir da primeira gravação.
+    criado = gravada is not None
+
     def gravar(coleta: Coleta) -> Path:
+        nonlocal criado
         try:
-            return gravar_resultados(
-                plano.diretorio_resultados, execucao_de(coleta), continuar_incompleta=True
+            destino = gravar_resultados(
+                plano.diretorio_resultados, execucao_de(coleta), continuar_incompleta=criado
             )
         except ResultadoJaExiste as erro:
             _resultado_ja_existe(erro)
+        criado = True
+        return destino
 
     def gravar_se_incompleta(coleta: Coleta) -> None:
         # A última Pergunta fica para a gravação do fim, que a grava completa uma vez só.
         if len(coleta.resultados) < len(plano.perguntas):
             gravar(coleta)
 
-    usa_llm = not plano.so_recuperacao or plano.reescrita is not None
     try:
         embedder = _embedder_da_indexacao(configuracao, indexacao)
         reranking = None
@@ -823,8 +830,8 @@ def _avaliar(configuracao: Configuracao, plano: _Plano) -> None:
     if coleta.interrupcao is not None and len(coleta.resultados) == len(plano.ja_coletados):
         typer.echo(f"erro: {coleta.interrupcao}; nenhuma Pergunta nova foi respondida", err=True)
         raise typer.Exit(1)
-    destino = gravar(coleta)
     execucao = execucao_de(coleta)
+    destino = gravar(coleta)
     if coleta.interrupcao is not None:
         typer.echo(
             f"a coleta parou em {len(coleta.resultados)} de {len(plano.perguntas)} Perguntas:"

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from dotenv import dotenv_values
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings
 
@@ -14,15 +15,9 @@ def _do_arquivo_env(nome: str) -> SecretStr:
     `.env.example` traz valores do Compose (como o `OLLAMA_URL` de dentro do Docker) que
     quebrariam a CLI no Windows (docs/conceitos/llm-por-api.md, seção 11).
     """
-    try:
-        linhas = (RAIZ_REPOSITORIO / ".env").read_text(encoding="utf-8-sig").splitlines()
-    except OSError:
-        return SecretStr("")
-    for linha in linhas:
-        chave, separador, valor = linha.partition("=")
-        if separador and chave.strip() == nome:
-            return SecretStr(valor.strip().strip("\"'"))
-    return SecretStr("")
+    # O python-dotenv vem com o pydantic-settings: comentários, aspas e `export` como no shell.
+    valor = dotenv_values(RAIZ_REPOSITORIO / ".env").get(nome)
+    return SecretStr(valor or "")
 
 
 class Configuracao(BaseSettings):

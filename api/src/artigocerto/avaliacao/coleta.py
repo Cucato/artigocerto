@@ -167,9 +167,11 @@ async def coletar(
     no modo só de recuperação. Com `reranking`, os Trechos que passaram do corte são
     reordenados pelo reranker (#109), que a API não usa.
 
-    Com um LLM por API (#114, llm-por-api.md, seções 6 e 7):
+    Desde a #114 (llm-por-api.md, seções 6 e 7):
 
-    - Uma saída inválida (`SaidaInvalidaDoLLM`) vira falha daquela Pergunta, e a coleta segue.
+    - Uma saída inválida (`SaidaInvalidaDoLLM`) vira falha daquela Pergunta, e a coleta segue,
+      com qualquer LLM. Com o Ollama, que restringe a saída ao esquema, isso não aconteceu em
+      nenhuma execução versionada; o `avaliar` avisa quantas falhas houve.
     - Uma `InterrupcaoDoLLM` (cota do dia, provedor fora, chave) para a coleta: ela devolve as
       Perguntas já respondidas, com o motivo em `interrupcao`.
     - `ja_coletados` são as Perguntas de uma rodada interrompida: não rodam de novo, e entram no

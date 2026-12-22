@@ -217,10 +217,14 @@ def _contra_na_recusa(execucao: Execucao, primeira: Execucao, respondiveis: bool
         antes = base.get(resultado.pergunta.id)
         if resultado.pergunta.respondivel is not respondiveis or antes is None:
             continue
-        if resultado.recusa is None or antes.recusa is None or resultado.recusa == antes.recusa:
+        # Uma falha do LLM (#114) não é Recusa, como na métrica: tirá-la daqui a esconderia.
+        if not resultado.rodou_o_llm or not antes.rodou_o_llm:
+            continue
+        recusou, recusava = bool(resultado.recusa), bool(antes.recusa)
+        if recusou == recusava:
             continue
         # Recusar é acerto na não respondível e erro na respondível.
-        melhorou = resultado.recusa is not respondiveis
+        melhorou = recusou is not respondiveis
         ganhos += melhorou
         perdas += not melhorou
     return _placar(ganhos, perdas)

@@ -234,11 +234,10 @@ class LLMPorAPI:
                 motivo = f"o provedor não respondeu ({type(erro).__name__})"
             else:
                 corpo = _corpo(retorno)
-                erro_no_corpo = corpo.get("error") if "choices" not in corpo else None
-                # O OpenRouter às vezes devolve 200 com o erro do provedor no corpo.
                 status = retorno.status_code
-                if status == 200 and isinstance(erro_no_corpo, dict):
-                    status = int(erro_no_corpo.get("code") or 502)
+                if status == 200:
+                    # O OpenRouter às vezes devolve 200 com o erro do provedor no corpo.
+                    status = _status_do_erro_no_corpo(corpo)
                 if status == 200:
                     return corpo, tentativa, time.perf_counter() - inicio
                 # Só a mensagem é cortada: o `quotaId` do Gemini vem depois dos 300 caracteres.
@@ -321,6 +320,26 @@ def _corpo(retorno: httpx2.Response) -> dict[str, Any]:
     if isinstance(corpo, list) and corpo and isinstance(corpo[0], dict):
         corpo = corpo[0]
     return corpo if isinstance(corpo, dict) else {}
+
+
+def _status_do_erro_no_corpo(corpo: dict[str, Any]) -> int:
+    """200, ou o status que um erro do provedor dentro de um 200 do OpenRouter significa.
+
+    Sem `choices`, o erro vem em `error`, com um `code` que pode ser número ou texto. Com
+    `choices`, um `finish_reason` "error" é o provedor caindo no meio da geração: infraestrutura,
+    e não o modelo errando o formato (llm-por-api.md, seção 6). Na dúvida, 502, que é sobrecarga.
+    """
+    escolhas = corpo.get("choices")
+    if isinstance(escolhas, list) and escolhas:
+        primeira = escolhas[0]
+        if isinstance(primeira, dict) and primeira.get("finish_reason") == "error":
+            return 502
+        return 200
+    erro = corpo.get("error")
+    if not isinstance(erro, dict):
+        return 200
+    codigo = erro.get("code")
+    return codigo if isinstance(codigo, int) and 400 <= codigo < 600 else 502
 
 
 def _retry_after(retorno: httpx2.Response) -> float | None:
