@@ -8,7 +8,7 @@ import dataclasses
 import functools
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
@@ -41,7 +41,7 @@ from artigocerto.busca.consultas import IndexacaoAtiva, TrechoSimilar
 from artigocerto.busca.embedding import Vetores
 from artigocerto.busca.indexacao import indexar
 from artigocerto.busca.modelos import Busca, TrechoRecuperado
-from artigocerto.config import RAIZ_REPOSITORIO
+from artigocerto.config import RAIZ_REPOSITORIO, Configuracao
 from artigocerto.resposta.fluxo import Citacao, gerar
 from artigocerto.resposta.llm import LLMRoteirizado, Mensagem
 from artigocerto.resposta.prompt import REGRA_DOS_LIMITES, montar_prompt
@@ -954,6 +954,31 @@ async def test_coleta_grava_o_que_entrou_no_prompt_e_o_texto_dos_decisivos(
     assert coleta.textos_dos_decisivos["cdc:art49_par1u"].startswith("Parágrafo único. ")
 
 
+async def test_coleta_com_a_inversa_grava_o_contexto_na_ordem_em_que_o_llm_leu(
+    banco_indexado: str, tmp_path: Path
+) -> None:
+    llm = LLMRoteirizado([saida_do_llm(True, ["cdc:art49_cpt"])])
+    async with await conectar(banco_indexado) as conexao:
+        coleta = await coletar(
+            conexao,
+            [ARREPENDIMENTO_COM_DECISIVO],
+            VetorizadorFalso(),
+            llm,
+            buscar=BuscaFalsa("art49", "art6"),
+            montar=functools.partial(montar_prompt, prompt="inversa"),
+        )
+
+    (resultado,) = coleta.resultados
+    # O art. 49, o mais relevante, por último: perto da Pergunta.
+    assert resultado.dispositivos_no_prompt is not None
+    assert resultado.dispositivos_no_prompt[0] == "cdc:art6_cpt"
+    assert resultado.dispositivos_no_prompt[-2:] == ("cdc:art49_cpt", "cdc:art49_par1u")
+    base = execucao(coleta, calcular_metricas(coleta.resultados), "qwen3:8b-q4_K_M")
+    destino = gravar_resultados(tmp_path, dataclasses.replace(base, prompt="inversa"))
+    lista = (destino / ARQUIVO_LISTA).read_text(encoding="utf-8")
+    assert "| `cdc:art49_par1u` | 1 | artigo 2 de 2 | não |" in lista
+
+
 async def test_sem_llm_ou_sem_trechos_nada_entra_no_prompt(banco_indexado: str) -> None:
     async with await conectar(banco_indexado) as conexao:
         so_recuperacao = await coletar(
@@ -1037,9 +1062,13 @@ class LLMDoComando(LLMRoteirizado):
         pass
 
 
-def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
-    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def preparar_avaliar_com_llm(
+    banco: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    criar_llm: Callable[[Configuracao], LLMDoComando],
+) -> Path:
+    """Prepara o `avaliar` com o LLM falso e devolve um Conjunto de uma Pergunta com decisivo."""
     conjunto = tmp_path / "arrependimento.yaml"
     conjunto.write_text(
         "perguntas:\n"
@@ -1050,14 +1079,23 @@ def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
         "    decisivos: [cdc:art49_par1u]\n",
         encoding="utf-8",
     )
-    llm = LLMDoComando([saida_do_llm(False)])
-    monkeypatch.setenv("DATABASE_URL", banco_indexado)
+    monkeypatch.setenv("DATABASE_URL", banco)
     # Com os vetores falsos, nenhum corte de verdade garante que algum Trecho chegue ao LLM.
     monkeypatch.setenv("CORTE_DISTANCIA", "2.0")
     monkeypatch.setattr(
         "artigocerto.__main__._embedder_da_indexacao", lambda *_: VetorizadorFalso()
     )
-    monkeypatch.setattr("artigocerto.__main__.criar_llm", lambda _configuracao: llm)
+    monkeypatch.setattr("artigocerto.__main__.criar_llm", criar_llm)
+    return conjunto
+
+
+def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    llm = LLMDoComando([saida_do_llm(False)])
+    conjunto = preparar_avaliar_com_llm(
+        banco_indexado, tmp_path, monkeypatch, lambda _configuracao: llm
+    )
     argumentos = ["avaliar", "--conjunto", str(conjunto), "--prompt", "limites"]
     argumentos += ["--resultados", str(tmp_path / "resultados"), "--rotulo", "prompt-limites"]
 
@@ -1074,10 +1112,57 @@ def test_avaliar_com_prompt_grava_a_variante_e_a_lista(
     assert ler_execucao(destino, com_vereditos=True).revisao == Revisao(None, {}, {})
 
 
+@pytest.mark.parametrize("pensar", [True, False], ids=["ligado", "desligado"])
+def test_avaliar_grava_se_o_raciocinio_do_llm_estava_ligado(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pensar: bool
+) -> None:
+    configuracoes: list[Configuracao] = []
+
+    def llm_do_comando(configuracao: Configuracao) -> LLMDoComando:
+        configuracoes.append(configuracao)
+        return LLMDoComando([saida_do_llm(False)])
+
+    conjunto = preparar_avaliar_com_llm(banco_indexado, tmp_path, monkeypatch, llm_do_comando)
+    monkeypatch.setenv("PENSAR_LLM", "true" if pensar else "false")
+    argumentos = ["avaliar", "--conjunto", str(conjunto), "--rotulo", "pensar"]
+    argumentos += ["--resultados", str(tmp_path / "resultados")]
+
+    resultado = CliRunner().invoke(app, argumentos)
+
+    assert resultado.exit_code == 0, resultado.output
+    # O LLM recebe a mesma configuração que o resultado grava.
+    assert [c.pensar_llm for c in configuracoes] == [pensar]
+    (destino,) = (tmp_path / "resultados").iterdir()
+    assert destino.name.endswith("_pensar")
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["pensar_llm"] is pensar
+    assert ler_execucao(destino).pensar_llm is pensar
+    descricao = "ligado" if pensar else "desligado"
+    tabela = (destino / "resultados.md").read_text(encoding="utf-8")
+    assert f"- Raciocínio do LLM: {descricao}" in tabela
+    assert f"raciocínio {descricao}," in (destino / ARQUIVO_LISTA).read_text(encoding="utf-8")
+
+
+def test_so_recuperacao_e_execucao_antiga_nao_registram_o_raciocinio(
+    banco_indexado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    codigo, saida = avaliar_bolo(banco_indexado, tmp_path, monkeypatch)
+    assert codigo == 0, saida
+    (destino,) = (tmp_path / "resultados").iterdir()
+    dados = json.loads((destino / "resultados.json").read_text(encoding="utf-8"))
+    assert dados["pensar_llm"] is None
+    assert "Raciocínio" not in (destino / "resultados.md").read_text(encoding="utf-8")
+
+    # Um resultado de antes da #110, sem o campo: None, e não "desligado".
+    del dados["pensar_llm"]
+    (destino / "resultados.json").write_text(json.dumps(dados), encoding="utf-8")
+    assert ler_execucao(destino).pensar_llm is None
+
+
 @pytest.mark.parametrize(
     ("extras", "mensagem"),
     [
-        (["--prompt", "nao-existe"], "use uma de: base, limites"),
+        (["--prompt", "nao-existe"], "use uma de: base, limites, inversa"),
         (["--prompt", "limites"], "sem o LLM"),
     ],
     ids=["variante-que-nao-existe", "sem-llm"],

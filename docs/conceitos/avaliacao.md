@@ -307,7 +307,7 @@ python -m artigocerto comparar ../dados/avaliacao/resultados/2026-12-10_indexaca
 
 O `comparar` junta várias execuções numa tabela Markdown, com **uma coluna por execução** e uma linha por item. Com três modelos (#69) ou três estratégias de chunking (#70), a tabela fica com três colunas, e é ela que vai para o ADR. As linhas são:
 
-- **a configuração:** data, Indexação, modelo de embedding (com a dimensão), chunking com os parâmetros, corte, LLM e Conjunto (com o número de Perguntas);
+- **a configuração:** data, Indexação, modelo de embedding (com a dimensão), chunking com os parâmetros, corte, LLM, prompt, raciocínio do LLM (#110) e Conjunto (com o número de Perguntas);
 - **as métricas**, as mesmas da tabela de cada execução;
 - **as distâncias:** a mediana e a faixa (mín.–máx.) da distância do 1º Trecho e da diferença 1º–10º, nas respondíveis e nas não respondíveis.
 

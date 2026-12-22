@@ -54,7 +54,7 @@ Números da Indexação ativa ao fim da fase 2, a 14: EmbeddingGemma 300M int8, 
 | Respostas fora do formato | 1 | 0 | ids no texto, marcador sem Citação ou sem marcador |
 | Recusa correta | 1,00 | 1,00 | as não respondíveis terminaram em Recusa |
 | Recusa indevida | 0,03 | 0,14 | 1 respondível terminou em Recusa, nos dois |
-| Respostas contrárias aos decisivos | 8 de 24 (1 pendente) | — | a Resposta diz o contrário do Dispositivo que decide a dúvida ([#44](https://github.com/Cucato/artigocerto/issues/44)) |
+| Respostas contrárias aos decisivos | 8 de 25 | — | a Resposta diz o contrário do Dispositivo que decide a dúvida ([#44](https://github.com/Cucato/artigocerto/issues/44)) |
 | Busca p50 / p95 | 106 / 126 ms | 98 / 166 ms | embedding da Pergunta e busca exata |
 | LLM p50 / p95 | 14,2 / 16,5 s | 12,5 / 15,3 s | só as Perguntas em que o LLM foi chamado |
 
@@ -113,11 +113,11 @@ Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos
 
 - **O Conjunto só detecta diferenças grandes.** Com 35 respondíveis, cada Pergunta vale 3 pontos percentuais, e o teste de sinal precisa de 6 a 0 para ficar abaixo de 5%. "Continua" nos cinco ADRs quer dizer que nenhuma alternativa ganhou de forma detectável, não que a escolha atual seja a melhor possível.
 - **O mesmo Conjunto escolheu e mediu.** Não há um conjunto separado só para o número final. Como as escolhas mantiveram o que já existia, o risco de ajustar ao Conjunto é pequeno, mas os números tendem a ser otimistas para Perguntas novas.
-- **As Respostas contrárias vêm de uma revisão cega feita por um subagente do Claude Code** em 19/12, na Indexação 10, ainda a conferir por uma pessoa. Na Indexação 14, os vereditos foram copiados para as 24 Respostas idênticas, e a que mudou de redação ficou pendente (`revisao.yaml`, ao lado de cada resultado).
+- **As Respostas contrárias vêm de uma revisão cega feita por um subagente do Claude Code** em 19/12, na Indexação 10, ainda a conferir por uma pessoa. Na Indexação 14, os vereditos foram copiados para as 24 Respostas idênticas, e a que mudou de redação foi revisada às cegas na #110 (`revisao.yaml`, ao lado de cada resultado).
 
 ### O que continua aberto
 
-- Uma Resposta pode contrariar a lei citando artigos válidos: 8 das 25 Respostas com decisivo, na revisão de 19/12. Em 6, o decisivo estava no prompt e o LLM respondeu o contrário; em 2, a busca não o trouxe. Fica para a fase 3 ([#44](https://github.com/Cucato/artigocerto/issues/44)).
+- Uma Resposta pode contrariar a lei citando artigos válidos: 8 das 25 Respostas com decisivo, na revisão de 19/12. Em 6, o decisivo estava no prompt e o LLM respondeu o contrário; em 2, a busca não o trouxe. Fica para a fase 3 ([#44](https://github.com/Cucato/artigocerto/issues/44)). O raciocínio do qwen3 e a ordem inversa do contexto não ajudaram ([ADR 0012](docs/adr/0012-sem-raciocinio-e-ordem-do-contexto-continua.md)).
 - A busca se prende à história contada na Pergunta, e não à dúvida. Nem o modelo de embedding nem o chunking resolveram, e a busca híbrida, medida na fase 3, piorou a busca ([ADR 0011](docs/adr/0011-busca-continua-so-vetorial.md)); faltam a reescrita da Pergunta e o reranking ([#46](https://github.com/Cucato/artigocerto/issues/46)).
 - A API chega a 692 MB de memória numa Pergunta, acima dos 512 MB da demo grátis da fase 5 ([#50](https://github.com/Cucato/artigocerto/issues/50)).
 
@@ -136,6 +136,7 @@ Tabelas completas, com a posição do artigo esperado em cada Pergunta: [modelos
 | [0009](docs/adr/0009-corte-de-similaridade-continua-em-0-75.md) | O corte de similaridade continua em 0,75, como economia e não como defesa |
 | [0010](docs/adr/0010-prompt-base-continua.md) | O prompt `base` continua; a regra dos limites fica medida e guardada |
 | [0011](docs/adr/0011-busca-continua-so-vetorial.md) | A busca continua só vetorial: a léxica do PostgreSQL e a fusão RRF não acham o que a vetorial perde |
+| [0012](docs/adr/0012-sem-raciocinio-e-ordem-do-contexto-continua.md) | Sem o raciocínio do qwen3, e o contexto continua do mais relevante para o menos relevante |
 
 ## Como rodar
 

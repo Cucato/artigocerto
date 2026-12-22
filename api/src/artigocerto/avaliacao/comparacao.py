@@ -22,6 +22,7 @@ from artigocerto.avaliacao.relatorio import (
     ROTULOS,
     Execucao,
     descrever_chunking,
+    descrever_raciocinio,
     formatar_corte,
     formatar_distancia,
     formatar_metrica,
@@ -46,8 +47,8 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     Para a comparação de modelos (#69): recall@5 e MRR só das Perguntas com cada caso difícil
     (#46), e cada coluna contra a primeira, Pergunta por Pergunta, com o teste de sinal; para o
     corte (#71), também a Recusa correta e a indevida; para o prompt (#73), a variante e os
-    vereditos da revisão dos decisivos. Depois da tabela principal, a posição
-    do artigo esperado em cada Pergunta respondível.
+    vereditos da revisão dos decisivos; para o raciocínio (#110), se ele estava ligado. Depois
+    da tabela principal, a posição do artigo esperado em cada Pergunta respondível.
     """
     if not execucoes:
         raise ValueError("nenhuma execução para comparar")
@@ -66,6 +67,7 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     linha("Busca", lambda e: str(e.busca))
     linha("LLM", lambda e: e.modelo_llm or "nenhum (só recuperação)")
     linha("Prompt", _prompt)
+    linha("Raciocínio do LLM", _raciocinio)
     linha("Conjunto", lambda e: f"`{e.conjunto}` ({len(e.coleta.resultados)} Perguntas)")
     for campo, rotulo in ROTULOS.items():
         linha(rotulo, partial(_metrica, campo))
@@ -211,6 +213,12 @@ def _prompt(execucao: Execucao) -> str:
     if execucao.so_recuperacao:
         return "—"
     return execucao.prompt or "não registrado"
+
+
+def _raciocinio(execucao: Execucao) -> str:
+    if execucao.so_recuperacao:
+        return "—"
+    return descrever_raciocinio(execucao.pensar_llm)
 
 
 def _contrarias(execucao: Execucao) -> str:

@@ -22,6 +22,9 @@ class Configuracao(BaseSettings):
     num_ctx_llm: int = 8192
     temperatura_llm: float = 0.0
     pensar_llm: bool = False
+    # Segundos de espera por uma Resposta. Com o raciocínio ligado, uma Resposta passou de 180 s
+    # (#110): a medição pode esperar mais, sem mudar o que a API usa.
+    tempo_limite_llm: float = 180.0
     # Só para o teste de ponta a ponta (web/e2e): troca o Ollama por um roteiro JSON.
     llm_roteiro: Path | None = None
     # Chunking v1 (issue #5): limites em tokens do tokenizer do modelo de embedding.

@@ -65,13 +65,14 @@ class OllamaLLM:
         num_ctx: int,
         temperatura: float,
         pensar: bool,
+        tempo_limite: float,
         transporte: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         self._modelo = modelo
         self._num_ctx = num_ctx
         self._temperatura = temperatura
         self._pensar = pensar
-        self._http = httpx2.AsyncClient(base_url=url, timeout=180.0, transport=transporte)
+        self._http = httpx2.AsyncClient(base_url=url, timeout=tempo_limite, transport=transporte)
 
     async def gerar_json(
         self, mensagens: Sequence[Mensagem], esquema: dict[str, Any]
@@ -177,4 +178,5 @@ def criar_llm(
         temperatura=configuracao.temperatura_llm,
         pensar=configuracao.pensar_llm,
         transporte=transporte,
+        tempo_limite=configuracao.tempo_limite_llm,
     )
