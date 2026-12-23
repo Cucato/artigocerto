@@ -114,6 +114,10 @@ _Evitar_: dispositivo crítico, pegadinha
 Marca de uma Pergunta respondível do Conjunto de avaliação que exercita um defeito conhecido da busca: a história que desvia do assunto ou a palavra leiga no lugar da palavra da lei (#46).
 _Evitar_: pergunta difícil, edge case
 
+**LLM juiz**:
+Um LLM que lê a Pergunta, a Resposta e o texto dos Dispositivos decisivos e propõe o veredito da revisão (respeita, contraria, não responde), com uma justificativa (#113). Grava os vereditos num arquivo próprio, `juiz.yaml`; quando uma pessoa deu um veredito no `revisao.yaml`, o dela prevalece. Só vira métrica se concordar o bastante com a pessoa (docs/conceitos/llm-juiz.md).
+_Evitar_: avaliador automático, juiz (sozinho, fora da avaliação)
+
 **Perguntas de fumaça**:
 Conjunto de avaliação pequeno e fixo, num arquivo próprio (`dados/avaliacao/fumaca.yaml`): as 10 Perguntas da fase 1, com o mesmo texto e o mesmo id, mais uma da fase 2. É a única comparação direta entre as fases, porque o Conjunto de cada fase muda junto com o Acervo.
 _Evitar_: smoke test, conjunto da fase 1

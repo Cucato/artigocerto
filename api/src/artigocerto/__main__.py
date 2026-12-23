@@ -19,6 +19,12 @@ import typer
 from pgvector.psycopg import register_vector_async
 
 from artigocerto.avaliacao.calibracao import CalibracaoImpossivel, relatorio_de_calibracao
+from artigocerto.avaliacao.claude_code import (
+    MODELO_DO_JUIZ,
+    InterrupcaoDoClaudeCode,
+    LLMClaudeCode,
+    localizar_claude,
+)
 from artigocerto.avaliacao.coleta import (
     AvaliacaoImpossivel,
     Coleta,
@@ -26,6 +32,8 @@ from artigocerto.avaliacao.coleta import (
     completar_distancias,
 )
 from artigocerto.avaliacao.comparacao import comparar as comparar_execucoes
+from artigocerto.avaliacao.concordancia import ConcordanciaImpossivel, VereditosDaExecucao, juntar
+from artigocerto.avaliacao.concordancia import relatorio as relatorio_de_concordancia
 from artigocerto.avaliacao.conjunto import ConjuntoInvalido, PerguntaDeAvaliacao, ler_conjunto
 from artigocerto.avaliacao.consultas import (
     DescricaoDaIndexacao,
@@ -40,6 +48,19 @@ from artigocerto.avaliacao.hnsw import (
     gravar_medicao,
     medir_hnsw,
     validar_medicao,
+)
+from artigocerto.avaliacao.juiz import (
+    ARQUIVO_JUIZ,
+    ChaveDoJulgamento,
+    Fonte,
+    Julgamento,
+    JulgamentoJaExiste,
+    JulgamentosInvalidos,
+    gravar_julgamentos,
+    julgar,
+    ler_julgamentos,
+    novos_julgamentos,
+    vereditos_que_valem,
 )
 from artigocerto.avaliacao.metricas import calcular_metricas, distancia_do_1o
 from artigocerto.avaliacao.relatorio import (
@@ -57,6 +78,13 @@ from artigocerto.avaliacao.relatorio import (
     ler_execucao,
     nome_do_diretorio,
     regravar_resultados,
+)
+from artigocerto.avaliacao.revisao import (
+    ARQUIVO_VEREDITOS,
+    RevisaoInvalida,
+    Veredito,
+    a_revisar,
+    ler_vereditos,
 )
 from artigocerto.busca.cache_embeddings import VetorizadorComCache
 from artigocerto.busca.chunking import (
@@ -485,6 +513,15 @@ def avaliar(
             " para o fim",
         ),
     ] = False,
+    juiz: Annotated[
+        bool,
+        typer.Option(
+            "--juiz",
+            help="Depois de gravar, o LLM juiz (o Claude, pelo Claude Code) propõe o veredito de"
+            f" cada Resposta com decisivo, em {ARQUIVO_JUIZ} (#113). Não vira métrica: o"
+            " `comparar` não o lê",
+        ),
+    ] = False,
 ) -> None:
     """Roda o Conjunto de avaliação por uma Indexação e grava JSON e tabela Markdown.
 
@@ -511,6 +548,17 @@ def avaliar(
         raise typer.BadParameter(
             "a variante é do reranker: use junto com --rerank", param_hint="--uma-janela-por-artigo"
         )
+    if juiz and so_recuperacao:
+        raise typer.BadParameter("sem o LLM, não há Resposta para julgar", param_hint="--juiz")
+    if juiz:
+        # Antes da coleta, o que dá para conferir sem gastar uma chamada: o executável. Login e
+        # limite da assinatura só aparecem na 1ª chamada; aí o resultado já está gravado, e o
+        # `julgar` refaz só o juiz.
+        try:
+            _criar_juiz(MODELO_DO_JUIZ)
+        except InterrupcaoDoClaudeCode as erro:
+            typer.echo(f"erro: {erro}", err=True)
+            raise typer.Exit(1) from erro
     modelo_de_reranking = None if rerank is None else _modelo_de_reranking(rerank, "--rerank")
     variante = prompt or PROMPT_PADRAO
     configuracao = Configuracao()
@@ -617,6 +665,9 @@ def avaliar(
             " original (o motivo está no resultado)",
             err=True,
         )
+    if juiz:
+        # O resultado já está gravado: se o juiz for interrompido, basta o `julgar` depois.
+        _julgar([destino], ARQUIVO_JUIZ, MODELO_DO_JUIZ)
 
 
 def _embedder_da_indexacao(
@@ -682,6 +733,192 @@ def comparar_resultados(
         typer.echo(f"erro: não consegui gravar {saida} ({erro})", err=True)
         raise typer.Exit(1) from erro
     typer.echo(f"Tabela de {len(execucoes)} execuções em {saida}")
+
+
+@app.command("julgar")
+def julgar_execucoes(
+    diretorios: Annotated[
+        list[Path], typer.Argument(help="Diretórios de resultados do `avaliar`, com o LLM")
+    ],
+    saida: Annotated[
+        str,
+        typer.Option(
+            help="Nome do arquivo dos vereditos, no diretório de cada execução (ex.:"
+            " juiz-2.yaml, para medir a estabilidade)"
+        ),
+    ] = ARQUIVO_JUIZ,
+    modelo: Annotated[
+        str, typer.Option(help="Modelo do Claude Code, pelo apelido ou pelo nome completo")
+    ] = MODELO_DO_JUIZ,
+) -> None:
+    """O LLM juiz propõe o veredito de cada Resposta com decisivo de execuções já gravadas.
+
+    Usa o Claude pelo Claude Code, com a assinatura (nunca a API): não roda no CI. Não toca no
+    revisao.yaml, e o veredito da pessoa prevalece. Respostas idênticas em execuções diferentes
+    são julgadas uma vez só. Conceito em docs/conceitos/llm-juiz.md.
+    """
+    if Path(saida).name != saida or not saida.endswith(".yaml") or saida == ARQUIVO_VEREDITOS:
+        raise typer.BadParameter(
+            f"um nome de arquivo .yaml, sem diretório, que não seja {ARQUIVO_VEREDITOS}",
+            param_hint="--saida",
+        )
+    _julgar(diretorios, saida, modelo)
+
+
+def _criar_juiz(modelo: str) -> LLMClaudeCode:
+    """O LLM do juiz; os testes trocam esta função por um Claude Code de mentira."""
+    return LLMClaudeCode(modelo, executavel=localizar_claude())
+
+
+def _julgar(diretorios: list[Path], saida: str, modelo: str) -> None:
+    """Julga cada execução e grava o arquivo dela assim que termina: uma interrupção no meio
+    não perde as execuções já julgadas."""
+    # O mesmo diretório escrito de dois jeitos seria julgado duas vezes, e a 2ª gravação
+    # falharia.
+    unicos = list({d.resolve(): d for d in diretorios}.values())
+    try:
+        # Sem os vereditos: o juiz não lê o revisao.yaml, e um revisao.yaml pela metade não
+        # pode impedir o julgamento. Ele só entra no resumo, quando fecha com a lista.
+        execucoes = [(d, ler_execucao(d)) for d in unicos]
+        llm_do_juiz = _criar_juiz(modelo)
+    except (ResultadoIlegivel, InterrupcaoDoClaudeCode) as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    # Antes de qualquer chamada: um arquivo existente pararia o julgamento no meio.
+    if existentes := [str(d / saida) for d, _ in execucoes if (d / saida).exists()]:
+        typer.echo(
+            f"erro: já existe {', '.join(existentes)}; nada foi julgado. Use --saida para gravar"
+            " ao lado (ex.: --saida juiz-2.yaml).",
+            err=True,
+        )
+        raise typer.Exit(1)
+    ja_julgados: dict[ChaveDoJulgamento, Julgamento] = {}
+    for diretorio, execucao in execucoes:
+        resultados = execucao.coleta.resultados
+        if not a_revisar(resultados):
+            typer.echo(f"{diretorio}: nenhuma Resposta com decisivo para julgar")
+            continue
+        quando = datetime.now().astimezone()
+        try:
+            respostas = _rodar(
+                julgar(llm_do_juiz, resultados, execucao.coleta.textos_dos_decisivos, ja_julgados)
+            )
+        except InterrupcaoDoClaudeCode as erro:
+            typer.echo(
+                f"erro: o juiz parou em {diretorio} ({erro}); as execuções anteriores ficaram"
+                " gravadas. Rode o `julgar` de novo nas que faltam.",
+                err=True,
+            )
+            raise typer.Exit(1) from erro
+        julgamentos = novos_julgamentos(llm_do_juiz.descricao, respostas, quando)
+        try:
+            caminho = gravar_julgamentos(diretorio, julgamentos, saida)
+        except JulgamentoJaExiste as erro:
+            typer.echo(f"erro: já existe {erro}; nada foi gravado", err=True)
+            raise typer.Exit(1) from erro
+        try:
+            revisao = ler_vereditos(diretorio / ARQUIVO_VEREDITOS, resultados)
+        except RevisaoInvalida as erro:
+            typer.echo(f"aviso: {erro}; o resumo ignora os vereditos da pessoa", err=True)
+            revisao = None
+        valem = vereditos_que_valem(resultados, revisao, julgamentos)
+        da_pessoa = sum(v.fonte is Fonte.PESSOA for v in valem.values())
+        typer.echo(
+            f"{caminho}: {len(respostas)} Respostas; o juiz deu"
+            f" {julgamentos.contar(Veredito.CONTRARIA)} contraria,"
+            f" {julgamentos.contar(Veredito.RESPEITA)} respeita,"
+            f" {julgamentos.contar(Veredito.NAO_RESPONDE)} nao_responde e"
+            f" {julgamentos.contar(Veredito.PENDENTE)} falhas; vale o veredito da pessoa em"
+            f" {da_pessoa}"
+        )
+
+
+@app.command("concordancia-do-juiz")
+def concordancia_do_juiz(
+    diretorios: Annotated[
+        list[Path],
+        typer.Argument(help="Diretórios de resultados com os vereditos da pessoa e do juiz"),
+    ],
+    juiz: Annotated[str, typer.Option(help="Arquivo do juiz em cada diretório")] = ARQUIVO_JUIZ,
+    referencia: Annotated[
+        str,
+        typer.Option(
+            help=f"Contra o que comparar: {ARQUIVO_VEREDITOS} (a pessoa) ou outra rodada do juiz"
+            " (ex.: juiz-2.yaml), para a estabilidade"
+        ),
+    ] = ARQUIVO_VEREDITOS,
+    saida: Annotated[
+        Path | None, typer.Option(help="Grava o relatório neste arquivo, em vez de mostrá-lo")
+    ] = None,
+) -> None:
+    """Mede o juiz contra a pessoa: matriz de confusão, kappa, sensibilidade e o limiar.
+
+    Junta as execuções contando cada Resposta distinta uma vez. Use só vereditos conferidos
+    por uma pessoa: o revisor cego também é um Claude (docs/conceitos/llm-juiz.md, seção 6).
+    """
+    contra_a_pessoa = referencia == ARQUIVO_VEREDITOS
+    fontes: list[tuple[str, str | None, str]] = []
+    vereditos: list[VereditosDaExecucao] = []
+    hashes: set[str] = set()
+    try:
+        for diretorio in {d.resolve(): d for d in diretorios}.values():
+            execucao = ler_execucao(diretorio)
+            resultados = execucao.coleta.resultados
+            if not a_revisar(resultados):
+                # O `julgar` não grava nada para ela: não há o que juntar.
+                typer.echo(f"{diretorio}: nenhuma Resposta com decisivo; fica de fora", err=True)
+                continue
+            julgamentos = ler_julgamentos(diretorio / juiz, resultados)
+            if julgamentos is None:
+                raise ConcordanciaImpossivel(f"{diretorio}: falta o {juiz}; rode o `julgar`")
+            hashes.add(julgamentos.prompt_do_juiz)
+            if contra_a_pessoa:
+                revisao = ler_vereditos(diretorio / ARQUIVO_VEREDITOS, resultados)
+                if revisao is None:
+                    raise ConcordanciaImpossivel(f"{diretorio}: falta o {ARQUIVO_VEREDITOS}")
+                quem, da_referencia = revisao.revisor, revisao.vereditos
+            else:
+                outra = ler_julgamentos(diretorio / referencia, resultados)
+                if outra is None:
+                    raise ConcordanciaImpossivel(f"{diretorio}: falta o {referencia}")
+                hashes.add(outra.prompt_do_juiz)
+                quem = outra.juiz
+                da_referencia = {i: j.veredito for i, j in outra.respostas.items()}
+            fontes.append((diretorio.resolve().name, quem, julgamentos.juiz))
+            vereditos.append(
+                VereditosDaExecucao(
+                    diretorio.resolve().name,
+                    {r.pergunta.id: r.resposta or "" for r in a_revisar(resultados)},
+                    da_referencia,
+                    julgamentos.respostas,
+                )
+            )
+        if len(hashes) > 1:
+            raise ConcordanciaImpossivel(
+                f"os arquivos do juiz têm prompts diferentes ({', '.join(sorted(hashes))}): são"
+                " juízes diferentes, e a concordância de um não vale para o outro"
+            )
+    except (
+        ResultadoIlegivel,
+        RevisaoInvalida,
+        JulgamentosInvalidos,
+        ConcordanciaImpossivel,
+    ) as erro:
+        typer.echo(f"erro: {erro}", err=True)
+        raise typer.Exit(1) from erro
+    # Entre duas rodadas do juiz, a falha da rodada de referência também é erro: senão o
+    # item 5 dependeria da ordem dos arquivos.
+    juncao = juntar(vereditos, falha_da_referencia_conta=not contra_a_pessoa)
+    texto = relatorio_de_concordancia(fontes, juncao, contra_a_pessoa)
+    if saida is None:
+        typer.echo(texto, nl=False)
+        return
+    try:
+        saida.write_text(texto, encoding="utf-8", newline="\n")
+    except OSError as erro:
+        typer.echo(f"erro: não consegui gravar {saida} ({erro})", err=True)
+        raise typer.Exit(1) from erro
+    typer.echo(f"Relatório de {len(fontes)} execuções em {saida}")
 
 
 @app.command("calibrar-corte")

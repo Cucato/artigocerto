@@ -197,25 +197,10 @@ def ler_vereditos(caminho: Path, resultados: Sequence[ResultadoColetado]) -> Rev
         dados = yaml.safe_load(caminho.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as erro:
         raise RevisaoInvalida(f"{caminho}: não consegui ler ({erro})") from erro
-    if not isinstance(dados, dict) or not isinstance(dados.get("respostas"), dict):
-        raise RevisaoInvalida(f"{caminho}: falta o mapa `respostas`")
-    revisor = dados.get("revisor")
+    revisor = dados.get("revisor") if isinstance(dados, dict) else None
     if revisor is not None and not isinstance(revisor, str):
         raise RevisaoInvalida(f"{caminho}: `revisor` deve ser um texto")
-
-    esperadas = {r.pergunta.id for r in a_revisar(resultados)}
-    respostas: dict[Any, Any] = dados["respostas"]
-    if fora_de_texto := [
-        repr(id_pergunta) for id_pergunta in respostas if not isinstance(id_pergunta, str)
-    ]:
-        raise RevisaoInvalida(
-            f"{caminho}: ids que o YAML não leu como texto (ponha entre aspas):"
-            f" {', '.join(fora_de_texto)}"
-        )
-    if sobrando := set(respostas) - esperadas:
-        raise RevisaoInvalida(f"{caminho}: fora da lista de revisão: {', '.join(sorted(sobrando))}")
-    if faltando := esperadas - set(respostas):
-        raise RevisaoInvalida(f"{caminho}: sem veredito: {', '.join(sorted(faltando))}")
+    respostas = respostas_da_lista(caminho, dados, resultados, RevisaoInvalida)
     vereditos: dict[str, Veredito] = {}
     notas: dict[str, str] = {}
     for id_pergunta, entrada in respostas.items():
@@ -234,6 +219,32 @@ def ler_vereditos(caminho: Path, resultados: Sequence[ResultadoColetado]) -> Rev
         if nota:
             notas[id_pergunta] = nota
     return Revisao(revisor, vereditos, notas)
+
+
+def respostas_da_lista(
+    caminho: Path, dados: Any, resultados: Sequence[ResultadoColetado], erro: type[Exception]
+) -> dict[str, Any]:
+    """O mapa `respostas` de um arquivo de vereditos, conferido contra a lista de revisão.
+
+    Vale para o `revisao.yaml` e para o `juiz.yaml` (#113): uma entrada para cada Resposta de
+    `a_revisar`, nenhuma a mais, e todos os ids como texto. Levanta `erro` no primeiro problema.
+    """
+    if not isinstance(dados, dict) or not isinstance(dados.get("respostas"), dict):
+        raise erro(f"{caminho}: falta o mapa `respostas`")
+    esperadas = {r.pergunta.id for r in a_revisar(resultados)}
+    respostas: dict[Any, Any] = dados["respostas"]
+    if fora_de_texto := [
+        repr(id_pergunta) for id_pergunta in respostas if not isinstance(id_pergunta, str)
+    ]:
+        raise erro(
+            f"{caminho}: ids que o YAML não leu como texto (ponha entre aspas):"
+            f" {', '.join(fora_de_texto)}"
+        )
+    if sobrando := set(respostas) - esperadas:
+        raise erro(f"{caminho}: fora da lista de revisão: {', '.join(sorted(sobrando))}")
+    if faltando := esperadas - set(respostas):
+        raise erro(f"{caminho}: sem veredito: {', '.join(sorted(faltando))}")
+    return respostas
 
 
 def contrarias_por_pergunta(
