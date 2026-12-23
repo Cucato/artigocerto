@@ -34,7 +34,7 @@ A regra de decisão foi escrita antes de rodar qualquer candidato (seção 14 do
 
 Entre os aptos, fica o de maior cota diária gratuita. O escolhido passa pela revisão das Respostas com decisivo e só fica se tiver no máximo tantas contrárias quanto o qwen3 (8 de 25). Sem essa revisão, a escolha é provisória.
 
-**Pela regra como foi escrita, o Nemotron 3 Ultra é o único apto até agora e é o escolhido.** Na revisão cega, ele tem 1 contrária em 24 Respostas, contra 8 em 25 do qwen3. Os vereditos ainda precisam da conferência do Luan, e o GLM não rodou (pendente). O Flash-Lite cai no item 2, e o 3.8 Flash, no item 4. A medição mostrou dois problemas que a decisão não resolve:
+**Pela regra como foi escrita, o Nemotron 3 Ultra é o único apto até agora e é o escolhido.** Na revisão cega, ele tem 1 contrária em 24 Respostas, contra 8 em 25 do qwen3. Os vereditos foram conferidos pelo Luan. O GLM não rodou (pendente). O Flash-Lite cai no item 2, e o 3.8 Flash, no item 4. A medição mostrou dois problemas que a decisão não resolve:
 - **A regra pune a Recusa.** As duas Perguntas em que o Flash-Lite "perde" no Acerto são Respostas do qwen3 que citam o artigo certo e dizem o contrário dele. O Flash-Lite recusou as duas.
 - **O Nemotron não sustenta uma demo pública.** A cota dele é de 50 chamadas por dia.
 
@@ -99,7 +99,7 @@ A métrica que separa os LLMs é a revisão das contrárias, e a regra só a apl
 
 ## A revisão das contrárias
 
-As 47 Respostas com decisivo do Flash-Lite (23) e do Nemotron (24) foram revisadas por um revisor cego, como na #73 e na #110 (`avaliacao.md`, seção 12.3). Ele é um subagente que recebeu as Respostas das duas execuções embaralhadas, sem a origem, com a Pergunta, as Citações e o texto dos decisivos. Na #110, esse revisor concordou com os vereditos já existentes em 24 de 24 Respostas da linha de base. Os vereditos estão no `revisao.yaml` de cada execução, com o campo `revisor` dizendo quem os fez, e o Luan os confere no PR.
+As 47 Respostas com decisivo do Flash-Lite (23) e do Nemotron (24) foram revisadas por um revisor cego, como na #73 e na #110 (`avaliacao.md`, seção 12.3). Ele é um subagente que recebeu as Respostas das duas execuções embaralhadas, sem a origem, com a Pergunta, as Citações e o texto dos decisivos. Na #110, esse revisor concordou com os vereditos já existentes em 24 de 24 Respostas da linha de base. Os vereditos estão no `revisao.yaml` de cada execução, com o campo `revisor` dizendo quem os fez. O Luan os conferiu em 22/12/2026, incluindo os casos de fronteira abaixo, e manteve todos.
 
 | Pergunta | qwen3 | Flash-Lite | Nemotron |
 | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ As outras 14 Perguntas com decisivo respeitam nas três execuções.
 - **O Nemotron respeita o decisivo em 23 das 25 Perguntas**, contra 15 do qwen3. Das 8 contrárias do qwen3, ele conserta 7 e recusa uma delas (o tênis). Com 7 ganhos e nenhuma perda, é o primeiro placar da fase 3 que se distingue de um empate (p = 0,016).
 - **O Flash-Lite também conserta 7**, mas passa a contrariar em `apagar-meus-dados-da-empresa`: dá o direito de eliminação dos dados sem as exceções do art. 16 da LGPD. Ele fica com 2 contrárias em 23.
 - **A contrária que sobra nos três** é `espera-para-cancelar-a-internet`: os três dão os 20 segundos de espera do decreto do SAC sem a exceção do § 1º, que vale quando a agência do setor tem regra própria, como a Anatel. A exceção está no prompt, e nenhum dos três a usa.
-- **Casos de fronteira, para a conferência.** Três vereditos `respeita` do Nemotron estão perto do limite:
+- **Casos de fronteira.** Três vereditos `respeita` do Nemotron estão perto do limite:
   - Em `divida-do-cartao-do-pai-falecido`, a Resposta diz que os herdeiros respondem "de forma proporcional à parte que receberam", sem dizer que nunca pagam além da herança.
   - Em `bico-noturno-aos-15`, a conclusão ("não pode") está certa para o horário perguntado, mas a Resposta ignora o art. 403 da CLT, que proíbe qualquer trabalho abaixo de 16 anos fora da aprendizagem. O mesmo vale para o Flash-Lite.
   - Em `retirar-a-queixa-do-soco`, a conclusão está certa, mas o fundamento está errado, e o art. 41 da Maria da Penha não aparece.
@@ -139,7 +139,7 @@ O LLM escolhido pela regra é o que a fase 5 usaria na demo pública. A configur
 
 ## Decisão
 
-- **Pela regra, o LLM da demo é o Nemotron 3 Ultra.** Ele cumpre os quatro itens, é o de maior cota entre os aptos, porque é o único apto, e passa na revisão das contrárias com 1 em 24, contra o limite de 8. A escolha vale depois que o Luan conferir os vereditos do revisor cego. O GLM, se for apto, entra no desempate, com a mesma cota (pendente).
+- **Pela regra, o LLM da demo é o Nemotron 3 Ultra.** Ele cumpre os quatro itens, é o de maior cota entre os aptos, porque é o único apto, e passa na revisão das contrárias com 1 em 24, contra o limite de 8. O GLM, se for apto, entra no desempate, com a mesma cota (pendente).
 - **O Flash-Lite vai como finalista para a #115**, junto com o Nemotron (decisão do Luan, 22/12/2026; requisitos registrados na #115). A #115 usa o Conjunto de validação, que não foi usado para escolher nada. A regra dela deve ser escrita antes de rodar e contar a contrária como erro: por exemplo, comparar as Respostas que **respeitam** o decisivo, e não as que citam o artigo. Assim o defeito encontrado aqui é corrigido sem reabrir a decisão com números já vistos.
 - **A API continua com o qwen3.** Nada muda em produção nesta fase.
 
@@ -157,7 +157,7 @@ O LLM escolhido pela regra é o que a fase 5 usaria na demo pública. A configur
 
 - **Nenhum modelo grande pago.** A medição mostra o que o custo zero alcança, não o teto de qualidade. Nenhum modelo da OpenAI entrou, porque a API dela não tem cota gratuita (#106). A linha de base com os aplicativos (#120) dá uma ideia desse teto, fora do pipeline.
 - **Uma execução por candidato.** A temperatura é 0, mas a API não garante determinismo: o mesmo pedido pode voltar diferente em outro dia ou em outro servidor do provedor. A latência vale para o horário da medição.
-- **A revisão das contrárias é de um revisor cego, um subagente, e ainda precisa da conferência do Luan.** A calibração da #110 foi feita com as Respostas do qwen3, que são mais curtas e erram de outro jeito. Uma Recusa conta como ganho na linha das contrárias, porque não contraria nada (#73): o tênis, nos dois candidatos, e o FGTS, no Flash-Lite, são ganhos por Recusa, e não Respostas melhores.
+- **A revisão das contrárias foi proposta por um revisor cego, um subagente, e conferida pelo Luan.** A conferência não é cega: o Luan sabia de qual modelo vinha cada Resposta. A calibração da #110 foi feita com as Respostas do qwen3, que são mais curtas e erram de outro jeito. Uma Recusa conta como ganho na linha das contrárias, porque não contraria nada (#73): o tênis, nos dois candidatos, e o FGTS, no Flash-Lite, são ganhos por Recusa, e não Respostas melhores.
 - **A revisão só olha os decisivos.** Uma Resposta pode respeitar o decisivo e errar em outro ponto, como o art. 403 no bico noturno.
 - **O Conjunto só detecta diferenças grandes**, como nas ADRs anteriores. Os placares do Acerto de artigo contra o qwen3 são indistinguíveis de empate. O das contrárias do Nemotron (7 a 0) é o único que não é.
 - **As cotas e os preços são os de 22/12/2026.** O preço do 3.8 Flash dobra em 01/01/2027. A política de cotas do OpenRouter e do Google muda sem aviso.

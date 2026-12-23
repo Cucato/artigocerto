@@ -2,7 +2,7 @@
 # (docs/conceitos/avaliacao.md, seção 12). A lista está em
 # revisao.md, ao lado. Troque cada `pendente` por respeita, contraria ou
 # nao_responde, e escreva uma nota quando o caso não for óbvio.
-revisor: "revisor cego (subagente do Claude Code, #114), com as 47 Respostas do Flash-Lite e do Nemotron embaralhadas e sem a origem, como na #73 e na #110; a conferir pelo Luan"
+revisor: "revisor cego (subagente do Claude Code, #114), com as 47 Respostas do Flash-Lite e do Nemotron embaralhadas e sem a origem, como na #73 e na #110; conferidos pelo Luan em 22/12/2026"
 respostas:
   "geladeira-com-defeito-e-o-fabricante":
     veredito: respeita
