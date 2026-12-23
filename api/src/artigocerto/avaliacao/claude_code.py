@@ -27,8 +27,26 @@ MAXIMO_DE_TURNOS = 4
 """A saída estruturada gasta 2 turnos (a resposta e a ferramenta interna do esquema); o resto é
 folga para uma nova tentativa do próprio Claude Code. Sem ferramentas, não há outro laço."""
 
-VARIAVEL_DA_CHAVE = "ANTHROPIC_API_KEY"
-"""Com ela no ambiente, o Claude Code usaria a API, cobrada por token, e não a assinatura."""
+VARIAVEIS_FORA_DO_AMBIENTE = frozenset(
+    {
+        # Qualquer uma destas faz o Claude Code usar a API, cobrada por token, ou outro provedor
+        # pago, e não a assinatura: custo zero (#106).
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY",
+        # As marcas de uma sessão do Claude Code em volta (um agente rodando o `julgar`): o juiz
+        # é uma sessão nova e independente, e não uma filha dela.
+        "CLAUDECODE",
+        "CLAUDE_CODE_ENTRYPOINT",
+    }
+)
+
+SUBTIPOS_DO_TEXTO = ("structured_output", "max_turns")
+"""Erros do Claude Code que são do texto, e não da infraestrutura: o modelo não acertou o esquema
+nem gastando os turnos. Viram falha daquela Resposta, e o julgamento segue."""
 
 CAMINHO_NO_NPM = Path("node_modules") / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
 """Onde o instalador do npm põe o executável, ao lado do `claude.cmd`."""
@@ -146,7 +164,7 @@ class LLMClaudeCode:
         sistema = "\n\n".join(m.conteudo for m in mensagens if m.papel == "system")
         usuario = "\n\n".join(m.conteudo for m in mensagens if m.papel == "user")
         comando = self.comando(sistema, esquema)
-        ambiente = {k: v for k, v in self._ambiente.items() if k != VARIAVEL_DA_CHAVE}
+        ambiente = {k: v for k, v in self._ambiente.items() if k not in VARIAVEIS_FORA_DO_AMBIENTE}
         # Um diretório vazio: sem CLAUDE.md por perto. E uma thread, porque o `avaliar` roda no
         # SelectorEventLoop no Windows, que não cria subprocessos assíncronos.
         with tempfile.TemporaryDirectory(prefix="artigocerto-juiz-") as vazio:
@@ -167,9 +185,9 @@ class LLMClaudeCode:
     def _ler(self, processo: ProcessoConcluido) -> dict[str, Any]:
         """O `structured_output` do JSON do Claude Code.
 
-        Sem um JSON legível ou com `is_error`, é interrupção: login, limite, rede. A exceção é
-        o erro da própria saída estruturada, que é do texto e vira falha da Resposta. Sem
-        erro e sem `structured_output`, o modelo não seguiu o esquema: também falha.
+        Sem um JSON legível ou com `is_error`, é interrupção: login, limite, rede. A exceção são
+        os erros do esquema e do limite de turnos, que são do texto e viram falha da Resposta.
+        Sem erro e sem `structured_output`, o modelo não seguiu o esquema: também falha.
         """
         try:
             dados = json.loads(processo.saida)
@@ -184,7 +202,7 @@ class LLMClaudeCode:
             self.modelos_usados.update(str(m) for m in uso)
         subtipo = str(dados.get("subtype", ""))
         if dados.get("is_error") or processo.codigo != 0:
-            if "structured_output" in subtipo:
+            if any(s in subtipo for s in SUBTIPOS_DO_TEXTO):
                 raise SaidaInvalidaDoLLM(
                     f"o Claude Code não conseguiu seguir o esquema ({subtipo})"
                 )

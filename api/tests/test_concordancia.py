@@ -271,3 +271,23 @@ def test_relatorio_da_estabilidade_so_tem_o_item_5() -> None:
     assert "| 5. Estabilidade | 1,00 | ≥ 0,90 | sim |" in texto
     assert "Resultado dos itens" not in texto
     assert "## Discordâncias\n\nNenhuma." in texto
+
+
+def test_na_estabilidade_a_falha_da_rodada_de_referencia_tambem_e_erro() -> None:
+    """Senão o item 5 dependeria de qual arquivo é o `--juiz` e qual é a `--referencia`."""
+    primeira = execucao(
+        "x", {"a": "A.", "b": "B."}, {"a": R, "b": Veredito.PENDENTE}, {"a": R, "b": R}
+    )
+    contra_a_pessoa = juntar([primeira])
+    assert len(contra_a_pessoa.pares) == 1
+    estabilidade = juntar([primeira], falha_da_referencia_conta=True)
+    assert len(estabilidade.pares) == 2
+    assert concordancia(estabilidade.pares) == 0.5
+    # Trocando os lados, a conta é a mesma.
+    trocada = execucao(
+        "x", {"a": "A.", "b": "B."}, {"a": R, "b": R}, {"a": R, "b": Veredito.PENDENTE}
+    )
+    assert concordancia(juntar([trocada], falha_da_referencia_conta=True).pares) == 0.5
+    texto = relatorio([("x", "1ª", "2ª")], estabilidade, False)
+    assert "| **sem veredito** | 1 | 0 | 0 | 0 |" in texto
+    assert "## Contraria ou não" not in texto

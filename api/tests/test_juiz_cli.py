@@ -44,13 +44,15 @@ def pergunta(id_pergunta: str) -> PerguntaDeAvaliacao:
     )
 
 
-def gravar_execucao(destino: Path, respostas: dict[str, str], rotulo: str | None = None) -> Path:
+def gravar_execucao(
+    destino: Path, respostas: dict[str, str], rotulo: str | None = None, recusa: bool = False
+) -> Path:
     resultados = [
         ResultadoColetado(
             pergunta=pergunta(i),
             trechos=(),
             latencia_busca_ms=100.0,
-            recusa=False,
+            recusa=recusa,
             resposta=texto,
             latencia_llm_ms=9000.0,
             dispositivos_no_prompt=(),
@@ -218,3 +220,39 @@ def test_avaliar_recusa_o_juiz_sem_o_llm() -> None:
     saida = CliRunner().invoke(app, ["avaliar", "--so-recuperacao", "--juiz"])
     assert saida.exit_code != 0
     assert "não há Resposta para julgar" in saida.output
+
+
+def test_julgar_o_mesmo_diretorio_escrito_de_dois_jeitos_julga_uma_vez(
+    tmp_path: Path, executor: ExecutorFalso
+) -> None:
+    diretorio = gravar_execucao(tmp_path, {"a": "Pode sacar."})
+    saida = CliRunner().invoke(app, ["julgar", str(diretorio), str(diretorio / ".")])
+    assert saida.exit_code == 0, saida.output
+    assert len(executor.chamadas) == 1
+
+
+def test_julgar_com_revisao_pela_metade_julga_e_so_avisa(
+    tmp_path: Path, executor: ExecutorFalso
+) -> None:
+    """O juiz não lê o revisao.yaml: um arquivo que não fecha com a lista não o impede."""
+    diretorio = gravar_execucao(tmp_path, {"a": "Pode sacar.", "b": "Não pode."})
+    preencher_revisao(diretorio, {"a": "respeita"})
+    saida = CliRunner().invoke(app, ["julgar", str(diretorio)])
+    assert saida.exit_code == 0, saida.output
+    assert "o resumo ignora os vereditos da pessoa" in saida.output
+    assert "vale o veredito da pessoa em 0" in saida.output
+    assert (diretorio / ARQUIVO_JUIZ).exists()
+
+
+def test_concordancia_deixa_de_fora_a_execucao_sem_resposta_com_decisivo(
+    tmp_path: Path, executor: ExecutorFalso
+) -> None:
+    diretorio = gravar_execucao(tmp_path, {"a": "Pode sacar."})
+    preencher_revisao(diretorio, {"a": "contraria"})
+    assert CliRunner().invoke(app, ["julgar", str(diretorio)]).exit_code == 0
+    # Uma execução em que a Pergunta com decisivo terminou em Recusa: o `julgar` não grava nada.
+    vazia = gravar_execucao(tmp_path, {"a": ""}, rotulo="recusa", recusa=True)
+    saida = CliRunner().invoke(app, ["concordancia-do-juiz", str(diretorio), str(vazia)])
+    assert saida.exit_code == 0, saida.output
+    assert "nenhuma Resposta com decisivo; fica de fora" in saida.output
+    assert "- 1 Respostas distintas na conta." in saida.output

@@ -551,7 +551,9 @@ def avaliar(
     if juiz and so_recuperacao:
         raise typer.BadParameter("sem o LLM, não há Resposta para julgar", param_hint="--juiz")
     if juiz:
-        # Antes da coleta: sem o Claude Code, os minutos do LLM não podem virar um erro no fim.
+        # Antes da coleta, o que dá para conferir sem gastar uma chamada: o executável. Login e
+        # limite da assinatura só aparecem na 1ª chamada; aí o resultado já está gravado, e o
+        # `julgar` refaz só o juiz.
         try:
             _criar_juiz(MODELO_DO_JUIZ)
         except InterrupcaoDoClaudeCode as erro:
@@ -771,8 +773,13 @@ def _criar_juiz(modelo: str) -> LLMClaudeCode:
 def _julgar(diretorios: list[Path], saida: str, modelo: str) -> None:
     """Julga cada execução e grava o arquivo dela assim que termina: uma interrupção no meio
     não perde as execuções já julgadas."""
+    # O mesmo diretório escrito de dois jeitos seria julgado duas vezes, e a 2ª gravação
+    # falharia.
+    unicos = list({d.resolve(): d for d in diretorios}.values())
     try:
-        execucoes = [(d, ler_execucao(d, com_vereditos=True)) for d in diretorios]
+        # Sem os vereditos: o juiz não lê o revisao.yaml, e um revisao.yaml pela metade não
+        # pode impedir o julgamento. Ele só entra no resumo, quando fecha com a lista.
+        execucoes = [(d, ler_execucao(d)) for d in unicos]
         llm_do_juiz = _criar_juiz(modelo)
     except (ResultadoIlegivel, InterrupcaoDoClaudeCode) as erro:
         typer.echo(f"erro: {erro}", err=True)
@@ -809,7 +816,12 @@ def _julgar(diretorios: list[Path], saida: str, modelo: str) -> None:
         except JulgamentoJaExiste as erro:
             typer.echo(f"erro: já existe {erro}; nada foi gravado", err=True)
             raise typer.Exit(1) from erro
-        valem = vereditos_que_valem(resultados, execucao.revisao, julgamentos)
+        try:
+            revisao = ler_vereditos(diretorio / ARQUIVO_VEREDITOS, resultados)
+        except RevisaoInvalida as erro:
+            typer.echo(f"aviso: {erro}; o resumo ignora os vereditos da pessoa", err=True)
+            revisao = None
+        valem = vereditos_que_valem(resultados, revisao, julgamentos)
         da_pessoa = sum(v.fonte is Fonte.PESSOA for v in valem.values())
         typer.echo(
             f"{caminho}: {len(respostas)} Respostas; o juiz deu"
@@ -849,9 +861,13 @@ def concordancia_do_juiz(
     vereditos: list[VereditosDaExecucao] = []
     hashes: set[str] = set()
     try:
-        for diretorio in diretorios:
+        for diretorio in {d.resolve(): d for d in diretorios}.values():
             execucao = ler_execucao(diretorio)
             resultados = execucao.coleta.resultados
+            if not a_revisar(resultados):
+                # O `julgar` não grava nada para ela: não há o que juntar.
+                typer.echo(f"{diretorio}: nenhuma Resposta com decisivo; fica de fora", err=True)
+                continue
             julgamentos = ler_julgamentos(diretorio / juiz, resultados)
             if julgamentos is None:
                 raise ConcordanciaImpossivel(f"{diretorio}: falta o {juiz}; rode o `julgar`")
@@ -890,7 +906,10 @@ def concordancia_do_juiz(
     ) as erro:
         typer.echo(f"erro: {erro}", err=True)
         raise typer.Exit(1) from erro
-    texto = relatorio_de_concordancia(fontes, juntar(vereditos), contra_a_pessoa)
+    # Entre duas rodadas do juiz, a falha da rodada de referência também é erro: senão o
+    # item 5 dependeria da ordem dos arquivos.
+    juncao = juntar(vereditos, falha_da_referencia_conta=not contra_a_pessoa)
+    texto = relatorio_de_concordancia(fontes, juncao, contra_a_pessoa)
     if saida is None:
         typer.echo(texto, nl=False)
         return

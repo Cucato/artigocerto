@@ -65,9 +65,15 @@ class Juncao:
     """Respostas distintas com vereditos do juiz diferentes para o mesmo texto."""
 
 
-def juntar(execucoes: Sequence[VereditosDaExecucao]) -> Juncao:
+def juntar(
+    execucoes: Sequence[VereditosDaExecucao], falha_da_referencia_conta: bool = False
+) -> Juncao:
     """Uma entrada por Resposta distinta, com os vereditos de todas as execuções em que ela
-    aparece. A ordem é a da primeira aparição."""
+    aparece. A ordem é a da primeira aparição.
+
+    Contra a pessoa, `pendente` na referência é "ainda não decidiu", e a Resposta fica fora.
+    Com `falha_da_referencia_conta`, entre duas rodadas do juiz, `pendente` é uma falha da
+    outra rodada, e o par fica, como discordância: os dois lados pesam igual."""
     referencias: dict[tuple[str, str], set[Veredito]] = defaultdict(set)
     do_juiz: dict[tuple[str, str], set[Veredito]] = defaultdict(set)
     justificativas: dict[tuple[str, str], str | None] = {}
@@ -75,7 +81,7 @@ def juntar(execucoes: Sequence[VereditosDaExecucao]) -> Juncao:
         for id_pergunta, resposta in execucao.respostas.items():
             chave = (id_pergunta, resposta)
             referencia = execucao.referencia.get(id_pergunta, Veredito.PENDENTE)
-            if referencia is not Veredito.PENDENTE:
+            if referencia is not Veredito.PENDENTE or falha_da_referencia_conta:
                 referencias[chave].add(referencia)
             else:
                 referencias.setdefault(chave, set())
@@ -318,22 +324,15 @@ def relatorio(
         "",
     ]
     linhas += _matriz(pares, referencia)
-    confusao = confusao_binaria(pares)
     linhas += [
         "",
         f"- Concordância (três classes): {_numero(concordancia(pares))}",
         f"- κ (três classes): {_numero(kappa_de_tres_classes(pares))}",
-        "",
-        "## Contraria ou não",
-        "",
-        f"| {referencia} ↓ / Juiz → | contraria | não contraria ou sem veredito |",
-        "| --- | ---: | ---: |",
-        f"| **contraria** | {confusao.vp} | {confusao.fn} |",
-        f"| **não contraria** | {confusao.fp} | {confusao.vn} |",
-        "",
-        f"- Sensibilidade: {_numero(confusao.sensibilidade)}",
-        f"- Especificidade: {_numero(confusao.especificidade)}",
-        f"- κ binário: {_numero(kappa_binario(pares))}",
+    ]
+    if contra_a_pessoa:
+        # A pergunta binária só faz sentido contra a pessoa: é a da métrica (seção 7.4).
+        linhas += _binaria(pares, referencia)
+    linhas += [
         "",
         "## Limiar",
         "",
@@ -352,6 +351,23 @@ def relatorio(
     return "\n".join(linhas) + "\n"
 
 
+def _binaria(pares: Sequence[Par], referencia: str) -> list[str]:
+    confusao = confusao_binaria(pares)
+    return [
+        "",
+        "## Contraria ou não",
+        "",
+        f"| {referencia} ↓ / Juiz → | contraria | não contraria ou sem veredito |",
+        "| --- | ---: | ---: |",
+        f"| **contraria** | {confusao.vp} | {confusao.fn} |",
+        f"| **não contraria** | {confusao.fp} | {confusao.vn} |",
+        "",
+        f"- Sensibilidade: {_numero(confusao.sensibilidade)}",
+        f"- Especificidade: {_numero(confusao.especificidade)}",
+        f"- κ binário: {_numero(kappa_binario(pares))}",
+    ]
+
+
 def _matriz(pares: Sequence[Par], referencia: str) -> list[str]:
     matriz = matriz_de_confusao(pares)
     colunas = [*(v.value for v in ORDEM), SEM_VEREDITO]
@@ -359,9 +375,11 @@ def _matriz(pares: Sequence[Par], referencia: str) -> list[str]:
         f"| {referencia} ↓ / Juiz → | " + " | ".join(colunas) + " |",
         "| --- |" + " ---: |" * len(colunas),
     ]
-    for linha in ORDEM:
+    com_falha = any(p.referencia is Veredito.PENDENTE for p in pares)
+    for linha in (*ORDEM, Veredito.PENDENTE) if com_falha else ORDEM:
         celulas = [str(matriz.get((linha.value, c), 0)) for c in colunas]
-        linhas.append(f"| **{linha.value}** | " + " | ".join(celulas) + " |")
+        nome = SEM_VEREDITO if linha is Veredito.PENDENTE else linha.value
+        linhas.append(f"| **{nome}** | " + " | ".join(celulas) + " |")
     return linhas
 
 

@@ -138,6 +138,22 @@ def test_tira_a_chave_da_api_do_ambiente_para_usar_a_assinatura() -> None:
     assert executor.chamadas[0].ambiente == {"PATH": "/usr/bin"}
 
 
+def test_tira_tudo_o_que_levaria_a_api_paga_ou_a_uma_sessao_em_volta() -> None:
+    executor = ExecutorFalso()
+    ambiente = {
+        "PATH": "/usr/bin",
+        "ANTHROPIC_AUTH_TOKEN": "x",
+        "ANTHROPIC_BASE_URL": "https://exemplo",
+        "CLAUDE_CODE_USE_BEDROCK": "1",
+        "CLAUDE_CODE_USE_VERTEX": "1",
+        "CLAUDE_CODE_USE_FOUNDRY": "1",
+        "CLAUDECODE": "1",
+        "CLAUDE_CODE_ENTRYPOINT": "cli",
+    }
+    gerar(cliente(executor, ambiente))
+    assert executor.chamadas[0].ambiente == {"PATH": "/usr/bin"}
+
+
 def test_erro_do_claude_code_e_interrupcao() -> None:
     saida = json_do_claude(
         is_error=True,
@@ -154,10 +170,10 @@ def test_codigo_de_saida_diferente_de_zero_e_interrupcao_mesmo_sem_is_error() ->
         gerar(cliente(ExecutorFalso(codigo=1)))
 
 
-def test_erro_da_saida_estruturada_e_falha_da_resposta() -> None:
-    saida = json_do_claude(
-        is_error=True, subtype="error_max_structured_output_retries", structured_output=None
-    )
+@pytest.mark.parametrize("subtipo", ["error_max_structured_output_retries", "error_max_turns"])
+def test_erro_do_esquema_ou_dos_turnos_e_falha_da_resposta(subtipo: str) -> None:
+    """O modelo não acertou o esquema nem gastando os turnos: é do texto, e não da rede."""
+    saida = json_do_claude(is_error=True, subtype=subtipo, structured_output=None)
     with pytest.raises(SaidaInvalidaDoLLM, match="esquema"):
         gerar(cliente(ExecutorFalso(saida=saida, codigo=1)))
 

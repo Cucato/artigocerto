@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 
 from artigocerto.avaliacao.coleta import ResultadoColetado
-from artigocerto.avaliacao.revisao import Revisao, Veredito, a_revisar
+from artigocerto.avaliacao.revisao import Revisao, Veredito, a_revisar, respostas_da_lista
 from artigocerto.resposta.llm import LLM, Mensagem, SaidaInvalidaDoLLM
 
 ARQUIVO_JUIZ = "juiz.yaml"
@@ -236,21 +236,10 @@ def ler_julgamentos(caminho: Path, resultados: Sequence[ResultadoColetado]) -> J
         dados = yaml.safe_load(caminho.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as erro:
         raise JulgamentosInvalidos(f"{caminho}: não consegui ler ({erro})") from erro
-    if not isinstance(dados, dict) or not isinstance(dados.get("respostas"), dict):
-        raise JulgamentosInvalidos(f"{caminho}: falta o mapa `respostas`")
+    respostas = respostas_da_lista(caminho, dados, resultados, JulgamentosInvalidos)
     for campo in ("juiz", "prompt_do_juiz", "quando"):
         if not isinstance(dados.get(campo), str):
             raise JulgamentosInvalidos(f"{caminho}: `{campo}` deve ser um texto")
-    respostas: dict[Any, Any] = dados["respostas"]
-    esperadas = {r.pergunta.id for r in a_revisar(resultados)}
-    if fora_de_texto := [repr(i) for i in respostas if not isinstance(i, str)]:
-        raise JulgamentosInvalidos(f"{caminho}: ids que não são texto: {', '.join(fora_de_texto)}")
-    if sobrando := set(respostas) - esperadas:
-        raise JulgamentosInvalidos(
-            f"{caminho}: fora da lista de revisão: {', '.join(sorted(sobrando))}"
-        )
-    if faltando := esperadas - set(respostas):
-        raise JulgamentosInvalidos(f"{caminho}: sem veredito: {', '.join(sorted(faltando))}")
     julgamentos: dict[str, Julgamento] = {}
     for id_pergunta, entrada in respostas.items():
         julgamentos[id_pergunta] = _julgamento_do_yaml(caminho, id_pergunta, entrada)

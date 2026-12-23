@@ -44,7 +44,7 @@ Um objeto JSON, com o esquema no pedido:
 - `veredito` é um de `respeita`, `contraria` ou `nao_responde`, com o mesmo sentido da revisão humana (`avaliacao.md`, seção 12.2). `pendente` não existe para o juiz: ou ele decide, ou a chamada falha.
 - `justificativa` vem **antes** do veredito, ao contrário do `encontrou` da Resposta, que vem primeiro para o modelo se comprometer com "há base?" antes de escrever (`montagem-do-prompt.md`). Aqui o raciocínio curto ajuda a decisão: o modelo escreve o que a Resposta afirma e o que o decisivo diz, e só então classifica. A justificativa também é o que a pessoa lê para conferir o veredito sem reler tudo.
 
-Uma saída fora do esquema vira **falha do juiz** naquela Resposta: o veredito fica `pendente`, com o motivo gravado, e as outras seguem. Um problema da infraestrutura, como o limite de uso da assinatura, **interrompe** o julgamento: nada é gravado, e o `julgar` pode rodar de novo depois. É a mesma divisão da #114 entre falha do modelo e interrupção (`llm-por-api.md`, seção 6).
+Uma saída fora do esquema vira **falha do juiz** naquela Resposta: o veredito fica `pendente`, com o motivo gravado, e as outras seguem. Um problema da infraestrutura, como o limite de uso da assinatura, **interrompe** o julgamento: nada da execução em andamento é gravado, as execuções já julgadas ficam, e o `julgar` pode rodar de novo depois nas que faltam. É a mesma divisão da #114 entre falha do modelo e interrupção (`llm-por-api.md`, seção 6).
 
 ## 3. O prompt do juiz
 
@@ -99,7 +99,9 @@ O `claude -p` é o Claude Code inteiro, com ferramentas, memória e o `CLAUDE.md
 | `--no-session-persistence` | a conversa não fica salva |
 | `--output-format json --json-schema <esquema>` | a saída vem em `structured_output`, já no esquema |
 
-E uma proteção de custo: **a variável `ANTHROPIC_API_KEY` é tirada do ambiente da chamada.** Com ela, o Claude Code usaria a API, cobrada por token, em vez da assinatura.
+E uma proteção de custo: **as variáveis que levariam a uma API paga são tiradas do ambiente da chamada**: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` e as que ligam o Bedrock, o Vertex e o Foundry. Com qualquer uma delas, o Claude Code usaria uma API cobrada por token em vez da assinatura. Saem também as marcas de uma sessão do Claude Code em volta (`CLAUDECODE`), para o juiz ser uma sessão nova mesmo quando um agente roda o `julgar`.
+
+A chamada também tem um limite de 4 turnos (`--max-turns`). A saída estruturada gasta 2, e o resto é folga para o Claude Code tentar de novo. Se o modelo estourar os turnos sem acertar o esquema, é falha daquela Resposta, e não interrupção: o problema é do texto, e não da rede.
 
 O JSON do Claude Code traz um `total_cost_usd`. Com a assinatura, esse é o preço de tabela que a chamada teria pela API, não uma cobrança: é o mesmo papel do custo de tabela da #114. Uma chamada de teste, com um prompt curto, deu US$ 0,015.
 
@@ -181,6 +183,8 @@ Em 23/12/2026, o que existe:
 A `base` de 19/12 e a linha de base de 21/12 têm 24 Respostas idênticas palavra por palavra, com o mesmo veredito. Se cada uma contasse duas vezes, o gabarito pareceria maior do que é, e um acerto do juiz contaria em dobro. Por isso a unidade da concordância é o par (Pergunta, texto da Resposta): Respostas iguais em execuções diferentes viram um item só.
 
 Nas quatro execuções da `main` com vereditos, as 99 Respostas revisadas são **73 distintas**: 43 `respeita`, 26 `contraria` e 4 `nao_responde`, pelas propostas do revisor cego. Com as 47 da #114, o gabarito pode chegar a umas 120 Respostas, com umas 29 contrárias.
+
+**Só a #112 não basta.** Sem a `inversa`, as três execuções da #112 dão 49 Respostas distintas: 14 contrárias e 35 não contrárias, abaixo do mínimo da seção 8 (15 e 40). Com a `inversa` conferida, são 73 (26 e 47). O mínimo foi escrito sabendo o tamanho do gabarito, mas sem nenhum veredito do juiz: ele diz quantos casos uma decisão precisa, e não depende de como o juiz se sai.
 
 Dois casos de borda:
 
