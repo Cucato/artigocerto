@@ -12,6 +12,7 @@ from artigocerto.avaliacao.conjunto import CasoDificil
 from artigocerto.avaliacao.metricas import (
     acertou_em_k,
     chance_de_acaso,
+    citou_artigo_esperado,
     diferenca_do_1o_ao_10o,
     distancia_do_1o,
     posicao_do_esperado,
@@ -22,7 +23,7 @@ from artigocerto.avaliacao.relatorio import (
     ROTULOS,
     Execucao,
     descrever_chunking,
-    descrever_raciocinio,
+    descrever_raciocinio_da_execucao,
     descrever_reranker,
     formatar_corte,
     formatar_distancia,
@@ -47,12 +48,15 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
 
     Para a comparação de modelos (#69): recall@5 e MRR só das Perguntas com cada caso difícil
     (#46), e cada coluna contra a primeira, Pergunta por Pergunta, com o teste de sinal; para o
-    corte (#71), também a Recusa correta e a indevida; para o prompt (#73), a variante e os
+    corte (#71), também a Recusa correta e a indevida; para o LLM (#114), o Acerto de artigo;
+    para o prompt (#73), a variante e os
     vereditos da revisão dos decisivos; para o raciocínio (#110), se ele estava ligado. Depois
     da tabela principal, a posição do artigo esperado em cada Pergunta respondível.
     """
     if not execucoes:
         raise ValueError("nenhuma execução para comparar")
+    if incompletas := [nome for nome, e in execucoes if not e.completa]:
+        raise ValueError(f"execuções incompletas não se comparam: {', '.join(incompletas)}")
     todas = [e for _, e in execucoes]
     linhas = ["| Execução | " + " | ".join(nome for nome, _ in execucoes) + " |"]
     linhas.append("| --- |" + " --- |" * len(execucoes))
@@ -68,7 +72,7 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     linha("Busca", lambda e: str(e.busca))
     linha("Reescrita", lambda e: "nenhuma" if e.reescrita is None else str(e.reescrita))
     linha("Reranker", descrever_reranker)
-    linha("LLM", lambda e: e.modelo_llm or "nenhum (só recuperação)")
+    linha("LLM", lambda e: e.apelido_do_llm or "nenhum (só recuperação)")
     linha("Prompt", _prompt)
     linha("Raciocínio do LLM", _raciocinio)
     linha("Conjunto", lambda e: f"`{e.conjunto}` ({len(e.coleta.resultados)} Perguntas)")
@@ -80,6 +84,7 @@ def comparar(execucoes: Sequence[tuple[str, Execucao]]) -> str:
     primeira = todas[0]
     linha("recall@5 contra a 1ª coluna", partial(_contra, primeira=primeira, medida=acertou_em_k))
     linha("MRR contra a 1ª coluna", partial(_contra, primeira=primeira, medida=reciproca))
+    linha("Acerto de artigo contra a 1ª coluna", partial(_contra_no_acerto, primeira=primeira))
     linha(
         "Recusa correta contra a 1ª coluna",
         partial(_contra_na_recusa, primeira=primeira, respondiveis=False),
@@ -134,7 +139,8 @@ def _modelo(execucao: Execucao) -> str:
 
 
 def _metrica(campo: str, execucao: Execucao) -> str:
-    return formatar_metrica(campo, getattr(execucao.metricas, campo))
+    # `ler_execucao` recusa as incompletas, as únicas sem métricas.
+    return formatar_metrica(campo, getattr(execucao.metricas, campo, None))
 
 
 def _faixa(execucao: Execucao, medida: Medida, respondiveis: bool) -> str:
@@ -183,6 +189,14 @@ def _contra(execucao: Execucao, primeira: Execucao, medida: Pontuacao) -> str:
     return _placar(ganhos, perdas)
 
 
+def _contra_no_acerto(execucao: Execucao, primeira: Execucao) -> str:
+    """Em quantas respondíveis a coluna cita o artigo esperado onde a primeira não citou, e o
+    contrário (#114, llm-por-api.md, seção 14). "—" quando uma das duas não rodou o LLM."""
+    if execucao.so_recuperacao or primeira.so_recuperacao:
+        return "—"
+    return _contra(execucao, primeira, lambda r: float(citou_artigo_esperado(r)))
+
+
 def _contra_na_recusa(execucao: Execucao, primeira: Execucao, respondiveis: bool) -> str:
     """Em quantas Perguntas a Recusa da coluna melhora e piora contra a primeira (#71).
 
@@ -203,10 +217,14 @@ def _contra_na_recusa(execucao: Execucao, primeira: Execucao, respondiveis: bool
         antes = base.get(resultado.pergunta.id)
         if resultado.pergunta.respondivel is not respondiveis or antes is None:
             continue
-        if resultado.recusa is None or antes.recusa is None or resultado.recusa == antes.recusa:
+        # Uma falha do LLM (#114) não é Recusa, como na métrica: tirá-la daqui a esconderia.
+        if not resultado.rodou_o_llm or not antes.rodou_o_llm:
+            continue
+        recusou, recusava = bool(resultado.recusa), bool(antes.recusa)
+        if recusou == recusava:
             continue
         # Recusar é acerto na não respondível e erro na respondível.
-        melhorou = resultado.recusa is not respondiveis
+        melhorou = recusou is not respondiveis
         ganhos += melhorou
         perdas += not melhorou
     return _placar(ganhos, perdas)
@@ -221,7 +239,7 @@ def _prompt(execucao: Execucao) -> str:
 def _raciocinio(execucao: Execucao) -> str:
     if execucao.so_recuperacao:
         return "—"
-    return descrever_raciocinio(execucao.pensar_llm)
+    return descrever_raciocinio_da_execucao(execucao)
 
 
 def _contrarias(execucao: Execucao) -> str:

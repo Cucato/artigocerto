@@ -276,6 +276,13 @@ uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase
 
 O `avaliar --rerank` reordena, com um cross-encoder em ONNX, os Trechos que passaram do corte; o corte e a Recusa continuam sobre a distância vetorial. O catálogo tem o mMiniLMv2 do mMARCO, o bge-reranker-v2-m3 e o gte-multilingual-reranker-base, cada um em int8 e em float32, e o `baixar-modelo --reranker` confere o hash de cada arquivo. Com `--uma-janela-por-artigo`, as outras janelas de um artigo vão para o fim da lista. O nome do diretório ganha `rerank-<apelido>`. A API não usa reranker (ADR 0013); o conceito está em [`docs/conceitos/reranking.md`](docs/conceitos/reranking.md).
 
+```sh
+uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase-2.yaml --llm gemini-3.5-flash-lite
+uv run python -m artigocerto avaliar --retomar ../dados/avaliacao/resultados/<diretório>
+```
+
+O `avaliar --llm` responde com um LLM por API, no lugar do qwen3 do Ollama: o Gemini 3.5 Flash-Lite e o 3.8 Flash, pela cota gratuita do Google AI Studio, e o Nemotron 3 Ultra e o GLM 5.3, pelos modelos `:free` do OpenRouter. As chaves ficam no `.env` da raiz (`GEMINI_API_KEY` e `OPENROUTER_API_KEY`; veja o `.env.example`), e só elas são lidas de lá. O cliente espaça as chamadas pelo limite por minuto de cada modelo e tenta de novo numa sobrecarga. Uma saída que não passa na validação vira Falha do LLM daquela Pergunta, e a coleta segue. Uma cota do dia esgotada, ou um provedor fora do ar, para a coleta: o resultado fica gravado como incompleto, sem métricas, e o `--retomar` roda só as Perguntas que faltam, com as opções gravadas. O resultado grava os tokens e o custo de tabela de cada Pergunta (os tokens vezes o preço pago do mesmo modelo, com a data do preço), e o nome do diretório ganha `llm-<apelido>`. A API continua com o qwen3; o conceito está em [`docs/conceitos/llm-por-api.md`](docs/conceitos/llm-por-api.md).
+
 O workflow [Avaliação noturna](.github/workflows/avaliacao.yml) roda o modo só de recuperação toda noite (03:00 em Brasília) e também à mão (*Run workflow* na aba Actions): carrega o snapshot num banco vazio, indexa com a configuração de produção, roda o Conjunto da fase 2 e a fumaça, e põe as tabelas de métricas no resumo da execução. Para não vetorizar o Acervo inteiro a cada noite, ele usa `indexar --cache-embeddings`: cada vetor fica guardado sob o hash do texto do Trecho, num arquivo por modelo, e só Trechos novos ou alterados passam pelo modelo.
 
 ## Desenvolvimento

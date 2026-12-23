@@ -386,6 +386,41 @@ def test_comparar_a_recusa_de_cada_coluna_com_a_primeira() -> None:
     )
 
 
+def test_comparar_o_acerto_de_artigo_de_cada_coluna_com_a_primeira() -> None:
+    base = uma_execucao()
+    pensao, chuveiro = base.coleta.resultados
+    # A outra coluna não cita o artigo esperado na respondível: uma falha do LLM (#114).
+    falhou = dataclasses.replace(
+        pensao, recusa=None, resposta=None, citacoes=(), falha_do_llm="saída vazia"
+    )
+    com_falha = dataclasses.replace(
+        base, coleta=dataclasses.replace(base.coleta, resultados=[falhou, chuveiro])
+    )
+    so_recuperacao = dataclasses.replace(base, modelo_llm=None)
+
+    tabela = comparar([("base", base), ("falha", com_falha), ("sem LLM", so_recuperacao)])
+
+    assert linha(tabela, "Acerto de artigo contra a 1ª coluna") == (
+        "| Acerto de artigo contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,000) | — |"
+    )
+
+
+def test_falha_do_llm_conta_como_nao_recusa_na_recusa_contra_a_1a_coluna() -> None:
+    base = uma_execucao()
+    pensao, chuveiro = base.coleta.resultados
+    # A não respondível, que a primeira recusou, falhou na outra coluna (#114): não é Recusa.
+    falhou = dataclasses.replace(chuveiro, recusa=None, resposta=None, falha_do_llm="saída vazia")
+    com_falha = dataclasses.replace(
+        base, coleta=dataclasses.replace(base.coleta, resultados=[pensao, falhou])
+    )
+
+    tabela = comparar([("base", base), ("falha", com_falha)])
+
+    assert linha(tabela, "Recusa correta contra a 1ª coluna") == (
+        "| Recusa correta contra a 1ª coluna | — | ganha 0, perde 1 (p = 1,000) |"
+    )
+
+
 def test_sem_o_mesmo_conjunto_nao_ha_comparacao_pergunta_por_pergunta() -> None:
     outro = dataclasses.replace(uma_execucao(), hash_conjunto="cd" * 32)
 

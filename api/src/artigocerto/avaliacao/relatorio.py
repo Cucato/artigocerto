@@ -2,10 +2,11 @@
 
 import dataclasses
 import json
+import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path, PurePath, PurePosixPath
 from typing import Any
 
@@ -37,6 +38,8 @@ from artigocerto.avaliacao.revisao import (
 )
 from artigocerto.busca.modelos import Busca
 from artigocerto.resposta.fluxo import Citacao
+from artigocerto.resposta.llm import UsoDoLLM
+from artigocerto.resposta.llm_por_api import ModeloDeLLM, Provedor
 from artigocerto.resposta.reescrita import Reescrita
 
 ROTULOS = {
@@ -54,6 +57,10 @@ ROTULOS = {
     "latencia_llm_p95_ms": "Latência do LLM p95 (ms)",
     "latencia_reescrita_p50_ms": "Latência da reescrita p50 (ms)",
     "latencia_reescrita_p95_ms": "Latência da reescrita p95 (ms)",
+    "falhas_do_llm": "Falhas do LLM",
+    "tokens_de_entrada_medio": "Tokens de entrada (média)",
+    "tokens_de_saida_medio": "Tokens de saída (média)",
+    "custo_de_tabela_medio_usd": "Custo de tabela por Pergunta (US$)",
 }
 
 ARQUIVO_JSON = "resultados.json"
@@ -70,7 +77,8 @@ class Execucao:
     modelo_llm: str | None
     """None no modo só de recuperação."""
     coleta: Coleta
-    metricas: Metricas
+    metricas: Metricas | None
+    """None enquanto a execução está incompleta: métricas de meia rodada enganariam (#114)."""
     rotulo: str | None = None
     """Sufixo opcional do diretório, para gravar ao lado de outra execução do mesmo dia."""
     prompt: str | None = None
@@ -92,10 +100,30 @@ class Execucao:
     """O apelido do reranker que reordenou os Trechos (#109); None sem reranker e antes dele."""
     uma_janela_por_artigo: bool = False
     """A variante do reranker que deixa uma janela por artigo no topo (reranking.md, seção 8)."""
+    llm_por_api: ModeloDeLLM | None = None
+    """O candidato do catálogo, como estava no dia (#114); None com o Ollama e antes da #114."""
+    perguntas_no_conjunto: int | None = None
+    """Quantas Perguntas o Conjunto tinha; None nos resultados de antes da #114, que eram sempre
+    completos. Com menos resultados que isso, a execução parou no meio e pode ser retomada."""
 
     @property
     def so_recuperacao(self) -> bool:
         return self.modelo_llm is None
+
+    @property
+    def completa(self) -> bool:
+        return (
+            self.perguntas_no_conjunto is None
+            or len(self.coleta.resultados) >= self.perguntas_no_conjunto
+        )
+
+    @property
+    def apelido_do_llm(self) -> str | None:
+        """O apelido do LLM por API, ou o modelo do Ollama; None no modo só de recuperação, mesmo
+        com a reescrita, como na linha "LLM" da tabela."""
+        if self.modelo_llm is None:
+            return None
+        return self.llm_por_api.apelido if self.llm_por_api is not None else self.modelo_llm
 
 
 def caminho_do_conjunto(caminho: PurePath, raiz: PurePath) -> str:
@@ -133,6 +161,14 @@ class RegravacaoAlteraria(Exception):
     """Regravar mudaria um valor que já estava no resultado versionado; nada foi gravado."""
 
 
+class ExecucaoIncompleta(ResultadoIlegivel):
+    """A execução parou no meio (#114): só o `avaliar --retomar` a usa, até ela ficar completa.
+
+    Filha de `ResultadoIlegivel`, para que o `comparar`, o `calibrar-corte` e o
+    `completar-distancias` a recusem com a mesma mensagem de erro de um resultado ilegível.
+    """
+
+
 def nome_do_diretorio(
     *,
     quando: datetime,
@@ -145,6 +181,7 @@ def nome_do_diretorio(
     reescrita: Reescrita | None = None,
     reranker: str | None = None,
     uma_janela_por_artigo: bool = False,
+    llm_por_api: str | None = None,
 ) -> str:
     """Data, configuração, Conjunto, modo, busca, reranker e rótulo (avaliacao.md, seção 11.1).
 
@@ -156,7 +193,8 @@ def nome_do_diretorio(
     A busca entra antes dele (`busca-hibrida`), só quando não é a vetorial: os nomes de antes da
     #107 continuam valendo. A reescrita da Pergunta vem depois da busca (`reescrita-fusao`), só
     quando há (#108). O reranker vem depois dela (`rerank-<apelido>`, e `janela-por-artigo` na
-    variante), só quando há (#109). Os nomes de antes de cada um continuam valendo.
+    variante), só quando há (#109). O LLM por API vem por último antes do rótulo
+    (`llm-<apelido>`), só quando há (#114). Os nomes de antes de cada um continuam valendo.
     """
     partes = [
         f"{quando:%Y-%m-%d}",
@@ -178,6 +216,8 @@ def nome_do_diretorio(
         partes.append(f"rerank-{reranker}")
         if uma_janela_por_artigo:
             partes.append("janela-por-artigo")
+    if llm_por_api:
+        partes.append(f"llm-{llm_por_api}")
     if rotulo:
         partes.append(rotulo)
     return "_".join(partes)
@@ -195,14 +235,9 @@ def destino_livre(diretorio_resultados: Path, nome: str) -> Path:
     return destino
 
 
-def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
-    """Grava `resultados.json` e `resultados.md` num diretório novo.
-
-    Se o diretório já existe, levanta `ResultadoJaExiste` sem tocar nele: um resultado versionado
-    não pode ser trocado em silêncio por outra execução do mesmo dia. Com o LLM e Perguntas com
-    decisivos, grava também a lista de revisão e o modelo dos vereditos (#73).
-    """
-    destino = diretorio_resultados / nome_do_diretorio(
+def nome_da_execucao(execucao: Execucao) -> str:
+    """O nome do diretório em que a execução é gravada."""
+    return nome_do_diretorio(
         quando=execucao.quando,
         conjunto=execucao.conjunto,
         indexacao=execucao.coleta.indexacao,
@@ -213,21 +248,39 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
         reescrita=execucao.reescrita,
         reranker=execucao.reranker,
         uma_janela_por_artigo=execucao.uma_janela_por_artigo,
+        llm_por_api=None if execucao.llm_por_api is None else execucao.llm_por_api.apelido,
     )
+
+
+def gravar_resultados(
+    diretorio_resultados: Path, execucao: Execucao, *, continuar_incompleta: bool = False
+) -> Path:
+    """Grava `resultados.json` e `resultados.md` num diretório novo.
+
+    Se o diretório já existe, levanta `ResultadoJaExiste` sem tocar nele: um resultado versionado
+    não pode ser trocado em silêncio por outra execução do mesmo dia. Com o LLM e Perguntas com
+    decisivos, grava também a lista de revisão e o modelo dos vereditos (#73), só quando a
+    execução está completa.
+
+    Com `continuar_incompleta` (#114), o diretório pode existir, desde que guarde uma execução
+    incompleta: é a mesma rodada sendo gravada Pergunta a Pergunta, ou retomada.
+    """
+    destino = diretorio_resultados / nome_da_execucao(execucao)
     diretorio_resultados.mkdir(parents=True, exist_ok=True)
     try:
         destino.mkdir()
     except FileExistsError as erro:
-        raise ResultadoJaExiste(str(destino)) from erro
+        if not (continuar_incompleta and _guarda_execucao_incompleta(destino)):
+            raise ResultadoJaExiste(str(destino)) from erro
     _escrever(destino, execucao)
     # Só aqui, e não em `_escrever`: regravar (completar-distancias) não pode apagar vereditos.
     resultados = execucao.coleta.resultados
-    if com_decisivos(resultados):
+    if execucao.completa and com_decisivos(resultados):
         corte = formatar_corte(execucao.coleta.corte_distancia)
         origem = (
-            f"Execução de {execucao.quando:%Y-%m-%d %H:%M}, LLM {execucao.modelo_llm},"
+            f"Execução de {execucao.quando:%Y-%m-%d %H:%M}, LLM {execucao.apelido_do_llm},"
             f" prompt {execucao.prompt or 'não registrado'},"
-            f" raciocínio {descrever_raciocinio(execucao.pensar_llm)},"
+            f" raciocínio {descrever_raciocinio_da_execucao(execucao)},"
             f" Indexação {execucao.coleta.indexacao.id}, corte {corte}"
         )
         lista = lista_de_revisao(resultados, execucao.coleta.textos_dos_decisivos, origem)
@@ -236,6 +289,13 @@ def gravar_resultados(diretorio_resultados: Path, execucao: Execucao) -> Path:
             modelo_de_vereditos(resultados), encoding="utf-8", newline="\n"
         )
     return destino
+
+
+def _guarda_execucao_incompleta(destino: Path) -> bool:
+    try:
+        return not ler_execucao(destino, aceitar_incompleta=True).completa
+    except ResultadoIlegivel:
+        return False
 
 
 def regravar_resultados(destino: Path, execucao: Execucao) -> None:
@@ -253,7 +313,9 @@ def regravar_resultados(destino: Path, execucao: Execucao) -> None:
     _escrever(destino, execucao)
 
 
-def ler_execucao(diretorio: Path, *, com_vereditos: bool = False) -> Execucao:
+def ler_execucao(
+    diretorio: Path, *, com_vereditos: bool = False, aceitar_incompleta: bool = False
+) -> Execucao:
     """Lê o `resultados.json` de uma execução, de qualquer versão do `avaliar`.
 
     Campos que não existiam quando a execução rodou ficam None ou vazios: as Respostas fora do
@@ -261,11 +323,15 @@ def ler_execucao(diretorio: Path, *, com_vereditos: bool = False) -> Execucao:
     modelo (antes da #68), o prompt e o que entrou nele (antes da #73) e o raciocínio do LLM
     (antes da #110). Sem a busca (antes da #107), a execução é da vetorial, a única que existia;
     sem a reescrita (antes da #108), não houve reescrita; sem o reranker (antes da #109), a
-    execução não teve reranker.
+    execução não teve reranker; sem o LLM por API e o tamanho do Conjunto (antes da #114), a
+    execução foi do Ollama e está completa.
 
     Com `com_vereditos`, lê também o `revisao.yaml`, quando há, e para se ele não fecha com a
     lista. Só o `comparar` precisa disso: uma revisão pela metade não deve travar o
     `calibrar-corte` nem o `completar-distancias`, que não usam os vereditos.
+
+    Uma execução incompleta levanta `ExecucaoIncompleta`, a não ser com `aceitar_incompleta`,
+    que é só do `avaliar --retomar` (llm-por-api.md, seção 7).
     """
     dados = _ler_json(diretorio)
     try:
@@ -274,6 +340,11 @@ def ler_execucao(diretorio: Path, *, com_vereditos: bool = False) -> Execucao:
         raise ResultadoIlegivel(
             f"{diretorio}: {ARQUIVO_JSON} não é de uma execução do `avaliar` ({erro!r})"
         ) from erro
+    if not execucao.completa and not aceitar_incompleta:
+        raise ExecucaoIncompleta(
+            f"{diretorio}: a execução parou em {len(execucao.coleta.resultados)} de"
+            f" {execucao.perguntas_no_conjunto} Perguntas; termine-a com `avaliar --retomar`"
+        )
     if not com_vereditos:
         return execucao
     try:
@@ -298,10 +369,19 @@ def _escrever(destino: Path, execucao: Execucao) -> None:
     # Uma distribuição só para os dois arquivos: o JSON e o Markdown nunca discordam.
     distribuicao = distancias_por_tipo(execucao.coleta.resultados)
     json_serializado = _serializar(_para_json(execucao, distribuicao))
-    (destino / ARQUIVO_JSON).write_text(json_serializado, encoding="utf-8", newline="\n")
-    (destino / ARQUIVO_MD).write_text(
-        _tabela(execucao, distribuicao), encoding="utf-8", newline="\n"
-    )
+    _escrever_atomico(destino / ARQUIVO_JSON, json_serializado)
+    _escrever_atomico(destino / ARQUIVO_MD, _tabela(execucao, distribuicao))
+
+
+def _escrever_atomico(arquivo: Path, conteudo: str) -> None:
+    """Escreve ao lado e troca de uma vez: um Ctrl+C no meio deixa o arquivo antigo inteiro.
+
+    Com o LLM, o resultado é regravado depois de cada Pergunta (#114); um `resultados.json`
+    cortado no meio perderia a rodada inteira, e a cota gasta com ela.
+    """
+    temporario = arquivo.with_name(arquivo.name + ".tmp")
+    temporario.write_text(conteudo, encoding="utf-8", newline="\n")
+    os.replace(temporario, arquivo)
 
 
 def _primeira_alteracao(antigo: Any, novo: Any, caminho: str) -> str | None:
@@ -338,9 +418,14 @@ def _para_json(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> dic
         "modelo_da_reescrita": execucao.modelo_da_reescrita,
         "reranker": execucao.reranker,
         "uma_janela_por_artigo": execucao.uma_janela_por_artigo,
+        "llm_por_api": None
+        if execucao.llm_por_api is None
+        else dataclasses.asdict(execucao.llm_por_api),
+        "perguntas_no_conjunto": execucao.perguntas_no_conjunto,
+        "interrupcao": execucao.coleta.interrupcao,
         "corte_distancia": execucao.coleta.corte_distancia,
         "indexacao": dataclasses.asdict(execucao.coleta.indexacao),
-        "metricas": dataclasses.asdict(execucao.metricas),
+        "metricas": None if execucao.metricas is None else dataclasses.asdict(execucao.metricas),
         "distancias_por_tipo": [dataclasses.asdict(g) for g in distribuicao],
         "resultados": [
             {
@@ -377,8 +462,11 @@ def _execucao_do_json(dados: dict[str, Any]) -> Execucao:
             [_resultado_do_json(r) for r in dados["resultados"]],
             dados.get("corte_distancia"),
             dados.get("textos_dos_decisivos", {}),
+            dados.get("interrupcao"),
         ),
-        metricas=Metricas(**{c.name: metricas.get(c.name) for c in dataclasses.fields(Metricas)}),
+        metricas=None
+        if metricas is None
+        else Metricas(**{c.name: metricas.get(c.name) for c in dataclasses.fields(Metricas)}),
         rotulo=dados.get("rotulo"),
         prompt=dados.get("prompt"),
         pensar_llm=dados.get("pensar_llm"),
@@ -387,6 +475,22 @@ def _execucao_do_json(dados: dict[str, Any]) -> Execucao:
         modelo_da_reescrita=dados.get("modelo_da_reescrita"),
         reranker=dados.get("reranker"),
         uma_janela_por_artigo=dados.get("uma_janela_por_artigo", False),
+        llm_por_api=_modelo_do_json(dados.get("llm_por_api")),
+        perguntas_no_conjunto=dados.get("perguntas_no_conjunto"),
+    )
+
+
+def _modelo_do_json(dados: dict[str, Any] | None) -> ModeloDeLLM | None:
+    """O candidato como ficou gravado, e não como está no catálogo hoje: o preço muda."""
+    if dados is None:
+        return None
+    conferido = dados.get("preco_conferido_em")
+    return ModeloDeLLM(
+        **{
+            **dados,
+            "provedor": Provedor(dados["provedor"]),
+            "preco_conferido_em": None if conferido is None else date.fromisoformat(conferido),
+        }
     )
 
 
@@ -417,6 +521,8 @@ def _resultado_do_json(dados: dict[str, Any]) -> ResultadoColetado:
         consulta_reescrita=dados.get("consulta_reescrita"),
         latencia_reescrita_ms=dados.get("latencia_reescrita_ms"),
         falha_da_reescrita=dados.get("falha_da_reescrita"),
+        falha_do_llm=dados.get("falha_do_llm"),
+        uso_do_llm=None if dados.get("uso_do_llm") is None else UsoDoLLM(**dados["uso_do_llm"]),
     )
 
 
@@ -430,6 +536,15 @@ def descrever_raciocinio(pensar_llm: bool | None) -> str:
     if pensar_llm is None:
         return "não registrado"
     return "ligado" if pensar_llm else "desligado"
+
+
+def descrever_raciocinio_da_execucao(execucao: Execucao) -> str:
+    """O raciocínio pedido: no Ollama, o `PENSAR_LLM`; por API, os parâmetros do catálogo."""
+    modelo = execucao.llm_por_api
+    if modelo is None:
+        return descrever_raciocinio(execucao.pensar_llm)
+    parametros = ", ".join(f"{k}={json.dumps(v)}" for k, v in modelo.parametros.items())
+    return parametros or "o padrão do provedor"
 
 
 def descrever_reranker(execucao: Execucao) -> str:
@@ -463,7 +578,7 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
             if execucao.reescrita is not None
             else []
         ),
-        f"- LLM: {execucao.modelo_llm or 'nenhum (modo só de recuperação)'}",
+        f"- LLM: {descrever_llm(execucao)}",
         *([f"- Prompt: {execucao.prompt}"] if execucao.prompt else []),
         *(
             [f"- Raciocínio do LLM: {descrever_raciocinio(execucao.pensar_llm)}"]
@@ -474,12 +589,19 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
         f"- Conjunto: `{execucao.conjunto}` ({len(execucao.coleta.resultados)} Perguntas,"
         f" sha256 {execucao.hash_conjunto[:12]})",
         "",
-        "## Métricas",
-        "",
     ]
-    linhas += ["| Métrica | Valor |", "| --- | ---: |"]
-    for campo, valor in dataclasses.asdict(execucao.metricas).items():
-        linhas.append(f"| {ROTULOS[campo]} | {formatar_metrica(campo, valor)} |")
+    if execucao.metricas is None:
+        linhas += [
+            "## Execução incompleta",
+            "",
+            f"Parou em {len(execucao.coleta.resultados)} de {execucao.perguntas_no_conjunto}"
+            f" Perguntas: {_celula(execucao.coleta.interrupcao or 'motivo não registrado')}."
+            " As métricas saem quando ela terminar, com `avaliar --retomar`.",
+        ]
+    else:
+        linhas += ["## Métricas", "", "| Métrica | Valor |", "| --- | ---: |"]
+        for campo, valor in dataclasses.asdict(execucao.metricas).items():
+            linhas.append(f"| {ROTULOS[campo]} | {formatar_metrica(campo, valor)} |")
     linhas += [
         "",
         "## Por Pergunta",
@@ -489,10 +611,40 @@ def _tabela(execucao: Execucao, distribuicao: list[DistanciasDoGrupo]) -> str:
         "| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: |",
     ]
     linhas += [_linha(r) for r in execucao.coleta.resultados]
+    if falhas := [r for r in execucao.coleta.resultados if r.falha_do_llm is not None]:
+        linhas += _secao_das_falhas(falhas)
     if execucao.reescrita is not None:
         linhas += _secao_da_reescrita(execucao.coleta.resultados)
     linhas += _secao_de_distancias(execucao.coleta.resultados, distribuicao)
     return "\n".join(linhas) + "\n"
+
+
+def descrever_llm(execucao: Execucao) -> str:
+    """O LLM da Resposta; com um LLM por API, também o provedor, o modelo e o pedido (#114)."""
+    if execucao.modelo_llm is None:
+        return "nenhum (modo só de recuperação)"
+    modelo = execucao.llm_por_api
+    if modelo is None:
+        return execucao.modelo_llm
+    esquema = "esquema no pedido" if modelo.esquema_no_pedido else "esquema no prompt"
+    parametros = ", ".join(f"{k}={json.dumps(v)}" for k, v in modelo.parametros.items())
+    preco = (
+        "sem preço de tabela"
+        if modelo.preco_conferido_em is None
+        else f"preço de tabela de {modelo.preco_conferido_em:%d/%m/%Y}"
+    )
+    return (
+        f"{modelo.apelido} ({modelo.provedor}, `{modelo.modelo}`, {esquema}"
+        + (f", {parametros}" if parametros else "")
+        + f"; {preco})"
+    )
+
+
+def _secao_das_falhas(falhas: Sequence[ResultadoColetado]) -> list[str]:
+    """Por que a saída do LLM não passou na validação, Pergunta a Pergunta (#114)."""
+    linhas = ["", "## Falhas do LLM", "", "| Pergunta | Motivo |", "| --- | --- |"]
+    linhas += [f"| {r.pergunta.id} | {_celula(r.falha_do_llm or '')} |" for r in falhas]
+    return linhas
 
 
 def falhas_da_reescrita(execucao: Execucao) -> int:
@@ -601,6 +753,8 @@ def formatar_distancia(valor: float | None) -> str:
 
 
 def _recusa(r: ResultadoColetado) -> str:
+    if r.falha_do_llm is not None:
+        return "falha do LLM"
     return "—" if r.recusa is None else ("sim" if r.recusa else "não")
 
 
@@ -630,8 +784,11 @@ def _linha(r: ResultadoColetado) -> str:
 def formatar_metrica(campo: str, valor: float | int | None) -> str:
     if valor is None:
         return "—"
-    if campo.endswith("_ms"):
+    if campo.endswith("_ms") or campo.startswith("tokens_"):
         return f"{valor:.0f}"
+    if campo.endswith("_usd"):
+        # Frações de centavo: com duas casas, todo modelo barato daria 0,00.
+        return f"{valor:.5f}".replace(".", ",")
     if isinstance(valor, int):
         return str(valor)
     return formatar_numero(valor)

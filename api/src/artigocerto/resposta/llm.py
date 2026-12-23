@@ -4,8 +4,9 @@ import copy
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
 
 import httpx2
 
@@ -51,10 +52,64 @@ class SaidaInvalidaDoLLM(Exception):
     """O LLM devolveu algo que não é um objeto JSON."""
 
 
+class InterrupcaoDoLLM(Exception):
+    """O provedor não deixou o LLM responder: o problema é da infraestrutura, não do modelo.
+
+    O `avaliar` para e grava o que já coletou, para retomar depois (llm-por-api.md, seção 7).
+    A mensagem nunca traz a chave.
+    """
+
+
+class CotaEsgotada(InterrupcaoDoLLM):
+    """A cota gratuita do dia acabou: não adianta tentar de novo antes de ela zerar."""
+
+
+class ProvedorIndisponivel(InterrupcaoDoLLM):
+    """Sobrecarga, limite por minuto ou erro do provedor, que não passou com as tentativas."""
+
+
+class ChaveRecusada(InterrupcaoDoLLM):
+    """O provedor recusou a chave (401 ou 403), ou ela não está configurada."""
+
+
+class PedidoRecusado(InterrupcaoDoLLM):
+    """O provedor recusou o pedido (outro 4xx): erro de configuração, igual em toda Pergunta."""
+
+
+@dataclass(frozen=True)
+class UsoDoLLM:
+    """O que uma chamada ao LLM gastou, quando o provedor informa (#114)."""
+
+    tokens_entrada: int | None
+    tokens_saida: int | None
+    """Os de saída incluem os de raciocínio, como os provedores cobram."""
+    tokens_raciocinio: int | None = None
+    """None quando o provedor não separa os tokens de raciocínio."""
+    modelo: str | None = None
+    """O modelo que o provedor diz ter usado; pode ser mais específico que o pedido."""
+    tentativas: int = 1
+    """Quantos pedidos foram feitos até a resposta que valeu (llm-por-api.md, seção 7)."""
+    custo_de_tabela_usd: float | None = None
+    """Os tokens vezes o preço pago do modelo (seção 8); None sem preço no catálogo."""
+    quando: str | None = None
+    """Data e hora da resposta, em ISO 8601: uma rodada pode passar por vários dias."""
+    segundos: float | None = None
+    """Só o pedido que valeu, sem a espera entre chamadas nem as tentativas que falharam (seção
+    9); None quando o tempo do `gerar` já é esse, como no Ollama."""
+
+
 class LLM(Protocol):
     async def gerar_json(
         self, mensagens: Sequence[Mensagem], esquema: dict[str, Any]
     ) -> dict[str, Any]: ...
+
+
+@runtime_checkable
+class LLMComUso(LLM, Protocol):
+    """Um LLM que diz o que a última chamada gastou; os LLMs falsos dos testes não dizem."""
+
+    @property
+    def ultimo_uso(self) -> UsoDoLLM | None: ...
 
 
 class OllamaLLM:
@@ -73,6 +128,7 @@ class OllamaLLM:
         self._temperatura = temperatura
         self._pensar = pensar
         self._http = httpx2.AsyncClient(base_url=url, timeout=tempo_limite, transport=transporte)
+        self.ultimo_uso: UsoDoLLM | None = None
 
     async def gerar_json(
         self, mensagens: Sequence[Mensagem], esquema: dict[str, Any]
@@ -92,9 +148,17 @@ class OllamaLLM:
                 "temperature": self._temperatura,
             },
         }
+        self.ultimo_uso = None
         retorno = await self._http.post("/api/chat", json=pedido)
         retorno.raise_for_status()
-        conteudo = retorno.json()["message"]["content"]
+        corpo = retorno.json()
+        conteudo = corpo["message"]["content"]
+        self.ultimo_uso = UsoDoLLM(
+            tokens_entrada=corpo.get("prompt_eval_count"),
+            tokens_saida=corpo.get("eval_count"),
+            modelo=corpo.get("model"),
+            quando=datetime.now().astimezone().isoformat(timespec="seconds"),
+        )
         try:
             dados = json.loads(conteudo)
         except json.JSONDecodeError as erro:

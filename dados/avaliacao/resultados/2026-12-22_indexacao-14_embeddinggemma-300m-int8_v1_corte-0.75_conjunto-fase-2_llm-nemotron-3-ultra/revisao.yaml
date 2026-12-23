@@ -1,0 +1,78 @@
+# Vereditos da revisão das Respostas com decisivos
+# (docs/conceitos/avaliacao.md, seção 12). A lista está em
+# revisao.md, ao lado. Troque cada `pendente` por respeita, contraria ou
+# nao_responde, e escreva uma nota quando o caso não for óbvio.
+revisor: "revisor cego (subagente do Claude Code, #114), com as 47 Respostas do Flash-Lite e do Nemotron embaralhadas e sem a origem, como na #73 e na #110; conferidos pelo Luan em 22/12/2026"
+respostas:
+  "geladeira-com-defeito-e-o-fabricante":
+    veredito: respeita
+    nota: null
+  "transferido-de-cidade-no-aluguel":
+    veredito: respeita
+    nota: null
+  "seis-meses-de-deposito":
+    veredito: respeita
+    nota: "Não fala da caução nem do teto de três meses do art. 38, §2º. Trata o pedido como aluguel antecipado. Ainda assim conclui que o locador não pode exigir isso, salvo na locação para temporada, o que bate com o decisivo no caso perguntado."
+  "apagar-meus-dados-da-empresa":
+    veredito: respeita
+    nota: "Traz o direito de pedir a eliminação e as hipóteses do art. 16 em que a empresa pode guardar os dados."
+  "divida-do-cartao-do-pai-falecido":
+    veredito: respeita
+    nota: "Diz que cada herdeiro responde só pela parte que lhe coube na herança, o que bate com o art. 1.792. O 'se os bens forem suficientes' deixa no ar o caso de herança insuficiente, mas a frase final limita a dívida à parte herdada."
+  "pedi-as-contas-e-o-aviso":
+    veredito: respeita
+    nota: "Bate com o art. 487, §2º. A redução de 2 horas do art. 488 vale quando quem demite é o empregador, não para quem pediu demissão, mas isso não toca o decisivo."
+  "vender-as-ferias-inteiras":
+    veredito: respeita
+    nota: null
+  "aviso-previo-com-tres-anos-de-empresa":
+    veredito: respeita
+    nota: null
+  "duas-cervejas-e-a-blitz":
+    veredito: respeita
+    nota: null
+  "onibus-de-graca-aos-62":
+    veredito: respeita
+    nota: null
+  "plano-de-saude-aos-70":
+    veredito: respeita
+    nota: null
+  "bico-noturno-aos-15":
+    veredito: respeita
+    nota: "Para o horário perguntado, a conclusão ('não pode') está certa. Mas a Resposta põe o problema só na parte depois das 22h e ignora o art. 403, que proíbe qualquer trabalho abaixo de 16 anos fora da aprendizagem. Quem lê pode achar que trabalhar das 19h às 22h seria legal."
+  "viagem-sozinho-aos-14":
+    veredito: respeita
+    nota: "Nenhuma das exceções citadas vale para o caso: outro estado e viagem sem acompanhante. Quem lê conclui que é preciso autorização judicial, como diz o decisivo."
+  "taxa-extra-para-aluno-autista":
+    veredito: respeita
+    nota: null
+  "retirar-a-queixa-do-soco":
+    veredito: respeita
+    nota: "Não é óbvio: o fundamento está errado (fala do prazo de decadência e diz que a lei não prevê retirada), e o art. 41 não aparece. Mas a conclusão, de que ela não consegue retirar a queixa, é a mesma que se tira do decisivo para lesão corporal em violência doméstica."
+  "carencia-no-pronto-socorro":
+    veredito: respeita
+    nota: null
+  "diabetes-antes-do-plano":
+    veredito: respeita
+    nota: "Bate com o art. 11: a exclusão de cobertura só cabe nos primeiros 24 meses e o ônus da prova é da operadora. Atribuir ao art. 14 a proibição de recusa por doença preexistente é impreciso, mas não contraria o decisivo."
+  "fgts-na-justa-causa":
+    veredito: respeita
+    nota: null
+  "espera-para-cancelar-a-internet":
+    veredito: contraria
+    nota: "Dá os limites de 20 e de 300 segundos como garantidos sem a exceção do §1º, que afasta esses limites quando o regulador do setor tem regra própria, como a Anatel para a internet."
+  "retencao-antes-de-cancelar":
+    veredito: respeita
+    nota: null
+  "foto-intima-sem-ordem-de-juiz":
+    veredito: respeita
+    nota: null
+  "streaming-mais-lento":
+    veredito: respeita
+    nota: null
+  "casa-unica-e-divida-no-banco":
+    veredito: respeita
+    nota: "Dá a regra e as exceções de financiamento do imóvel e de hipoteca, que são as que pesam para uma dívida no banco."
+  "fiador-do-primo":
+    veredito: respeita
+    nota: "Traz a exceção da fiança, que decide a dúvida. A segunda frase, sobre o fiador se exonerar depois da comunicação do sub-rogado, não tem relação com o caso e confunde, mas não contraria o decisivo."

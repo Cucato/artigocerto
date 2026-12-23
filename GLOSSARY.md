@@ -84,6 +84,10 @@ _Evitar_: parecer, orientação, consultoria
 O que o ArtigoCerto devolve quando não há Citação válida para a Pergunta, em vez de uma Resposta. Nunca é um erro: é o comportamento correto quando falta base.
 _Evitar_: erro, falha, resposta vazia
 
+**Falha do LLM**:
+A saída do LLM que não passa na validação: não é um objeto JSON, não segue o esquema, veio vazia ou cortada (#114). Não é Recusa, porque o ArtigoCerto não decidiu nada; a pessoa veria uma mensagem de erro. Na avaliação, conta como erro no Acerto e fica fora da Recusa correta. Diferente de uma interrupção (cota do dia, provedor fora do ar), que diz respeito à infraestrutura e não ao modelo.
+_Evitar_: Recusa, erro do provedor
+
 **Bloqueio**:
 O que o ArtigoCerto devolve quando não pode processar a Pergunta agora (limite de uso estourado, verificação anti-robô recusada ou Pergunta longa demais). Não diz nada sobre a base nas Normas; isso é a Recusa.
 _Evitar_: erro, recusa (para este caso), rate limit

@@ -1,6 +1,7 @@
 """Roda cada Pergunta do Conjunto de avaliação pelo mesmo caminho da API e guarda o que saiu."""
 
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 
 from psycopg import AsyncConnection
@@ -27,7 +28,13 @@ from artigocerto.resposta.fluxo import (
     gerar,
     recuperar,
 )
-from artigocerto.resposta.llm import LLM
+from artigocerto.resposta.llm import (
+    LLM,
+    InterrupcaoDoLLM,
+    LLMComUso,
+    SaidaInvalidaDoLLM,
+    UsoDoLLM,
+)
 from artigocerto.resposta.prompt import ids_no_contexto, montar_prompt
 from artigocerto.resposta.reescrita import Reescrita
 
@@ -78,6 +85,18 @@ class ResultadoColetado:
     """Só a chamada ao LLM da reescrita; None sem reescrita."""
     falha_da_reescrita: str | None = None
     """Por que a busca voltou para a Pergunta original; None quando a reescrita valeu."""
+    falha_do_llm: str | None = None
+    """Por que a saída do LLM não passou na validação (#114, llm-por-api.md, seção 6). Numa falha,
+    `recusa` fica None, como sem o LLM: não houve Resposta nem Recusa. As métricas a contam
+    mesmo assim, como erro no Acerto e fora da Recusa correta."""
+    uso_do_llm: UsoDoLLM | None = None
+    """O que a chamada da Resposta gastou (#114); None sem chamada, sem LLM, com um LLM que não
+    informa e nos resultados antigos."""
+
+    @property
+    def rodou_o_llm(self) -> bool:
+        """O LLM da Resposta foi chamado e respondeu algo, válido ou não; ou o corte recusou."""
+        return self.recusa is not None or self.falha_do_llm is not None
 
 
 @dataclass(frozen=True)
@@ -89,6 +108,9 @@ class Coleta:
     textos_dos_decisivos: dict[str, str] = field(default_factory=dict)
     """O texto de cada Dispositivo decisivo do Conjunto, para a lista de revisão (#73): gravado
     no resultado, a lista não depende do Acervo de depois. Vazio sem o LLM."""
+    interrupcao: str | None = None
+    """Por que a coleta parou antes do fim do Conjunto (cota, provedor fora, chave); None quando
+    ela foi até o fim. Os `resultados` são os das Perguntas que já tinham sido respondidas."""
 
 
 TOLERANCIA_DISTANCIA = 1e-6
@@ -132,6 +154,8 @@ async def coletar(
     reescrita: Reescrita | None = None,
     llm_da_reescrita: LLM | None = None,
     reranking: Reranking | None = None,
+    ja_coletados: Sequence[ResultadoColetado] = (),
+    ao_coletar: Callable[[Coleta], object] | None = None,
 ) -> Coleta:
     """Roda o Conjunto de avaliação; sem `llm`, só a recuperação (modo do CI noturno).
 
@@ -142,6 +166,17 @@ async def coletar(
     Resposta continua com a Pergunta original. A reescrita roda também sem o `llm` da Resposta,
     no modo só de recuperação. Com `reranking`, os Trechos que passaram do corte são
     reordenados pelo reranker (#109), que a API não usa.
+
+    Desde a #114 (llm-por-api.md, seções 6 e 7):
+
+    - Uma saída inválida (`SaidaInvalidaDoLLM`) vira falha daquela Pergunta, e a coleta segue,
+      com qualquer LLM. Com o Ollama, que restringe a saída ao esquema, isso não aconteceu em
+      nenhuma execução versionada; o `avaliar` avisa quantas falhas houve.
+    - Uma `InterrupcaoDoLLM` (cota do dia, provedor fora, chave) para a coleta: ela devolve as
+      Perguntas já respondidas, com o motivo em `interrupcao`.
+    - `ja_coletados` são as Perguntas de uma rodada interrompida: não rodam de novo, e entram no
+      resultado na ordem do Conjunto. `ao_coletar` recebe a coleta até ali depois de cada
+      Pergunta nova, para o `avaliar` gravá-la antes da próxima chamada.
     """
     if reescrita is not None:
         if llm_da_reescrita is None:
@@ -175,51 +210,122 @@ async def coletar(
         decisivos = {d for p in conjunto for d in p.decisivos}
         textos_dos_decisivos = await textos_de_dispositivos(conexao, decisivos)
 
-    resultados = []
+    ordem = {p.id: i for i, p in enumerate(conjunto)}
+    if fora := sorted({r.pergunta.id for r in ja_coletados} - ordem.keys()):
+        raise AvaliacaoImpossivel(f"Perguntas já coletadas que não estão no Conjunto: {fora}")
+    resultados = sorted(ja_coletados, key=lambda r: ordem[r.pergunta.id])
+    feitas = {r.pergunta.id for r in resultados}
     for pergunta in conjunto:
-        recuperacao = await recuperar(
-            conexao,
-            vetorizador,
-            indexacao.ativa,
-            pergunta.pergunta,
-            buscar=buscar,
-            corte_distancia=corte_distancia,
-            busca=busca,
-            reescrita=reescrita,
-            llm=llm_da_reescrita,
-            reranking=reranking,
-        )
-        feita = recuperacao.reescrita
-        resultado = ResultadoColetado(
-            pergunta=pergunta,
-            trechos=tuple(
-                TrechoColetado(
-                    t.trecho_id,
-                    t.artigo_id_citavel,
-                    tuple(d.id_citavel for d in t.dispositivos),
-                    t.distancia,
-                )
-                for t in recuperacao.trechos
-            ),
-            latencia_busca_ms=recuperacao.segundos * 1000,
-            distancias=recuperacao.distancias,
-            consulta_reescrita=None if feita is None else feita.consulta,
-            latencia_reescrita_ms=None if feita is None else feita.segundos * 1000,
-            falha_da_reescrita=None if feita is None else feita.falha,
-        )
-        if llm is not None:
-            geracao = await gerar(llm, pergunta.pergunta, recuperacao.trechos, montar)
-            resultado = replace(
-                resultado,
-                recusa=geracao.recusa,
-                resposta=geracao.resposta,
-                citacoes=geracao.citacoes,
-                citacoes_invalidas=geracao.citacoes_invalidas,
-                latencia_llm_ms=None if geracao.segundos is None else geracao.segundos * 1000,
-                dispositivos_no_prompt=_no_prompt(montar, pergunta, recuperacao.trechos),
+        if pergunta.id in feitas:
+            continue
+        try:
+            resultado = await _coletar_uma(
+                conexao,
+                pergunta,
+                vetorizador,
+                llm,
+                indexacao,
+                buscar,
+                montar,
+                corte_distancia,
+                busca,
+                reescrita,
+                llm_da_reescrita,
+                reranking,
             )
-        resultados.append(resultado)
+        except InterrupcaoDoLLM as erro:
+            return Coleta(
+                indexacao, resultados, corte_distancia, textos_dos_decisivos, interrupcao=str(erro)
+            )
+        resultados = sorted([*resultados, resultado], key=lambda r: ordem[r.pergunta.id])
+        if ao_coletar is not None:
+            ao_coletar(Coleta(indexacao, resultados, corte_distancia, textos_dos_decisivos))
     return Coleta(indexacao, resultados, corte_distancia, textos_dos_decisivos)
+
+
+async def _coletar_uma(
+    conexao: AsyncConnection,
+    pergunta: PerguntaDeAvaliacao,
+    vetorizador: Vetorizador,
+    llm: LLM | None,
+    indexacao: DescricaoDaIndexacao,
+    buscar: Buscador,
+    montar: Montador,
+    corte_distancia: float,
+    busca: Busca,
+    reescrita: Reescrita | None,
+    llm_da_reescrita: LLM | None,
+    reranking: Reranking | None,
+) -> ResultadoColetado:
+    recuperacao = await recuperar(
+        conexao,
+        vetorizador,
+        indexacao.ativa,
+        pergunta.pergunta,
+        buscar=buscar,
+        corte_distancia=corte_distancia,
+        busca=busca,
+        reescrita=reescrita,
+        llm=llm_da_reescrita,
+        reranking=reranking,
+    )
+    feita = recuperacao.reescrita
+    resultado = ResultadoColetado(
+        pergunta=pergunta,
+        trechos=tuple(
+            TrechoColetado(
+                t.trecho_id,
+                t.artigo_id_citavel,
+                tuple(d.id_citavel for d in t.dispositivos),
+                t.distancia,
+            )
+            for t in recuperacao.trechos
+        ),
+        latencia_busca_ms=recuperacao.segundos * 1000,
+        distancias=recuperacao.distancias,
+        consulta_reescrita=None if feita is None else feita.consulta,
+        latencia_reescrita_ms=None if feita is None else feita.segundos * 1000,
+        falha_da_reescrita=None if feita is None else feita.falha,
+    )
+    if llm is None:
+        return resultado
+    no_prompt = _no_prompt(montar, pergunta, recuperacao.trechos)
+    inicio = time.perf_counter()
+    try:
+        geracao = await gerar(llm, pergunta.pergunta, recuperacao.trechos, montar)
+    except SaidaInvalidaDoLLM as erro:
+        uso = _uso(llm)
+        return replace(
+            resultado,
+            falha_do_llm=str(erro),
+            latencia_llm_ms=_latencia_ms(time.perf_counter() - inicio, uso),
+            dispositivos_no_prompt=no_prompt,
+            uso_do_llm=uso,
+        )
+    # Sem chamada (o corte recusou), o uso guardado seria o da chamada anterior.
+    uso = None if geracao.segundos is None else _uso(llm)
+    return replace(
+        resultado,
+        recusa=geracao.recusa,
+        resposta=geracao.resposta,
+        citacoes=geracao.citacoes,
+        citacoes_invalidas=geracao.citacoes_invalidas,
+        latencia_llm_ms=None if geracao.segundos is None else _latencia_ms(geracao.segundos, uso),
+        dispositivos_no_prompt=no_prompt,
+        uso_do_llm=uso,
+    )
+
+
+def _uso(llm: LLM) -> UsoDoLLM | None:
+    return llm.ultimo_uso if isinstance(llm, LLMComUso) else None
+
+
+def _latencia_ms(segundos: float, uso: UsoDoLLM | None) -> float:
+    """Com um LLM por API, só o pedido que valeu: sem a espera entre chamadas nem as tentativas
+    que falharam (llm-por-api.md, seção 9)."""
+    if uso is not None and uso.segundos is not None:
+        return uso.segundos * 1000
+    return segundos * 1000
 
 
 def _no_prompt(

@@ -61,6 +61,14 @@ class Metricas:
     latencia_reescrita_p50_ms: float | None = None
     """Só a chamada ao LLM da reescrita (#108); None sem reescrita e nos resultados antigos."""
     latencia_reescrita_p95_ms: float | None = None
+    falhas_do_llm: int | None = None
+    """Geração: Perguntas em que a saída do LLM não passou na validação (#114); None sem o LLM e
+    nos resultados antigos."""
+    tokens_de_entrada_medio: float | None = None
+    """Média por chamada da Resposta, quando o LLM informa os tokens (#114)."""
+    tokens_de_saida_medio: float | None = None
+    custo_de_tabela_medio_usd: float | None = None
+    """Média por chamada, ao preço pago do catálogo (llm-por-api.md, seção 8); None sem preço."""
 
 
 def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
@@ -89,11 +97,15 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
       `latencia_llm_ms` None e fica fora deles, mas conta na Recusa e na latência da busca.
       Os da reescrita (#108) usam as Perguntas que foram reescritas, inclusive as em que a
       reescrita falhou e a busca voltou para a Pergunta original: o tempo foi gasto.
+    - Uma falha do LLM (#114) conta como Pergunta em que o LLM rodou: erro no Acerto, fora da
+      Recusa correta e da indevida (não houve Recusa), fora das Respostas fora do formato (não
+      houve Resposta) e dentro dos percentis do LLM (llm-por-api.md, seção 6).
+    - Tokens e custo são médias das chamadas que os informaram; None se nenhuma informou.
     """
     if not resultados:
         raise ValueError("nenhum resultado para medir")
     respondiveis = [r for r in resultados if r.pergunta.respondivel]
-    com_llm = [r for r in resultados if r.recusa is not None]
+    com_llm = [r for r in resultados if r.rodou_o_llm]
     respondiveis_com_llm = [r for r in com_llm if r.pergunta.respondivel]
     nao_respondiveis_com_llm = [r for r in com_llm if not r.pergunta.respondivel]
     latencias_busca = [r.latencia_busca_ms for r in resultados]
@@ -101,11 +113,12 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
     latencias_reescrita = [
         r.latencia_reescrita_ms for r in resultados if r.latencia_reescrita_ms is not None
     ]
+    usos = [r.uso_do_llm for r in com_llm if r.uso_do_llm is not None]
 
     return Metricas(
         recall_em_5=_media([acertou_em_k(r) for r in respondiveis]),
         mrr=_media([reciproca(r) for r in respondiveis]),
-        acerto_de_artigo=_media([_citou_artigo_esperado(r) for r in respondiveis_com_llm]),
+        acerto_de_artigo=_media([citou_artigo_esperado(r) for r in respondiveis_com_llm]),
         acerto_de_dispositivo=_media(
             [
                 _citou_dispositivo_esperado(r)
@@ -132,6 +145,14 @@ def calcular_metricas(resultados: Sequence[ResultadoColetado]) -> Metricas:
         latencia_reescrita_p95_ms=percentil(latencias_reescrita, 95)
         if latencias_reescrita
         else None,
+        falhas_do_llm=sum(r.falha_do_llm is not None for r in com_llm) if com_llm else None,
+        tokens_de_entrada_medio=_media(
+            [u.tokens_entrada for u in usos if u.tokens_entrada is not None]
+        ),
+        tokens_de_saida_medio=_media([u.tokens_saida for u in usos if u.tokens_saida is not None]),
+        custo_de_tabela_medio_usd=_media(
+            [u.custo_de_tabela_usd for u in usos if u.custo_de_tabela_usd is not None]
+        ),
     )
 
 
@@ -296,7 +317,8 @@ def _ids_citados(resultado: ResultadoColetado) -> set[str]:
     return {i for citacao in resultado.citacoes for i in citacao.dispositivos}
 
 
-def _citou_artigo_esperado(resultado: ResultadoColetado) -> bool:
+def citou_artigo_esperado(resultado: ResultadoColetado) -> bool:
+    """Alguma Citação válida de um artigo esperado; uma Recusa ou uma falha do LLM não citam."""
     return not resultado.recusa and any(
         pertence_ao_artigo(i, artigo)
         for i in _ids_citados(resultado)
