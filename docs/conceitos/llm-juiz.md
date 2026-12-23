@@ -262,7 +262,7 @@ O juiz vira a métrica "Respostas contrárias (juiz)" do `avaliar` e do `compara
 **Os três resultados possíveis:**
 
 - **Passa em tudo: vira métrica.** O `comparar` passa a usar o veredito do juiz onde não há veredito humano (seção 9). A conferência humana continua, só que menor: a cada variante nova, a pessoa lê as contrárias que o juiz marcou e as Perguntas em que o veredito mudou em relação à 1ª coluna. Esses são os casos que mudam a decisão.
-- **Passa na sensibilidade e falha na especificidade: vira triagem.** O juiz não dá o número, mas propõe os vereditos no lugar do revisor cego, e a pessoa confere todos os `contraria`. Isso já tira o trabalho de ler as Respostas que não contrariam, que são a maioria.
+- **Passa na sensibilidade e falha na especificidade ou no kappa: vira triagem.** O juiz não dá o número, mas propõe os vereditos no lugar do revisor cego, e a pessoa confere todos os `contraria`. Isso já tira o trabalho de ler as Respostas que não contrariam, que são a maioria.
 - **Falha na sensibilidade: não vira nada.** Um juiz que deixa passar contrárias esconde o defeito, e a revisão continua como na #73. O ADR registra a medição e o motivo.
 
 O limiar é aplicado como está escrito. Se o juiz passar com folga num item e ficar a 0,01 de outro, a decisão é "não passa", e o ADR registra a margem, como o ADR 0015 fez com o Flash-Lite.

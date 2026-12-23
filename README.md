@@ -257,6 +257,14 @@ uv run python -m artigocerto calibrar-corte ../dados/avaliacao/resultados/<execu
 
 O `calibrar-corte` simula regras de Recusa sobre as distâncias gravadas, sem o banco e sem o LLM: o corte pela distância do 1º Trecho, o limite da diferença entre o 1º e o 10º e os dois juntos. Para cada regra, conta as não respondíveis e as respondíveis barradas e as respondíveis que passam sem o artigo esperado; também mostra a distribuição das duas medidas por Tipo de pergunta. Ele junta execuções da mesma Indexação, cada Pergunta uma vez, e recusa uma execução com corte menor que o maior candidato (0,75), porque os Trechos acima do corte dela não foram gravados: rode o `avaliar` sem corte (`CORTE_DISTANCIA=2`). Ele também recusa execuções da léxica, da híbrida e da reescrita, que não trazem os Trechos mais próximos da Pergunta. O corte continua em 0,75 (ADR 0009); o conceito está em [`docs/conceitos/corte-de-similaridade.md`](docs/conceitos/corte-de-similaridade.md).
 
+O LLM juiz (#113) propõe o veredito de cada Resposta com decisivo (respeita, contraria ou não responde), com uma justificativa, num `juiz.yaml` ao lado do `revisao.yaml`, que ele nunca toca. É o Claude, pelo Claude Code em modo sem interface (`claude -p`) com a assinatura, sem ferramentas nem o `CLAUDE.md` do projeto e sem a `ANTHROPIC_API_KEY` no ambiente: não custa nada, não roda no CI nem na API. Ele **ainda não é métrica**: o `comparar` não lê o `juiz.yaml` até a concordância com os vereditos conferidos pelo Luan passar no limiar escrito antes de medir. O conceito, os vieses e o limiar estão em [`docs/conceitos/llm-juiz.md`](docs/conceitos/llm-juiz.md).
+
+```sh
+uv run python -m artigocerto avaliar --conjunto ../dados/avaliacao/conjunto-fase-2.yaml --juiz
+uv run python -m artigocerto julgar ../dados/avaliacao/resultados/<execução> [<outra> ...] [--saida juiz-2.yaml]
+uv run python -m artigocerto concordancia-do-juiz ../dados/avaliacao/resultados/<execução> [<outra> ...] [--referencia juiz-2.yaml]
+```
+
 O `avaliar --busca` mede outra busca no lugar da vetorial, sem mudar a da API: `lexica`, a busca textual do PostgreSQL em português (o OU das palavras da Pergunta, ordenado pelo `ts_rank`), ou `hibrida`, as duas listas de 20 Trechos fundidas pela Reciprocal Rank Fusion. O corte de similaridade continua valendo para cada Trecho pela distância vetorial, e o nome do diretório ganha `busca-lexica` ou `busca-hibrida`. A busca continua só vetorial ([ADR 0011](docs/adr/0011-busca-continua-so-vetorial.md)); o conceito está em [`docs/conceitos/busca-lexica-e-rrf.md`](docs/conceitos/busca-lexica-e-rrf.md).
 
 ```sh
