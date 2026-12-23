@@ -320,7 +320,7 @@ Casos de borda:
 
 ## 12. Revisão das Respostas com decisivos (#44, #73)
 
-O Acerto de artigo olha a Citação, não o texto. Uma Resposta que cita o art. 143 da CLT e diz "pode vender as férias inteiras" acerta o artigo e está errada. Esse é o erro mais grave para quem pergunta, porque vem com cara de certo. Ler uma frase e decidir se ela contraria a lei não é uma conta que o código faça bem. Por isso essa métrica sai de uma revisão manual, versionada junto dos resultados. Um LLM juiz automático fica para a fase 3.
+O Acerto de artigo olha a Citação, não o texto. Uma Resposta que cita o art. 143 da CLT e diz "pode vender as férias inteiras" acerta o artigo e está errada. Esse é o erro mais grave para quem pergunta, porque vem com cara de certo. Ler uma frase e decidir se ela contraria a lei não é uma conta que o código faça bem. Por isso essa métrica sai de uma revisão manual, versionada junto dos resultados. O LLM juiz da fase 3, que propõe os vereditos e só vira métrica se concordar o bastante com a pessoa, está em `llm-juiz.md`.
 
 ### 12.1 A lista para revisão
 
