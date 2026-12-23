@@ -280,7 +280,7 @@ def gravar_resultados(
         origem = (
             f"Execução de {execucao.quando:%Y-%m-%d %H:%M}, LLM {execucao.apelido_do_llm},"
             f" prompt {execucao.prompt or 'não registrado'},"
-            f" raciocínio {descrever_raciocinio(execucao.pensar_llm)},"
+            f" raciocínio {descrever_raciocinio_da_execucao(execucao)},"
             f" Indexação {execucao.coleta.indexacao.id}, corte {corte}"
         )
         lista = lista_de_revisao(resultados, execucao.coleta.textos_dos_decisivos, origem)
@@ -536,6 +536,15 @@ def descrever_raciocinio(pensar_llm: bool | None) -> str:
     if pensar_llm is None:
         return "não registrado"
     return "ligado" if pensar_llm else "desligado"
+
+
+def descrever_raciocinio_da_execucao(execucao: Execucao) -> str:
+    """O raciocínio pedido: no Ollama, o `PENSAR_LLM`; por API, os parâmetros do catálogo."""
+    modelo = execucao.llm_por_api
+    if modelo is None:
+        return descrever_raciocinio(execucao.pensar_llm)
+    parametros = ", ".join(f"{k}={json.dumps(v)}" for k, v in modelo.parametros.items())
+    return parametros or "o padrão do provedor"
 
 
 def descrever_reranker(execucao: Execucao) -> str:

@@ -23,7 +23,7 @@ from artigocerto.avaliacao.relatorio import (
     ROTULOS,
     Execucao,
     descrever_chunking,
-    descrever_raciocinio,
+    descrever_raciocinio_da_execucao,
     descrever_reranker,
     formatar_corte,
     formatar_distancia,
@@ -239,7 +239,7 @@ def _prompt(execucao: Execucao) -> str:
 def _raciocinio(execucao: Execucao) -> str:
     if execucao.so_recuperacao:
         return "—"
-    return descrever_raciocinio(execucao.pensar_llm)
+    return descrever_raciocinio_da_execucao(execucao)
 
 
 def _contrarias(execucao: Execucao) -> str:

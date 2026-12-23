@@ -290,6 +290,20 @@ async def test_execucao_incompleta_nao_tem_metricas_nem_entra_no_comparar(
         comparar([("x", incompleta)])
 
 
+async def test_comparar_mostra_o_raciocinio_pedido_pelo_catalogo(banco_indexado: str) -> None:
+    coleta = await coletar_com(banco_indexado, [pergunta("a")], LLMDeAPIFalso(CITA_O_49))
+    nemotron = CATALOGO_LLM["nemotron-3-ultra"]
+
+    tabela = comparar(
+        [("flash", execucao_de(coleta, 1)), ("nemotron", execucao_de(coleta, 1, nemotron))]
+    )
+
+    assert (
+        '| Raciocínio do LLM | reasoning_effort="minimal" | reasoning={"enabled": false} |'
+        in tabela
+    )
+
+
 async def test_so_a_execucao_incompleta_pode_ser_regravada(
     banco_indexado: str, tmp_path: Path
 ) -> None:
