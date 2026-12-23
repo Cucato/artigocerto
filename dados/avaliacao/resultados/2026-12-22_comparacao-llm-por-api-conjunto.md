@@ -39,9 +39,9 @@
 | Acerto de artigo contra a 1ª coluna | — | ganha 1, perde 2 (p = 1,000) | ganha 1, perde 1 (p = 1,000) |
 | Recusa correta contra a 1ª coluna | — | ganha 0, perde 0 (p = 1,000) | ganha 0, perde 0 (p = 1,000) |
 | Recusa indevida contra a 1ª coluna | — | ganha 1, perde 4 (p = 0,375) | ganha 0, perde 1 (p = 1,000) |
-| Contrárias aos decisivos (revisão) | 8 de 25 | 0 de 0 (23 pendentes) | 0 de 0 (24 pendentes) |
-| Vereditos: respeita / contraria / não responde | 15 / 8 / 2 | 0 / 0 / 0 | 0 / 0 / 0 |
-| Contrárias aos decisivos contra a 1ª coluna | — | ganha 2, perde 0 (p = 0,500) | ganha 1, perde 0 (p = 1,000) |
+| Contrárias aos decisivos (revisão) | 8 de 25 | 2 de 23 | 1 de 24 |
+| Vereditos: respeita / contraria / não responde | 15 / 8 / 2 | 20 / 2 / 1 | 23 / 1 / 0 |
+| Contrárias aos decisivos contra a 1ª coluna | — | ganha 7, perde 1 (p = 0,070) | ganha 7, perde 0 (p = 0,016) |
 | Distância do 1º Trecho, respondíveis | 0,452 (0,317–0,573) | 0,452 (0,317–0,573) | 0,452 (0,317–0,573) |
 | Distância do 1º Trecho, não respondíveis | 0,545 (0,455–0,793) | 0,545 (0,455–0,793) | 0,545 (0,455–0,793) |
 | Diferença 1º–10º, respondíveis | 0,072 (0,032–0,158) | 0,072 (0,032–0,158) | 0,072 (0,032–0,158) |
